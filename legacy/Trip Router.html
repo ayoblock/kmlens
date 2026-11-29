@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>KML轨迹动画</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+<style>
+html,body{margin:0;height:100%;font-family:system-ui, sans-serif;}
+#map{width:100%;height:100%;}
+
+/* 外层容器：左中定位 */
+.panel-wrap{
+  position:absolute;
+  top:50%;
+  left:14px;
+  transform:translateY(-50%);
+  z-index:999;
+}
+
+/* 控制面板主体 */
+.panel{
+  background:#ffffffdd;
+  backdrop-filter: blur(6px);
+  padding:14px;
+  border-radius:10px;
+  box-shadow:0 2px 10px rgba(0,0,0,0.2);
+  min-width:260px;
+  max-height:90vh;
+  overflow-y:auto;
+  transition: all 0.3s ease;
+}
+.panel.collapsed{
+  display:none;
+}
+
+.panel .item{margin-bottom:10px;}
+.panel label{display:block;margin-bottom:4px;font-size:14px;color:#222;}
+.panel select, .panel input[type="file"], .panel input[type="range"]{
+  width:100%;box-sizing:border-box;padding:4px;font-size:14px;
+}
+.panel button{
+  padding:6px 10px;border:none;border-radius:5px;cursor:pointer;font-size:14px;
+  background:#2b7bba;color:white;margin-right:4px;margin-bottom:4px;
+}
+.panel button#resetBtn{background:#c84242;}
+.panel button:disabled{background:#aaa;cursor:not-allowed;}
+.info-text{font-size:13px;color:#333;line-height:1.5;white-space:pre-line;}
+hr{border:0;border-top:1px solid #ccc;margin:10px 0;}
+
+/* 折叠/展开悬浮按钮 */
+.toggle-btn{
+  position:absolute;
+  top:0;
+  right:-36px;
+  width:32px;height:32px;
+  border-radius:50%;
+  border:none;
+  background:#2b7bba;
+  color:#fff;
+  font-weight:bold;
+  cursor:pointer;
+  box-shadow:0 2px 8px #0004;
+}
+.toggle-btn.collapsed-pos{
+  position:static;
+  margin-left:0;
+}
+</style>
+</head>
+<body>
+<div class="panel-wrap">
+  <div class="panel" id="mainPanel">
+    <div class="item">
+      <label>📂 选择本地KML文件</label>
+      <input type="file" id="kmlFileInput" accept=".kml">
+    </div>
+    <hr>
+    <div class="item">
+      <label>🗺️ 底图</label>
+      <select id="basemapSelect">
+        <option value="esri-sat">ESRI 卫星影像</option>
+        <option value="esri-topo">ESRI 地形图</option>
+        <option value="esri-street">ESRI 街道图</option>
+        <option value="osm">OpenStreetMap</option>
+      </select>
+    </div>
+    <div class="item">
+      <label>🚶 选择行程Folder</label>
+      <select id="folderSelect">
+        <option value="">请先加载KML</option>
+      </select>
+    </div>
+    <hr>
+    <div class="item">
+      <label>⏱️ 动画速度 <span id="speedVal">0.0008</span></label>
+      <input type="range" id="speedSlider" min="0.0001" max="0.003" step="0.0001" value="0.0008">
+    </div>
+    <div class="item">
+      <label>📏 轨迹线条粗细 <span id="weightVal">4</span></label>
+      <input type="range" id="weightSlider" min="1" max="10" step="0.5" value="4">
+    </div>
+    <hr>
+    <div class="item">
+      <button id="playBtn" disabled>播放</button>
+      <button id="pauseBtn" disabled>暂停</button>
+      <button id="resetBtn" disabled>重置</button>
+    </div>
+    <div class="info-text" id="info">等待加载KML文件</div>
+  </div>
+  <!-- 折叠展开按钮 -->
+  <button class="toggle-btn" id="togglePanelBtn">−</button>
+</div>
+
+<div id="map"></div>
+
+<script>
+const map = L.map('map').setView([30,110], 8);
+
+// ===== ESRI底图集合 =====
+const baseMaps = {
+  "esri-sat": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles © Esri — Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+  }),
+  "esri-topo": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), and the GIS User Community'
+  }),
+  "esri-street": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles © Esri — Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom, 2012'
+  }),
+  "osm": L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution: '&copy; OpenStreetMap contributors'
+  })
+};
+let activeBase = baseMaps['esri-sat'];
+activeBase.addTo(map);
+document.getElementById('basemapSelect').onchange = e=>{
+  map.removeLayer(activeBase);
+  activeBase = baseMaps[e.target.value];
+  activeBase.addTo(map);
+}
+
+// 轨迹颜色池，自动循环分配给不同Folder
+const colorPool = ['#ff4422','#2288ff','#22bb44','#aa22ff','#ffaa22','#22cccc','#ff2288'];
+let colorIndex = 0;
+
+// 动画图层
+let lineWeight = 4;
+let traveledLine = L.polyline([], {color:'#ff4422',weight:lineWeight}).addTo(map);
+const markerIcon = L.icon({
+  iconUrl: 'https://cdn-icons-png.flaticon.com/512/684/684908.png',
+  iconSize: [24,24], iconAnchor: [12,12]
+});
+const movingMarker = L.marker([0,0],{icon:markerIcon}).addTo(map);
+const pointLayerGroup = L.layerGroup().addTo(map);
+
+// 全局变量
+let animateTimer = null;
+let routePoints = [];
+let routeAlts = []; // 存储对应每个点的海拔
+let totalDist = 0;
+let progress = 0;
+let speed = 0.0008;
+let folderData = {};
+let folderColorMap = {};
+let isPanelCollapsed = false;
+
+// DOM
+const folderSelect = document.getElementById('folderSelect');
+const infoBox = document.getElementById('info');
+const playBtn = document.getElementById('playBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const resetBtn = document.getElementById('resetBtn');
+const speedSlider = document.getElementById('speedSlider');
+const speedVal = document.getElementById('speedVal');
+const weightSlider = document.getElementById('weightSlider');
+const weightVal = document.getElementById('weightVal');
+const kmlFileInput = document.getElementById('kmlFileInput');
+const mainPanel = document.getElementById('mainPanel');
+const togglePanelBtn = document.getElementById('togglePanelBtn');
+
+// 折叠展开逻辑
+togglePanelBtn.onclick = function(){
+  isPanelCollapsed = !isPanelCollapsed;
+  if(isPanelCollapsed){
+    mainPanel.classList.add('collapsed');
+    togglePanelBtn.textContent = "+";
+  }else{
+    mainPanel.classList.remove('collapsed');
+    togglePanelBtn.textContent = "−";
+  }
+}
+
+// 速度滑块
+speedSlider.oninput = function(){
+  speed = parseFloat(this.value);
+  speedVal.textContent = speed.toFixed(4);
+}
+// 线条粗细滑块
+weightSlider.oninput = function(){
+  lineWeight = parseFloat(this.value);
+  weightVal.textContent = lineWeight;
+  traveledLine.setStyle({weight:lineWeight});
+}
+
+// ========== 核心：递归遍历DOM节点，修复KML命名空间Folder识别 ==========
+function parseAllFolders(rootNode){
+  const childNodes = rootNode.childNodes;
+  for(let i=0; i<childNodes.length; i++){
+    const node = childNodes[i];
+    if(node.nodeType !== 1) continue;
+    const tag = node.tagName.toLowerCase();
+
+    if(tag === 'folder'){
+      // 当前Folder
+      let folderName = "未命名Folder";
+      let lineCoords = [];
+      let lineAlts = [];
+      let points = [];
+
+      // 读取Folder内的name
+      for(let c of node.childNodes){
+        if(c.nodeType===1 && c.tagName.toLowerCase() === 'name'){
+          folderName = c.textContent.trim();
+          break;
+        }
+      }
+
+      // 遍历Folder内部Placemark
+      const placemarks = [];
+      function findPlacemarks(parent){
+        for(let c of parent.childNodes){
+          if(c.nodeType===1){
+            if(c.tagName.toLowerCase()==='placemark') placemarks.push(c);
+            else findPlacemarks(c);
+          }
+        }
+      }
+      findPlacemarks(node);
+
+      for(const pm of placemarks){
+        let pmName = "";
+        let pmDesc = "";
+        // placemark name
+        for(let c of pm.childNodes){
+          if(c.nodeType===1 && c.tagName.toLowerCase()==='name') pmName = c.textContent.trim();
+          if(c.nodeType===1 && c.tagName.toLowerCase()==='description') pmDesc = c.innerHTML;
+        }
+
+        // LineString
+        let lineStringNode = null;
+        function findLineString(p){
+          for(let c of p.childNodes){
+            if(c.nodeType===1){
+              if(c.tagName.toLowerCase()==='linestring') {lineStringNode = c;return;}
+              findLineString(c);
+            }
+          }
+        }
+        findLineString(pm);
+        if(lineStringNode){
+          let coordNode = null;
+          for(let c of lineStringNode.childNodes){
+            if(c.nodeType===1 && c.tagName.toLowerCase()==='coordinates'){coordNode = c;break;}
+          }
+          if(coordNode){
+            const res = parseKmlCoordsWithAlt(coordNode.textContent.trim());
+            lineCoords = res.latlngs;
+            lineAlts = res.alts;
+          }
+        }
+
+        // Point
+        let pointNode = null;
+        function findPoint(p){
+          for(let c of p.childNodes){
+            if(c.nodeType===1){
+              if(c.tagName.toLowerCase()==='point') {pointNode = c;return;}
+              findPoint(c);
+            }
+          }
+        }
+        findPoint(pm);
+        if(pointNode){
+          let coordNode = null;
+          for(let c of pointNode.childNodes){
+            if(c.nodeType===1 && c.tagName.toLowerCase()==='coordinates'){coordNode = c;break;}
+          }
+          if(coordNode){
+            const c = coordNode.textContent.trim().split(',').map(Number);
+            const lng = c[0], lat = c[1], alt = c[2]??null;
+            points.push({lat,lng,alt,name:pmName,desc:pmDesc});
+          }
+        }
+      }
+
+      // 分配颜色
+      if(!folderColorMap[folderName]){
+        folderColorMap[folderName] = colorPool[colorIndex % colorPool.length];
+        colorIndex++;
+      }
+      folderData[folderName] = {
+        route: lineCoords,
+        alts: lineAlts,
+        points: points,
+        color: folderColorMap[folderName]
+      };
+
+      // 递归解析子Folder
+      parseAllFolders(node);
+    }
+    // 递归深入子节点
+    parseAllFolders(node);
+  }
+}
+
+// 解析KML coordinates，同时提取经纬度+海拔
+function parseKmlCoordsWithAlt(str){
+  const arr = str.split(/\s+/).filter(s=>!!s);
+  const latlngs = [];
+  const alts = [];
+  arr.forEach(item=>{
+    const c = item.split(',').map(Number);
+    const lng = c[0], lat = c[1], alt = c[2] || null;
+    latlngs.push(L.latLng(lat, lng));
+    alts.push(alt);
+  });
+  return {latlngs, alts};
+}
+
+// 加载本地KML文件
+kmlFileInput.onchange = async function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt){
+    const text = evt.target.result;
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(text, "text/xml");
+    // 重置数据
+    folderData = {};
+    folderColorMap = {};
+    colorIndex = 0;
+    folderSelect.innerHTML = '';
+    parseAllFolders(xmlDoc);
+    // 填充下拉
+    const keys = Object.keys(folderData);
+    if(keys.length === 0){
+      infoBox.innerText = "❌ 未找到任何Folder，请检查KML结构";
+      return;
+    }
+    keys.forEach(name=>{
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.innerText = name;
+      folderSelect.appendChild(opt);
+    })
+    selectFolder(keys[0]);
+    folderSelect.onchange = ()=> selectFolder(folderSelect.value);
+    infoBox.innerText = `✅ KML已加载，共${keys.length}个Folder`;
+  }
+  reader.readAsText(file);
+}
+
+// 选中Folder，加载轨迹点位
+function selectFolder(folderName){
+  stopAnimation();
+  progress = 0;
+  traveledLine.setLatLngs([]);
+  pointLayerGroup.clearLayers();
+
+  const fd = folderData[folderName];
+  routePoints = fd.route;
+  routeAlts = fd.alts;
+  // 更换轨迹颜色
+  traveledLine.setStyle({color:fd.color, weight:lineWeight});
+  // 加载打卡点位，弹窗支持html图片
+  fd.points.forEach(p=>{
+    let altText = p.alt ? `<br>海拔：${p.alt.toFixed(0)} m` : '';
+    const popupHtml = `<div style="max-width:240px;"><b>${p.name}</b><br>${p.desc}${altText}</div>`;
+    const m = L.marker([p.lat,p.lng]).bindPopup(popupHtml);
+    pointLayerGroup.addLayer(m);
+  });
+
+  if(routePoints.length>0){
+    map.fitBounds(L.polyline(routePoints).getBounds());
+    calcTotalDistance();
+    movingMarker.setLatLng(routePoints[0]);
+    playBtn.disabled = false;
+    pauseBtn.disabled = false;
+    resetBtn.disabled = false;
+  }else if(fd.points.length>0){
+    const pts = fd.points.map(p=>[p.lat,p.lng]);
+    map.fitBounds(pts);
+    playBtn.disabled = true;
+    pauseBtn.disabled = true;
+    resetBtn.disabled = true;
+  }else{
+    playBtn.disabled = true;
+    pauseBtn.disabled = true;
+    resetBtn.disabled = true;
+  }
+  updateInfo();
+}
+
+// 计算总里程
+function calcTotalDistance(){
+  if(routePoints.length<2) return;
+  const line = turf.lineString(routePoints.map(p=>[p.lng,p.lat]));
+  totalDist = turf.length(line);
+}
+
+// 根据进度，获取当前海拔
+function getCurrentAlt(progressVal){
+  if(!routeAlts || routeAlts.length ===0) return null;
+  const idx = Math.min(Math.floor(progressVal * routeAlts.length), routeAlts.length-1);
+  return routeAlts[idx];
+}
+
+// 更新信息面板（里程+海拔）
+function updateInfo(){
+  const currDist = totalDist * progress;
+  const currAlt = getCurrentAlt(progress);
+  let altStr = currAlt!==null ? `当前海拔：${currAlt.toFixed(0)} m` : `当前海拔：无数据`;
+  infoBox.innerText = `Folder:${folderSelect.value}\n已走:${currDist.toFixed(2)}km / 总:${totalDist.toFixed(2)}km\n${altStr}`;
+}
+
+// 动画循环
+function animate(){
+  progress += speed;
+  if(progress >= 1) {
+    stopAnimation();
+    progress = 1;
+    updateInfo();
+    return;
+  }
+  const line = turf.lineString(routePoints.map(p=>[p.lng,p.lat]));
+  const along = turf.along(line, progress * totalDist);
+  const [lng,lat] = along.geometry.coordinates;
+  const latlng = L.latLng(lat, lng);
+  movingMarker.setLatLng(latlng);
+  const traveled = turf.lineSlice(turf.point(routePoints[0].lng, routePoints[0].lat), along, line);
+  const coords = traveled.geometry.coordinates.map(c=>[c[1],c[0]]);
+  traveledLine.setLatLngs(coords);
+  updateInfo();
+}
+
+function startAnimation(){
+  if(animateTimer) return;
+  animateTimer = setInterval(animate,30);
+}
+function stopAnimation(){
+  clearInterval(animateTimer);
+  animateTimer = null;
+}
+
+// 按钮事件
+playBtn.onclick = startAnimation;
+pauseBtn.onclick = stopAnimation;
+resetBtn.onclick = function(){
+  stopAnimation();
+  progress = 0;
+  traveledLine.setLatLngs([]);
+  if(routePoints.length>0) movingMarker.setLatLng(routePoints[0]);
+  updateInfo();
+}
+</script>
+</body>
+</html>

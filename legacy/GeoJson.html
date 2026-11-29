@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>瑪雅諸邦 · 時間軸</title>
+
+<style id="lf-critical">
+.leaflet-container{overflow:hidden;position:relative;background:#0d1117;-webkit-tap-highlight-color:transparent}
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas{position:absolute;left:0;top:0}
+.leaflet-container .leaflet-overlay-pane svg{max-width:none!important;max-height:none!important}
+.leaflet-tile{width:256px;height:256px;visibility:hidden}
+.leaflet-tile-loaded{visibility:inherit}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}
+.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-popup-pane{z-index:700}
+.leaflet-popup{position:absolute;text-align:center;margin-bottom:20px;z-index:1460}
+.leaflet-popup-content-wrapper{padding:1px;text-align:left;border-radius:8px}
+.leaflet-popup-content{margin:10px 12px;line-height:1.5}
+.leaflet-popup-tip-container{width:40px;height:20px;position:absolute;left:50%;margin-left:-20px;overflow:hidden}
+.leaflet-popup-tip{width:17px;height:17px;padding:1px;margin:-10px auto 0;transform:rotate(45deg)}
+.leaflet-interactive{cursor:pointer}
+</style>
+
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:#0d1117;
+            font:13px/1.5 -apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif;color:#c9d1d9}
+  body{display:flex;flex-direction:column}
+
+  #main{position:relative;flex:1 1 auto;min-height:240px;overflow:hidden}
+  #map{position:absolute;inset:0;background:#0d1117;z-index:1}
+
+  /* ===== 懸浮側欄 ===== */
+  #side{position:absolute;top:12px;right:12px;bottom:12px;width:274px;
+        display:flex;flex-direction:column;min-height:0;
+        background:rgba(16,20,26,.90);
+        backdrop-filter:blur(14px) saturate(1.25);
+        -webkit-backdrop-filter:blur(14px) saturate(1.25);
+        border:1px solid #2f3745;border-radius:13px;overflow:hidden;z-index:850;
+        box-shadow:0 18px 44px rgba(0,0,0,.62), inset 0 0 0 1px rgba(255,255,255,.03);
+        transition:transform .22s cubic-bezier(.2,.7,.3,1), opacity .18s ease}
+  #side.hide{transform:translateX(calc(100% + 20px));opacity:0;pointer-events:none}
+
+  .sidehd{flex:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+          padding:10px 12px 8px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .sidehd .lab{color:#8b949e;font-size:11px;letter-spacing:.04em}
+  .sidehd b{color:#e6edf7;font-size:15px;font-variant-numeric:tabular-nums;margin-left:4px}
+  .sidehd .ds{display:block;color:#565f6b;font-size:10px;margin-top:2px;
+              max-width:186px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sidehd button{background:none;border:0;color:#6e7681;cursor:pointer;font-size:13px;
+                 padding:2px 4px;flex:0 0 auto;line-height:1}
+  .sidehd button:hover{color:#e6edf7}
+
+  /* 活動數曲線 */
+  #sparkwrap{flex:0 0 auto;padding:7px 12px 2px;cursor:ew-resize;position:relative}
+  #spark{display:block;width:100%;height:30px}
+  .sparkcap{display:flex;justify-content:space-between;color:#4d545e;font-size:9.5px;
+            padding:0 12px 4px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+
+  #sidetools{flex:0 0 auto;padding:8px 12px 9px;border-top:1px solid rgba(255,255,255,.04);
+             border-bottom:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:6px}
+  #q{width:100%;background:rgba(0,0,0,.32);color:#e6edf7;border:1px solid #30363d;border-radius:6px;
+     padding:4px 8px;font-size:12px;font-family:inherit}
+  #q:focus{outline:none;border-color:#3d7ef0;background:rgba(0,0,0,.45)}
+  .onlycur{display:flex;align-items:center;gap:6px;color:#8b949e;font-size:11.5px;cursor:pointer}
+  .onlycur input{accent-color:#3d7ef0;margin:0;cursor:pointer}
+
+  #list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:6px}
+  #list::-webkit-scrollbar{width:8px}
+  #list::-webkit-scrollbar-thumb{background:#333c49;border-radius:4px}
+  #list::-webkit-scrollbar-track{background:transparent}
+  .row{display:flex;align-items:center;gap:7px;padding:5px 12px;cursor:pointer;
+       border-bottom:1px solid rgba(255,255,255,.035);font-size:12px;line-height:1.35;
+       transition:background .12s}
+  .row:hover{background:rgba(255,255,255,.045)}
+  .row.off{opacity:.42}
+  .row.off .nm{color:#8b949e}
+  .row.sel{background:rgba(31,111,235,.16);box-shadow:inset 2px 0 0 #3d7ef0}
+  .row .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+  .row .txt{min-width:0;flex:1 1 auto}
+  .row .nm{display:block;color:#e6edf7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .sub{display:block;color:#6e7681;font-size:10.5px;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .empty{color:#6e7681;font-size:11.5px;text-align:center;padding:20px 10px}
+
+  /* ===== 時間面板 ===== */
+  #panel{flex:0 0 auto;display:flex;flex-direction:column;
+         background:#161b22;border-top:1px solid #2a3140;z-index:2}
+  #stripwrap{flex:0 0 auto;padding:6px 10px 0}
+  #strip{display:block;cursor:crosshair}
+  #slider{margin:6px 10px 2px 14px;height:6px}
+  #bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+       padding:4px 10px 8px 14px;color:#8b949e;font-size:12px}
+
+  .noUi-target{background:#2a3140;border:0;box-shadow:none}
+  .noUi-connect{background:#3d7ef0}
+  .noUi-handle{width:14px;height:18px;right:-7px;top:-7px;border-radius:3px;background:#e6edf7;
+               border:1px solid #7aa7ff;box-shadow:0 0 0 3px rgba(61,126,240,.25)}
+  .noUi-handle::before,.noUi-handle::after{display:none}
+
+  #bar b{color:#e6edf7;font-size:15px;font-variant-numeric:tabular-nums;min-width:58px;display:inline-block}
+  #bar button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:5px;
+              padding:2px 9px;cursor:pointer;font-size:12px;font-family:inherit}
+  #bar button:hover{background:#2a3140;border-color:#3d7ef0}
+  #bar button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  #bar button[hidden]{display:none}
+  #loadbtn{border-color:#3d7ef0!important;color:#9dc0ff!important}
+  #loadbtn:hover{background:rgba(31,111,235,.16)!important}
+  #bar input[type=number]{width:66px;background:#0d1117;color:#e6edf7;border:1px solid #30363d;
+                          border-radius:5px;padding:2px 6px;font-variant-numeric:tabular-nums}
+  #attr{margin-left:auto;color:#565f6b;font-size:10.5px;max-width:38%;text-align:right;line-height:1.3}
+  #attr a{color:#6e7681}
+
+  /* ===== 浮動控件 ===== */
+  #bmwrap{position:absolute;top:12px;left:52px;z-index:900;font-size:11.5px;display:none}
+  #bmbtn{background:rgba(22,27,34,.92);color:#c9d1d9;border:1px solid #30363d;border-radius:7px;
+         padding:6px 10px;cursor:pointer;backdrop-filter:blur(6px);min-width:88px;text-align:left;
+         font-size:11.5px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #bmbtn:hover{border-color:#3d7ef0;color:#fff}
+  #bmm{position:absolute;left:0;top:calc(100% + 5px);min-width:136px;padding:5px;
+       background:rgba(22,27,34,.98);border:1px solid #30363d;border-radius:8px;
+       box-shadow:0 10px 26px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
+  #bmm[hidden]{display:none}
+  #bmm button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;
+              background:none;border:0;color:#c9d1d9;padding:5px 7px;border-radius:5px;
+              cursor:pointer;font-size:12px;font-family:inherit}
+  #bmm button:hover{background:#21262d;color:#fff}
+  #bmm button[aria-selected="true"]{color:#7aa7ff}
+  #bmm .dot{width:6px;height:6px;border-radius:50%;background:#3d7ef0;opacity:0;flex:0 0 auto}
+  #bmm button[aria-selected="true"] .dot{opacity:1}
+
+  #zoombox{position:absolute;top:12px;left:12px;z-index:900;display:none;flex-direction:column;gap:5px}
+  #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
+                  background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
+                  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+  #zoombox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+
+  #tip{position:fixed;pointer-events:none;background:rgba(13,17,23,.96);border:1px solid #30363d;
+       border-radius:6px;padding:6px 9px;font-size:12px;color:#e6edf7;display:none;z-index:9999;
+       max-width:300px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  #tip i{color:#8b949e;font-style:normal}
+
+  #picker{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+          background:rgba(13,17,23,.94);z-index:5000;padding:24px}
+  #picker .box{background:#161b22;border:1px solid #30363d;border-radius:12px;
+               padding:20px 24px;max-width:580px;width:100%}
+  #picker h3{margin:0 0 10px;font-size:14px;color:#ff7b72;font-weight:500}
+  #picker p{margin:0 0 12px;font-size:12.5px;line-height:1.7;color:#9aa4b2}
+  #picker ol{margin:0 0 14px;padding-left:20px;font-size:11.5px;color:#8b949e;line-height:1.8;
+             font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+  #picker li{color:#ff9e8e}
+  #picker li.ok{color:#7ee2a8}
+  #picker input[type=file]{color:#8b949e;font-size:12px}
+  #picker .row2{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  #picker button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:5px;
+                 padding:4px 12px;cursor:pointer;font-size:12px}
+  #picker button:hover{border-color:#3d7ef0}
+
+  #err{position:fixed;left:10px;bottom:10px;z-index:1100;color:#ff7b72;font-size:12px;display:none;
+       background:rgba(22,27,34,.95);border:1px solid #5c2b2b;border-radius:6px;padding:6px 10px;
+       max-width:60%;cursor:pointer}
+
+  .leaflet-popup .leaflet-popup-content-wrapper{background:#161b22!important;color:#c9d1d9!important;
+       border:1px solid #30363d;box-shadow:0 8px 24px rgba(0,0,0,.5)!important}
+  .leaflet-popup .leaflet-popup-tip{background:#161b22!important}
+
+  body.dragover::after{content:"放開以載入 GeoJSON";position:fixed;inset:0;z-index:6000;
+       display:flex;align-items:center;justify-content:center;background:rgba(31,111,235,.18);
+       border:3px dashed #1f6feb;color:#e6edf7;font-size:18px}
+
+  @media (max-width:820px){
+    #side{width:82vw;max-width:320px}
+  }
+</style>
+</head>
+<body>
+
+<div id="main">
+  <div id="map"></div>
+
+  <div id="zoombox">
+    <button id="zin" title="放大">＋</button>
+    <button id="zout" title="縮小">−</button>
+    <button id="zfit" title="縮放至可見要素" style="font-size:12px">⤢</button>
+    <button id="sidetoggle" title="要素列表" style="font-size:13px">☰</button>
+  </div>
+
+  <div id="bmwrap">
+    <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">
+      <span id="bmtxt">深灰</span><span style="color:#6e7681">▾</span>
+    </button>
+    <div id="bmm" role="listbox" hidden></div>
+  </div>
+
+  <aside id="side">
+    <div class="sidehd">
+      <span>
+        <span class="lab">當前要素</span><b id="sidecount">0</b>
+        <span class="ds" id="dsname">—</span>
+      </span>
+      <button id="sideclose" title="收起">✕</button>
+    </div>
+
+    <div id="sparkwrap" title="按住並左右拖動以調整年份">
+      <canvas id="spark"></canvas>
+    </div>
+    <div class="sparkcap"><span>活動數</span><span id="sparkpeak">—</span></div>
+
+    <div id="sidetools">
+      <input id="q" type="search" placeholder="搜尋名稱 / 政體 / 地區" autocomplete="off">
+      <label class="onlycur"><input type="checkbox" id="onlycur"> 只列當前年份可見</label>
+    </div>
+    <div id="list"></div>
+  </aside>
+</div>
+
+<div id="panel">
+  <div id="stripwrap"><canvas id="strip"></canvas></div>
+  <div id="slider"></div>
+  <div id="bar">
+    <span>年份 <b id="year">1491</b></span>
+    <input id="jump" type="number" value="1491" min="-3000" max="2000">
+    <button id="go">跳至</button>
+    <button id="loadbtn" title="載入本機 GeoJSON">開啟 GeoJSON</button>
+    <button data-preset="all">全期</button>
+    <button data-preset="late" class="on">後古典期</button>
+    <button data-preset="conc">入侵前後</button>
+    <button data-preset="data" id="presetdata" hidden>資料全距</button>
+    <span id="count">—</span>
+    <span id="attr">底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> —
+      Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community</span>
+  </div>
+</div>
+
+<input type="file" id="filein" accept=".geojson,.json,application/geo+json,application/json" hidden>
+
+<div id="tip"></div>
+<div id="err" title="點擊關閉"></div>
+
+<div id="picker">
+  <div class="box">
+    <h3 id="pkttl">無法自動載入資料</h3>
+    <p id="pkmsg"></p>
+    <ol id="pklog"></ol>
+    <input type="file" id="pkfile" accept=".geojson,.json,application/geo+json,application/json">
+    <div class="row2">
+      <button id="retry">重試</button>
+      <span style="color:#6e7681;font-size:11.5px">也可把 geojson 直接拖進頁面</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== 0. 工具 ===================== */
+const $ = id => document.getElementById(id);
+const STATUS = t => { $('count').textContent = t; };
+const ERR = m => { const e = $('err'); e.textContent = m; e.style.display = 'block'; console.error(m); };
+$('err').addEventListener('click', () => { $('err').style.display = 'none'; });
+
+function loadScriptSeq(urls){
+  return new Promise((res, rej) => {
+    let i = 0;
+    (function next(){
+      if (i >= urls.length) return rej(new Error('全部 CDN 失敗'));
+      const s = document.createElement('script');
+      s.src = urls[i++]; s.async = false;
+      s.onload = () => res(s.src);
+      s.onerror = () => { s.remove(); next(); };
+      document.head.appendChild(s);
+    })();
+  });
+}
+function loadCssSeq(urls){
+  return new Promise((res, rej) => {
+    let i = 0;
+    (function next(){
+      if (i >= urls.length) return rej(new Error('全部 CSS CDN 失敗'));
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = urls[i++];
+      let done = false;
+      const fin = ok => { if (done) return; done = true; ok ? res(l.href) : (l.remove(), next()); };
+      l.onload = () => fin(true);
+      l.onerror = () => fin(false);
+      setTimeout(() => { if (!done && l.sheet) fin(true); }, 3000);
+      document.head.appendChild(l);
+    })();
+  });
+}
+function decimalYear(v){
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v instanceof Date) return v.getUTCFullYear() +
+      (v - Date.UTC(v.getUTCFullYear(),0,1)) / (Date.UTC(v.getUTCFullYear()+1,0,1) - Date.UTC(v.getUTCFullYear(),0,1));
+  const m = String(v).trim().match(/^(-?\d{1,4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$/);
+  if (!m) return null;
+  const y = +m[1];
+  if (!m[2]) return y;
+  const t = Date.UTC(y, +m[2] - 1, +(m[3] || 1));
+  return y + (t - Date.UTC(y,0,1)) / (Date.UTC(y+1,0,1) - Date.UTC(y,0,1));
+}
+const fmtY = v => v == null ? '—' : (v < 0 ? '前' + (-Math.round(v)) : String(Math.round(v)));
+function niceStep(span){
+  const want = span / 9;
+  const cand = [1,2,5,10,25,50,100,250,500,1000,2000];
+  for (const c of cand) if (c >= want) return c;
+  return cand[cand.length - 1];
+}
+
+/* ===================== 1. 設定 ===================== */
+const GEO_NAME = 'maya_1491.geojson';
+const PRESETS = {
+  all : {min:-2000, max:1750, step:250, label:'全期'},
+  late: {min:  900, max:1750, step:100, label:'後古典期'},
+  conc: {min: 1400, max:1720, step: 50, label:'西班牙入侵前後'}
+};
+const PAD = {left:14, right:14};
+const ESRI_ATTR = 'Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+const BASEMAPS = [
+  {id:'dark',    label:'深灰', mnz:16,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'},
+  {id:'imagery', label:'影像', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'},
+  {id:'topo',    label:'地形', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'},
+  {id:'light',   label:'淺灰', mnz:16,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'},
+  {id:'street',  label:'街道', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'}
+];
+const STYLE = {
+  point:   {color:'#f2a63b', fillColor:'#f2a63b', fillOpacity:.95, radius:5, weight:1},
+  line:    {color:'#b9c2cf', weight:2, opacity:.9, dashArray:'6 5', fill:false},
+  polygon: {color:'#4d8ef0', weight:1.2, opacity:.85, fillColor:'#4d8ef0', fillOpacity:.14}
+};
+const COL = {point:'#f2a63b', line:'#b9c2cf', polygon:'#4d8ef0'};
+
+let DATA = null;
+const byKey = new Map(), rowOf = new Map();
+const listRows = [];
+let domain = PRESETS.late, year = 1491, curPreset = 'late';
+let map = null, baseLayer = null, bmIndex = 0;
+let pendingResolve = null;
+let syncing = false;
+let selKey = null, hoverKey = null;
+
+/* ===================== 2. 啟動 ===================== */
+(async function init(){
+  const geoPromise = fetchGeo().catch(e => e);
+  STATUS('載入 ' + GEO_NAME + ' …');
+
+  await loadCssSeq([
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+    'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+    'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'
+  ]).catch(() => console.warn('Leaflet CSS 未載入，使用兜底樣式'));
+
+  try {
+    await loadScriptSeq([
+      'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+      'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'
+    ]);
+  } catch(e){
+    ERR('Leaflet 載入失敗：請檢查網路，或改用本地 leaflet.js。');
+    STATUS('Leaflet 載入失敗'); return;
+  }
+
+  map = L.map('map', {
+    center:[17.2,-90.2], zoom:6, minZoom:3, maxZoom:19,
+    zoomControl:false, attributionControl:false, preferCanvas:true
+  });
+
+  buildBasemapMenu();
+  setBasemap(0);
+  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';
+
+  $('bmbtn').onclick = e => {
+    e.stopPropagation();
+    $('bmm').hidden ? openBasemapMenu() : closeBasemapMenu();
+  };
+  document.addEventListener('click', e => {
+    if (!$('bmwrap').contains(e.target)) closeBasemapMenu();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBasemapMenu(); });
+
+  $('zin').onclick  = () => map.zoomIn();
+  $('zout').onclick = () => map.zoomOut();
+  $('zfit').onclick = () => fitWithSidebar();
+  $('sidetoggle').onclick = () => toggleSide(true);
+  $('sideclose').onclick  = () => toggleSide(false);
+  $('q').addEventListener('input', refreshList);
+  $('onlycur').addEventListener('change', refreshList);
+
+  $('loadbtn').addEventListener('click', () => $('filein').click());
+  $('filein').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    loadFromFile(f);
+    e.target.value = '';
+  });
+
+  await loadCssSeq([
+    'https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.css',
+    'https://unpkg.com/nouislider@15.7.0/dist/nouislider.min.css'
+  ]).catch(()=>{});
+  await loadScriptSeq([
+    'https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.js',
+    'https://unpkg.com/nouislider@15.7.0/dist/nouislider.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/noUiSlider/15.7.0/nouislider.min.js'
+  ]).catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
+
+  let res = await geoPromise;
+  let geo;
+  if (!res || res instanceof Error){
+    geo = await pickFile('自動抓取失敗，原因如下。可手動選檔、按「重試」，或隨時用底欄「開啟 GeoJSON」。',
+                         (res && res.log) || ['未知錯誤']);
+  } else {
+    geo = res.geo;
+    console.log('GeoJSON 載入成功：' + (res.log || []).filter(l => /OK/.test(l)).join(''));
+  }
+
+  if (geo){
+    try { boot(geo, GEO_NAME); }
+    catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
+  }
+
+  requestAnimationFrame(() => map.invalidateSize());
+  setTimeout(() => { sparkDirty = true; sparkDraw(); }, 120);
+})();
+
+/* ===================== 3. 抓預設 GeoJSON ===================== */
+async function fetchGeo(){
+  const log = [];
+  if (location.protocol === 'file:'){
+    log.push('目前以 file:// 開啟，瀏覽器禁止 fetch 本地檔');
+    const e = new Error('file:// 無法 fetch'); e.log = log; throw e;
+  }
+  const urls = [GEO_NAME, './' + GEO_NAME];
+  for (const base of urls){
+    for (const bust of [false, true]){
+      const u = bust ? base + '?t=' + Date.now() : base;
+      try {
+        const r = await fetch(u, {cache:'no-store'});
+        if (!r.ok){ log.push(`${u} → HTTP ${r.status} ${r.statusText}`); continue; }
+        const t = (await r.text()).replace(/^\uFEFF/, '');
+        if (!t.trim()){ log.push(`${u} → 空檔案`); continue; }
+        if (t.trim().charAt(0) === '<'){
+          log.push(`${u} → 回傳 HTML（${t.length} 字元），路徑錯或檔名不符`); continue;
+        }
+        let j;
+        try { j = JSON.parse(t); }
+        catch(err){
+          log.push(`${u} → JSON 解析失敗：${err.message}（${t.length} 字元，開頭 ${JSON.stringify(t.slice(0,40))}）`);
+          continue;
+        }
+        if (j.type !== 'FeatureCollection' || !Array.isArray(j.features)){
+          log.push(`${u} → type 不是 FeatureCollection`); continue;
+        }
+        log.push(`${u} → OK，${j.features.length} 個要素`);
+        return {geo:j, log};
+      } catch(err){
+        log.push(`${u} → 網路錯誤：${err.name} ${err.message}`);
+      }
+    }
+  }
+  const e = new Error('全部嘗試失敗'); e.log = log; throw e;
+}
+
+/* ===================== 4. 讀檔 / 選檔 / 拖放 ===================== */
+function readGeoFile(file){
+  return file.text().then(t => {
+    const geo = JSON.parse(t.replace(/^\uFEFF/, ''));
+    if (geo.type !== 'FeatureCollection' || !Array.isArray(geo.features))
+      throw new Error('不是 FeatureCollection（type=' + geo.type + '）');
+    if (!geo.features.length) throw new Error('features 為空');
+    return geo;
+  });
+}
+
+async function loadFromFile(file){
+  if (!file) return;
+  STATUS('讀取 ' + file.name + ' …');
+  try {
+    const geo = await readGeoFile(file);
+    resetAll();
+    boot(geo, file.name);
+    toggleSide(true);
+  } catch(e){
+    ERR('無法載入 ' + file.name + '：' + e.message);
+    STATUS('載入失敗');
+  }
+}
+
+function pickFile(msg, logLines){
+  return new Promise(res => {
+    $('pkmsg').textContent = msg || '';
+    $('pklog').innerHTML = (logLines || []).map(l =>
+      `<li class="${/OK/.test(l) ? 'ok' : ''}">${String(l).replace(/[<>&]/g, c =>
+        ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</li>`
+    ).join('');
+    $('picker').style.display = 'flex';
+    pendingResolve = res;
+
+    $('pkfile').onchange = () => {
+      const f = $('pkfile').files[0]; if (!f) return;
+      readGeoFile(f)
+        .then(g => { $('picker').style.display = 'none'; res(g); setName(f.name); })
+        .catch(e => { $('pkmsg').textContent = '檔案解析失敗：' + e.message; });
+    };
+    $('retry').onclick = async () => {
+      $('pkmsg').textContent = '重試中…';
+      try {
+        const r = await fetchGeo();
+        $('picker').style.display = 'none';
+        setName(GEO_NAME);
+        res(r.geo);
+      } catch(e){
+        $('pkmsg').textContent = '仍然失敗，見下方';
+        $('pklog').innerHTML = (e.log || []).map(l => `<li>${l}</li>`).join('');
+      }
+    };
+  });
+}
+
+window.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragover'); });
+window.addEventListener('dragleave', e => { if (e.relatedTarget === null) document.body.classList.remove('dragover'); });
+window.addEventListener('drop', e => {
+  e.preventDefault(); document.body.classList.remove('dragover');
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  readGeoFile(f).then(geo => {
+    $('picker').style.display = 'none';
+    if (pendingResolve){
+      const r = pendingResolve; pendingResolve = null;
+      setName(f.name);
+      r(geo);
+    } else {
+      resetAll();
+      boot(geo, f.name);
+      toggleSide(true);
+    }
+  }).catch(err => ERR('無法載入 ' + f.name + '：' + err.message));
+});
+
+function setName(n){
+  $('dsname').textContent = n || '—';
+  $('dsname').title = n || '';
+}
+
+/* ===================== 5. 清除舊資料 ===================== */
+function resetAll(){
+  if (map){
+    const keep = [baseLayer];
+    map.eachLayer(l => { if (!keep.includes(l)) map.removeLayer(l); });
+  }
+  rowOf.clear(); byKey.clear();
+  listRows.length = 0;
+  $('list').innerHTML = '';
+  $('q').value = '';
+  $('onlycur').checked = false;
+  selKey = null; hoverKey = null;
+  DATA = null;
+  sparkData = null; sparkDirty = true;
+  $('sparkpeak').textContent = '—';
+  if (map && baseLayer && !map.hasLayer(baseLayer)) baseLayer.addTo(map);
+}
+
+/* ===================== 6. 底圖 ===================== */
+function buildBasemapMenu(){
+  const m = $('bmm');
+  m.innerHTML = BASEMAPS.map(b =>
+    `<button type="button" data-bm="${b.id}" role="option" aria-selected="false">
+       <span class="dot"></span><span>${b.label}</span></button>`).join('');
+  m.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-bm]');
+    if (!btn) return;
+    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
+    closeBasemapMenu();
+  });
+}
+function openBasemapMenu(){ $('bmm').hidden = false; $('bmbtn').setAttribute('aria-expanded','true'); }
+function closeBasemapMenu(){ $('bmm').hidden = true;  $('bmbtn').setAttribute('aria-expanded','false'); }
+
+function setBasemap(i){
+  const bm = BASEMAPS[i] || BASEMAPS[0];
+  bmIndex = BASEMAPS.indexOf(bm);
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = L.tileLayer(bm.url, {maxNativeZoom:bm.mnz, maxZoom:19, minZoom:3, attribution:ESRI_ATTR});
+  baseLayer.on('tileerror', onTileError);
+  baseLayer.addTo(map);
+  $('bmtxt').textContent = bm.label;
+  document.querySelectorAll('#bmm button[data-bm]').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.bm === bm.id)));
+}
+let tileErrs = 0;
+function onTileError(){
+  if (++tileErrs === 5)
+    ERR('底圖瓦片多次失敗：可切換其他底圖，或檢查 server.arcgisonline.com。');
+}
+
+/* ===================== 7. 建圖 ===================== */
+function popupOf(p){
+  return `<div style="font:12px/1.6 -apple-system,'PingFang TC','Noto Sans TC',sans-serif;color:#c9d1d9">
+    <b style="font-size:13px;color:#e6edf7">${p.name || ''}</b>
+    <div style="color:#8b949e">${p.name_orig || ''}</div>
+    <div style="margin-top:5px">${p.polity || ''}${p.region ? '　' + p.region : ''}</div>
+    <div>${fmtY(p.tb)} – ${fmtY(p.te)} 年${p.confidence ? '　置信：' + p.confidence : ''}</div>
+    <div style="color:#9aa4b2;margin-top:5px">${p.note || ''}</div></div>`;
+}
+
+function makeLayer(f){
+  const g = f.geometry;
+  let L2 = null;
+  if (g.type === 'Point') L2 = L.circleMarker([g.coordinates[1], g.coordinates[0]], STYLE.point);
+  else if (g.type === 'MultiPoint')
+    L2 = L.featureGroup(g.coordinates.map(c => L.circleMarker([c[1], c[0]], STYLE.point)));
+  else if (g.type === 'LineString') L2 = L.polyline(g.coordinates.map(c => [c[1], c[0]]), STYLE.line);
+  else if (g.type === 'MultiLineString')
+    L2 = L.polyline(g.coordinates.flat().map(c => [c[1], c[0]]), STYLE.line);
+  else if (g.type === 'Polygon') L2 = L.polygon(g.coordinates[0].map(c => [c[1], c[0]]), STYLE.polygon);
+  else if (g.type === 'MultiPolygon')
+    L2 = L.polygon(g.coordinates.map(r => r[0].map(c => [c[1], c[0]])), STYLE.polygon);
+  if (!L2) return null;
+  if (L2.bindPopup) L2.bindPopup(popupOf(f.properties), {maxWidth:310, autoPan:true});
+  return L2;
+}
+
+function dataExtent(){
+  let lo = Infinity, hi = -Infinity;
+  DATA.features.forEach(f => {
+    const p = f.properties;
+    if (p.tb != null){ if (p.tb < lo) lo = p.tb; if (p.tb > hi) hi = p.tb; }
+    if (p.te != null){ if (p.te < lo) lo = p.te; if (p.te > hi) hi = p.te; }
+  });
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+  return {min: Math.floor(lo / 10) * 10 - 10, max: Math.ceil(hi / 10) * 10 + 10};
+}
+
+function boot(geo, name){
+  DATA = geo; byKey.clear(); rowOf.clear();
+
+  let ok = 0, skip = 0;
+  DATA.features.forEach((f, i) => {
+    const p = f.properties || (f.properties = {});
+    p.tb = decimalYear(p.timespan_begin);
+    p.te = decimalYear(p.timespan_end);
+    const key = f.id || ('f' + i);
+    f.__key = key;
+    byKey.set(key, f);
+
+    if (!f.geometry){ skip++; return; }
+
+    const g = f.geometry;
+    const probe = g.type === 'Point' ? g.coordinates
+                : g.type === 'LineString' ? g.coordinates[0]
+                : g.type === 'Polygon' ? g.coordinates[0][0]
+                : g.coordinates[0][0][0];
+    if (probe && Math.abs(probe[1]) > 90 && Math.abs(probe[0]) <= 90){
+      console.warn('座標疑似 [lat,lng]，已交換：', key);
+      const sw = c => Array.isArray(c[0]) ? c.map(sw) : [c[1], c[0]];
+      g.coordinates = sw(g.coordinates);
+    }
+
+    const L2 = makeLayer(f);
+    if (L2){ rowOf.set(key, L2); ok++; } else skip++;
+  });
+
+  console.log(`載入完成：繪出 ${ok}，跳過 ${skip}`);
+  if (!ok) throw new Error('沒有一個要素能繪出（檢查 geometry 型別）');
+
+  const ext = dataExtent();
+  if (ext){
+    PRESETS.data = {min:ext.min, max:ext.max, step:niceStep(Math.max(1, ext.max - ext.min)), label:'資料全距'};
+    $('presetdata').hidden = false;
+  } else {
+    delete PRESETS.data;
+    $('presetdata').hidden = true;
+  }
+
+  if (ext && (ext.max < domain.min || ext.min > domain.max)){
+    domain = PRESETS.data;
+    curPreset = 'data';
+    markPresetActive('data');
+  }
+
+  buildList();
+
+  const mdDef = Number(geo.metadata && geo.metadata.default_year);
+  year = Number.isFinite(mdDef) ? mdDef : (ext ? ext.max - 1 : 1491);
+  year = Math.max(domain.min, Math.min(domain.max, Math.round(year)));
+
+  setName(name);
+  sparkData = null; sparkDirty = true;
+  initSlider();
+  setYear(year, {silent:true});
+  fitWithSidebar();
+  setTimeout(() => { map.invalidateSize(); sparkDirty = true; sparkDraw(); }, 60);
+}
+
+function fitWithSidebar(){
+  const b = visibleBounds();
+  if (!b || !b.isValid()) return;
+  const sideOpen = !$('side').classList.contains('hide');
+  const w = $('main').clientWidth;
+  const padRight = sideOpen && w > 820 ? 300 : 30;
+  map.fitBounds(b, {paddingTopLeft:[30,30], paddingBottomRight:[padRight,40], animate:false});
+}
+
+/* ===================== 8. 側欄 ===================== */
+function rowKind(f){
+  const t = f.geometry.type;
+  return /Polygon/.test(t) ? 'polygon' : (/Line/.test(t) ? 'line' : 'point');
+}
+
+function buildList(){
+  const box = $('list');
+  box.innerHTML = '';
+  listRows.length = 0;
+
+  const arr = DATA.features
+    .filter(f => f.geometry && rowOf.has(f.__key))
+    .sort((a, b) => (a.properties.tb ?? 9e9) - (b.properties.tb ?? 9e9)
+                 || String(a.properties.name || '').localeCompare(String(b.properties.name || ''), 'zh-Hant'));
+
+  arr.forEach(f => {
+    const p = f.properties;
+    const kind = rowKind(f);
+    const el = document.createElement('div');
+    el.className = 'row';
+    el.dataset.k = f.__key;
+    el.innerHTML =
+      `<span class="dot" style="background:${COL[kind]}"></span>
+       <span class="txt">
+         <span class="nm">${p.name || '(無名)'}</span>
+         <span class="sub">${fmtY(p.tb)}–${fmtY(p.te)}${p.polity ? ' · ' + p.polity : ''}</span>
+       </span>`;
+
+    el.addEventListener('click', () => pickItem(f.__key));
+    el.addEventListener('mouseenter', () => { hoverKey = f.__key; highlight(f.__key, true); });
+    el.addEventListener('mouseleave', () => { hoverKey = null;  highlight(f.__key, false); });
+
+    box.appendChild(el);
+    listRows.push({k:f.__key, f, el});
+  });
+
+  refreshList();
+}
+
+function refreshList(){
+  const q = $('q').value.trim().toLowerCase();
+  const only = $('onlycur').checked;
+  let shown = 0, active = 0;
+
+  listRows.forEach(({k, f, el}) => {
+    const p = f.properties;
+    const act = p.tb == null || (p.tb <= year && year <= (p.te == null ? p.tb : p.te));
+    if (act) active++;
+
+    let vis = true;
+    if (q){
+      const hay = [p.name, p.name_orig, p.polity, p.region].filter(Boolean).join(' ').toLowerCase();
+      vis = hay.includes(q);
+    }
+    if (only && !act) vis = false;
+
+    el.style.display = vis ? '' : 'none';
+    if (vis) shown++;
+    el.classList.toggle('off', !act);
+    el.classList.toggle('sel', k === selKey);
+  });
+
+  $('sidecount').textContent = active;
+
+  const empty = document.getElementById('emptyRow');
+  if (!shown){
+    if (!empty){
+      const d = document.createElement('div');
+      d.id = 'emptyRow'; d.className = 'empty';
+      d.textContent = listRows.length ? '無符合條件的要素' : '此檔案沒有可繪出的要素';
+      $('list').appendChild(d);
+    }
+  } else if (empty) empty.remove();
+}
+
+function pickItem(k){
+  const f = byKey.get(k), L2 = rowOf.get(k);
+  if (!f || !L2) return;
+
+  selKey = k;
+  listRows.forEach(r => r.el.classList.toggle('sel', r.k === k));
+
+  const p = f.properties;
+  if (p.tb != null){
+    const e = p.te == null ? p.tb : p.te;
+    if (!(p.tb <= year && year <= e)){
+      setYear(Math.min(Math.max(p.tb, domain.min), domain.max));
+    }
+  }
+
+  if (!map.hasLayer(L2)) map.addLayer(L2);
+  if (baseLayer && !map.hasLayer(baseLayer)) baseLayer.addTo(map);
+
+  if (L2.getBounds){
+    const gb = L2.getBounds();
+    if (gb.isValid()) map.flyToBounds(gb.pad(0.55), {duration:.8});
+    else if (L2.getLatLng) map.flyTo(L2.getLatLng(), 9, {duration:.8});
+  } else if (L2.getLatLng){
+    map.flyTo(L2.getLatLng(), 9, {duration:.8});
+  }
+  if (L2.openPopup) setTimeout(() => L2.openPopup(), 800);
+
+  const row = listRows.find(r => r.k === k);
+  if (row && row.el.scrollIntoView) row.el.scrollIntoView({block:'nearest'});
+}
+
+function highlight(k, on){
+  const L2 = rowOf.get(k), f = byKey.get(k);
+  if (!L2 || !f) return;
+  const t = f.geometry.type;
+  try {
+    if (/Point/.test(t)){ if (L2.setRadius) L2.setRadius(on ? 8 : 5); }
+    else if (/Line/.test(t)){ L2.setStyle({weight: on ? 4 : 2}); }
+    else { L2.setStyle({weight: on ? 2.4 : 1.2, fillOpacity: on ? .3 : .14}); }
+  } catch(e){ /* FeatureGroup 無樣式方法 */ }
+}
+
+function toggleSide(open){
+  const s = $('side');
+  if (typeof open === 'boolean') s.classList.toggle('hide', !open);
+  else s.classList.toggle('hide');
+
+  const hidden = s.classList.contains('hide');
+  setTimeout(() => {
+    sparkDirty = true;
+    if (!hidden) sparkDraw();
+  }, 240);
+}
+
+/* ===================== 9. 活動數曲線 ===================== */
+const spark = $('spark'), sctx = spark.getContext('2d');
+let sparkData = null, sparkDirty = true, SW = -1;
+const SH = 30;
+
+function sparkCompute(){
+  const wrap = $('sparkwrap');
+  if (!DATA || wrap.clientWidth < 40){ sparkData = null; return; }
+
+  const w = wrap.clientWidth;
+  const bins = Math.max(36, Math.min(180, Math.round(w / 2.4)));
+  const arr = DATA.features.filter(f => f.geometry && f.properties.tb != null);
+  const span = (domain.max - domain.min) || 1;
+  const counts = new Array(bins).fill(0);
+
+  for (let i = 0; i < bins; i++){
+    const y = domain.min + (i + 0.5) / bins * span;
+    let c = 0;
+    for (let j = 0; j < arr.length; j++){
+      const p = arr[j].properties;
+      const e = p.te == null ? p.tb : p.te;
+      if (p.tb <= y && y <= e) c++;
+    }
+    counts[i] = c;
+  }
+
+  let max = 1;
+  for (const c of counts) if (c > max) max = c;
+  sparkData = {w, bins, counts, max};
+  sparkDirty = false;
+}
+
+function sparkDraw(){
+  if (!DATA) return;
+  const wrap = $('sparkwrap');
+  if (!wrap.clientWidth) return;
+
+  if (sparkDirty || !sparkData || sparkData.w !== wrap.clientWidth) sparkCompute();
+  if (!sparkData) return;
+
+  const {w, bins, counts, max} = sparkData;
+  const h = SH, padT = 4, padB = 3;
+  const dpr = window.devicePixelRatio || 1;
+
+  if (w !== SW){
+    SW = w;
+    spark.style.width  = w + 'px';
+    spark.style.height = h + 'px';
+    spark.width  = Math.round(w * dpr);
+    spark.height = Math.round(h * dpr);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sctx.clearRect(0, 0, w, h);
+
+  const usable = h - padT - padB;
+  const step = w / bins;
+  const yOf = c => padT + usable * (1 - c / max);
+
+  /* 面積 */
+  const grad = sctx.createLinearGradient(0, padT, 0, h - padB);
+  grad.addColorStop(0, 'rgba(96,150,255,.55)');
+  grad.addColorStop(1, 'rgba(96,150,255,.02)');
+  sctx.beginPath();
+  sctx.moveTo(0, h - padB);
+  for (let i = 0; i < bins; i++) sctx.lineTo(i * step + step / 2, yOf(counts[i]));
+  sctx.lineTo(w, h - padB);
+  sctx.closePath();
+  sctx.fillStyle = grad;
+  sctx.fill();
+
+  /* 折線 */
+  sctx.beginPath();
+  for (let i = 0; i < bins; i++){
+    const x = i * step + step / 2, y = yOf(counts[i]);
+    i ? sctx.lineTo(x, y) : sctx.moveTo(x, y);
+  }
+  sctx.strokeStyle = 'rgba(150,188,255,.9)';
+  sctx.lineWidth = 1;
+  sctx.stroke();
+
+  /* 基線 */
+  sctx.beginPath();
+  sctx.moveTo(0, h - padB + .5);
+  sctx.lineTo(w, h - padB + .5);
+  sctx.strokeStyle = 'rgba(255,255,255,.08)';
+  sctx.lineWidth = 1;
+  sctx.stroke();
+
+  /* 當前年份 */
+  const span = (domain.max - domain.min) || 1;
+  const px = Math.max(0, Math.min(w, (year - domain.min) / span * w));
+  sctx.beginPath();
+  sctx.moveTo(px + .5, 0);
+  sctx.lineTo(px + .5, h);
+  sctx.strokeStyle = 'rgba(230,237,247,.8)';
+  sctx.lineWidth = 1;
+  sctx.stroke();
+
+  const idx = Math.max(0, Math.min(bins - 1, Math.floor(px / w * bins)));
+  sctx.beginPath();
+  sctx.arc(px, yOf(counts[idx]), 2.3, 0, Math.PI * 2);
+  sctx.fillStyle = '#e6edf7';
+  sctx.fill();
+
+  /* 峰值標註 */
+  let peakIdx = 0;
+  for (let i = 1; i < bins; i++) if (counts[i] > counts[peakIdx]) peakIdx = i;
+  $('sparkpeak').textContent = `峰 ${counts[peakIdx]}`;
+}
+
+/* 曲線上拖動改年份 */
+function sparkSeek(e){
+  const r = spark.getBoundingClientRect();
+  const x = Math.max(0, Math.min(r.width, e.clientX - r.left));
+  const span = (domain.max - domain.min) || 1;
+  setYear(domain.min + x / r.width * span);
+}
+let sparkDrag = false;
+spark.addEventListener('pointerdown', e => {
+  sparkDrag = true;
+  try { spark.setPointerCapture(e.pointerId); } catch(_){}
+  sparkSeek(e);
+  e.preventDefault();
+});
+spark.addEventListener('pointermove', e => { if (sparkDrag) sparkSeek(e); });
+spark.addEventListener('pointerup',   () => { sparkDrag = false; });
+spark.addEventListener('pointercancel', () => { sparkDrag = false; });
+
+/* ===================== 10. 時間軸 ===================== */
+const cv = $('strip'), ctx = cv.getContext('2d');
+let W = -1;
+const CH = 46, AXIS_Y = 24;
+
+const X  = y => PAD.left + (Math.max(domain.min, Math.min(domain.max, y)) - domain.min)
+                        / (domain.max - domain.min) * (W - PAD.left - PAD.right);
+const Y2 = x => domain.min + (x - PAD.left) / (W - PAD.left - PAD.right) * (domain.max - domain.min);
+
+function layout(){
+  const wrap = $('stripwrap'), cs = getComputedStyle(wrap);
+  const cw = Math.max(240, wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+  if (cw === W) return;
+  W = cw;
+  cv.style.width = W + 'px';
+  cv.style.height = CH + 'px';
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(CH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function draw(){
+  if (!DATA) return;
+  layout();
+  ctx.clearRect(0, 0, W, CH);
+  ctx.font = '11px -apple-system,"PingFang TC","Noto Sans TC",sans-serif';
+  ctx.textBaseline = 'middle';
+
+  ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(PAD.left, AXIS_Y + .5); ctx.lineTo(W - PAD.right, AXIS_Y + .5); ctx.stroke();
+
+  ctx.fillStyle = '#6e7681'; ctx.textAlign = 'center';
+  for (let v = Math.ceil(domain.min / domain.step) * domain.step; v <= domain.max; v += domain.step){
+    const x = X(v);
+    ctx.beginPath(); ctx.moveTo(x, AXIS_Y); ctx.lineTo(x, AXIS_Y + 5); ctx.stroke();
+    ctx.fillText(v < 0 ? '前' + (-v) : String(v), x, AXIS_Y + 15);
+  }
+  ctx.textAlign = 'left';
+
+  const px = Math.max(PAD.left, Math.min(W - PAD.right, X(year)));
+  ctx.strokeStyle = '#e6edf7'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(px, 6); ctx.lineTo(px, AXIS_Y + 5); ctx.stroke();
+  ctx.fillStyle = '#e6edf7';
+  ctx.beginPath();
+  ctx.moveTo(px, 4); ctx.lineTo(px - 4, -4); ctx.lineTo(px + 4, -4);
+  ctx.closePath(); ctx.fill();
+
+  const label = year < 0 ? '前' + (-year) : String(year);
+  const tw = ctx.measureText(label).width;
+  const bx = Math.min(Math.max(px - tw / 2 - 5, PAD.left), W - PAD.right - tw - 10);
+  ctx.fillStyle = 'rgba(61,126,240,.92)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, 4, tw + 10, 15, 3);
+  else ctx.rect(bx, 4, tw + 10, 15);
+  ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.fillText(label, bx + (tw + 10) / 2, 12);
+  ctx.textAlign = 'left';
+
+  sparkDraw();
+}
+
+/* ===================== 11. 設年 ===================== */
+function applyYear(y){
+  let shown = 0, pool = 0;
+  rowOf.forEach((L2, key) => {
+    const f = byKey.get(key); if (!f) return;
+    const p = f.properties;
+    pool++;
+    const on = p.tb == null || (p.tb <= y && y <= (p.te == null ? p.tb : p.te));
+    if (on){ if (!map.hasLayer(L2)) map.addLayer(L2); shown++; }
+    else if (map.hasLayer(L2)) map.removeLayer(L2);
+  });
+  const lo = domain.min < 0 ? '前' + (-domain.min) : domain.min;
+  STATUS(`顯示 ${shown} / ${pool} 項　${domain.label} ${lo}–${domain.max}`);
+  refreshList();
+}
+
+function setYear(y, opt = {}){
+  const next = Math.max(domain.min, Math.min(domain.max, Math.round(y)));
+  if (next === year && opt.skipIfSame) return;
+  year = next;
+
+  $('year').textContent = year < 0 ? '前' + (-year) : year;
+  $('jump').value = year;
+
+  if (!opt.silent){
+    syncing = true;
+    try {
+      if (sliderEl.noUiSlider) sliderEl.noUiSlider.set(year);
+      else if (sliderEl._native) sliderEl._native.value = year;
+    } finally { syncing = false; }
+  }
+
+  draw();
+  applyYear(year);
+}
+
+function visibleBounds(){
+  let b = null;
+  rowOf.forEach(L2 => {
+    if (!map.hasLayer(L2)) return;
+    if (L2.getBounds){
+      const gb = L2.getBounds();
+      if (gb.isValid()) b = b ? b.extend(gb) : L.latLngBounds(gb.getSouthWest(), gb.getNorthEast());
+    } else if (L2.getLatLng){
+      const p = L2.getLatLng();
+      b = b ? b.extend(p) : L.latLngBounds(p, p);
+    }
+  });
+  return b;
+}
+
+/* ===================== 12. 滑桿 ===================== */
+const sliderEl = $('slider');
+
+function initSlider(){
+  if (sliderEl.noUiSlider){
+    try { sliderEl.noUiSlider.destroy(); } catch(e){}
+    delete sliderEl.noUiSlider;
+  }
+  sliderEl.innerHTML = '';
+  delete sliderEl._native;
+
+  try {
+    if (typeof noUiSlider !== 'undefined'){
+      noUiSlider.create(sliderEl, {
+        start:[year], step:1, connect:[true,false], behaviour:'tap-drag',
+        range:{min:domain.min, max:domain.max},
+        format:{to:v => Math.round(v), from:v => Number(v)}
+      });
+      sliderEl.noUiSlider.on('update', vals => {
+        if (syncing) return;
+        const y = Number(vals[0]);
+        if (Number.isFinite(y)) setYear(y, {silent:true});
+      });
+      return;
+    }
+  } catch(e){
+    console.warn('noUiSlider 失敗，改原生滑桿：', e);
+    if (sliderEl.noUiSlider){
+      try { sliderEl.noUiSlider.destroy(); } catch(_){}
+      delete sliderEl.noUiSlider;
+    }
+    sliderEl.innerHTML = '';
+  }
+
+  const inp = document.createElement('input');
+  inp.type = 'range';
+  inp.min = domain.min; inp.max = domain.max; inp.step = 1; inp.value = year;
+  inp.style.cssText = 'width:100%;accent-color:#3d7ef0;cursor:pointer';
+  inp.oninput = () => setYear(Number(inp.value), {silent:true});
+  sliderEl.appendChild(inp);
+  sliderEl._native = inp;
+}
+
+/* ===================== 13. 軸上拖動 ===================== */
+let dragging = false;
+
+cv.addEventListener('mousedown', e => {
+  dragging = true;
+  const r = cv.getBoundingClientRect();
+  setYear(Y2(Math.max(PAD.left, Math.min(W - PAD.right, e.clientX - r.left))));
+  e.preventDefault();
+});
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const r = cv.getBoundingClientRect();
+  setYear(Y2(Math.max(PAD.left, Math.min(W - PAD.right, e.clientX - r.left))));
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+
+cv.addEventListener('touchstart', e => {
+  const r = cv.getBoundingClientRect(), t = e.touches[0];
+  setYear(Y2(Math.max(PAD.left, Math.min(W - PAD.right, t.clientX - r.left))));
+}, {passive:true});
+cv.addEventListener('touchmove', e => {
+  const r = cv.getBoundingClientRect(), t = e.touches[0];
+  setYear(Y2(Math.max(PAD.left, Math.min(W - PAD.right, t.clientX - r.left))));
+}, {passive:true});
+
+/* ===================== 14. 控制列 ===================== */
+function markPresetActive(name){
+  document.querySelectorAll('[data-preset]').forEach(b =>
+    b.classList.toggle('on', b.dataset.preset === name));
+}
+
+$('go').onclick = () => {
+  const v = Number($('jump').value);
+  if (Number.isFinite(v)) setYear(v);
+};
+$('jump').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+
+document.querySelectorAll('[data-preset]').forEach(btn => {
+  btn.onclick = () => {
+    const p = PRESETS[btn.dataset.preset];
+    if (!p) return;
+    domain = p;
+    curPreset = btn.dataset.preset;
+    markPresetActive(curPreset);
+    year = Math.max(domain.min, Math.min(domain.max, year));
+    sparkDirty = true;
+    initSlider();
+    setYear(year, {silent:true});
+  };
+});
+
+/* ===================== 15. 尺寸 ===================== */
+let rt = null;
+function relayout(){
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    sparkDirty = true;
+    if (DATA) draw();
+    if (map) map.invalidateSize();
+  }, 80);
+}
+window.addEventListener('resize', relayout);
+window.addEventListener('orientationchange', relayout);
+</script>
+</body>
+</html>

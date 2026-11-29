@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>KML 3D地球轨迹动画</title>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.119/Build/Cesium/Cesium.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.119/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;font-family:system-ui, sans-serif;overflow:hidden;}
+#cesiumContainer{width:100%;height:100%;}
+.panel-wrap{
+  position:absolute;
+  top:50%;
+  left:14px;
+  transform:translateY(-50%);
+  z-index:99;
+}
+.panel{
+  background:#ffffffdd;
+  backdrop-filter: blur(6px);
+  padding:14px;
+  border-radius:10px;
+  box-shadow:0 2px 10px rgba(0,0,0,0.2);
+  min-width:260px;
+  max-height:90vh;
+  overflow-y:auto;
+  transition: all 0.3s ease;
+}
+.panel.collapsed{display:none;}
+.panel .item{margin-bottom:10px;}
+.panel label{display:block;margin-bottom:4px;font-size:14px;color:#222;}
+.panel select, .panel input[type="file"], .panel input[type="range"]{
+  width:100%;box-sizing:border-box;padding:4px;font-size:14px;
+}
+.panel button{
+  padding:6px 10px;border:none;border-radius:5px;cursor:pointer;font-size:14px;
+  background:#2b7bba;color:white;margin-right:4px;margin-bottom:4px;
+}
+.panel button#resetBtn{background:#c84242;}
+.panel button:disabled{background:#aaa;cursor:not-allowed;}
+.info-text{font-size:13px;color:#333;line-height:1.5;white-space:pre-line;}
+hr{border:0;border-top:1px solid #ccc;margin:10px 0;}
+.toggle-btn{
+  position:absolute;
+  top:0;
+  right:-36px;
+  width:32px;height:32px;
+  border-radius:50%;
+  border:none;
+  background:#2b7bba;
+  color:#fff;
+  font-weight:bold;
+  cursor:pointer;
+  box-shadow:0 2px 8px #0004;
+}
+/* cesium版权控件位置微调 */
+.cesium-credit-logoContainer{display:none !important;}
+</style>
+</head>
+<body>
+<div class="panel-wrap">
+  <div class="panel" id="mainPanel">
+    <div class="item">
+      <label>📂 选择本地KML文件</label>
+      <input type="file" id="kmlFileInput" accept=".kml">
+    </div>
+    <hr>
+    <div class="item">
+      <label>🚶 选择轨迹</label>
+      <select id="trackSelect">
+        <option value="">请先加载KML</option>
+      </select>
+    </div>
+    <hr>
+    <div class="item">
+      <label>⏱️ 动画速度 <span id="speedVal">1.0</span></label>
+      <input type="range" id="speedSlider" min="0.1" max="5" step="0.1" value="1.0">
+    </div>
+    <div class="item">
+      <label>📏 轨迹线条粗细 <span id="weightVal">4</span></label>
+      <input type="range" id="weightSlider" min="1" max="10" step="0.5" value="4">
+    </div>
+    <hr>
+    <div class="item">
+      <button id="playBtn" disabled>播放</button>
+      <button id="pauseBtn" disabled>暂停</button>
+      <button id="resetBtn" disabled>重置</button>
+    </div>
+    <div class="info-text" id="info">等待加载KML文件</div>
+  </div>
+  <button class="toggle-btn" id="togglePanelBtn">−</button>
+</div>
+<div id="cesiumContainer"></div>
+<script>
+Cesium.Ion.defaultAccessToken = ''; // 本地KML不需要ion token
+// 初始化Cesium，初始定位：中美洲 lon:-85 lat:15
+const viewer = new Cesium.Viewer('cesiumContainer',{
+  timeline:false,
+  animation:false,
+  baseLayerPicker:true,
+  geocoder:false,
+  homeButton:false,
+  sceneModePicker:true,
+  navigationHelpButton:false,
+  fullscreenButton:false
+});
+viewer.camera.setView({
+  destination:Cesium.Cartesian3.fromDegrees(-85, 15, 4000000),
+  orientation:{
+    heading:Cesium.Math.toRadians(0),
+    pitch:Cesium.Math.toRadians(-45),
+    roll:0
+  }
+});
+// 全局状态
+let kmlDataSource = null;
+let trackList = [];
+let currentTrack = null;
+let animateTimer = null;
+let progress = 0.0;
+let playSpeed = 1.0;
+let lineWidth = 4;
+let fullPositions = []; // 当前轨迹所有点位 Cartesian3
+let traveledPolyline = null;
+let movingPointEntity = null;
+// DOM
+const kmlFileInput = document.getElementById('kmlFileInput');
+const trackSelect = document.getElementById('trackSelect');
+const infoBox = document.getElementById('info');
+const playBtn = document.getElementById('playBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const resetBtn = document.getElementById('resetBtn');
+const speedSlider = document.getElementById('speedSlider');
+const speedVal = document.getElementById('speedVal');
+const weightSlider = document.getElementById('weightSlider');
+const weightVal = document.getElementById('weightVal');
+const mainPanel = document.getElementById('mainPanel');
+const togglePanelBtn = document.getElementById('togglePanelBtn');
+let isPanelCollapsed = false;
+togglePanelBtn.onclick = function(){
+  isPanelCollapsed = !isPanelCollapsed;
+  mainPanel.classList.toggle('collapsed', isPanelCollapsed);
+  togglePanelBtn.textContent = isPanelCollapsed ? "+" : "−";
+}
+speedSlider.oninput = function(){
+  playSpeed = parseFloat(this.value);
+  speedVal.textContent = playSpeed.toFixed(1);
+}
+weightSlider.oninput = function(){
+  lineWidth = parseFloat(this.value);
+  weightVal.textContent = lineWidth;
+  if(traveledPolyline){
+    traveledPolyline.polyline.width = lineWidth;
+  }
+}
+// 清理动画实体
+function clearAnimationEntities(){
+  if(traveledPolyline){
+    viewer.entities.remove(traveledPolyline);
+    traveledPolyline = null;
+  }
+  if(movingPointEntity){
+    viewer.entities.remove(movingPointEntity);
+    movingPointEntity = null;
+  }
+  fullPositions = [];
+}
+// 加载本地KML
+kmlFileInput.onchange = async function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  try{
+    // 清除旧数据
+    if(kmlDataSource){
+      viewer.dataSources.remove(kmlDataSource);
+      kmlDataSource = null;
+    }
+    clearAnimationEntities();
+    trackList = [];
+    trackSelect.innerHTML = `<option value="">请先加载KML</option>`;
+    const arrayBuffer = await file.arrayBuffer();
+    kmlDataSource = await Cesium.KmlDataSource.load(new Blob([arrayBuffer]),{
+      camera:viewer.scene.camera,
+      canvas:viewer.scene.canvas
+    });
+    viewer.dataSources.add(kmlDataSource);
+    // 提取所有polyline轨迹
+    const entities = kmlDataSource.entities.values;
+    for(const ent of entities){
+      if(ent.polyline && ent.polyline.positions){
+        const pos = ent.polyline.positions.getValue(Cesium.JulianDate.now());
+        if(pos && pos.length >=2){
+          trackList.push({
+            name:ent.name || `轨迹${trackList.length+1}`,
+            entity:ent,
+            positions:pos
+          });
+        }
+      }
+    }
+    if(trackList.length === 0){
+      infoBox.innerText = "⚠️ KML内未找到有效折线轨迹(>=2点)";
+      return;
+    }
+    // 填充下拉
+    trackList.forEach((tr,idx)=>{
+      const opt = document.createElement('option');
+      opt.value = idx;
+      opt.innerText = tr.name;
+      trackSelect.appendChild(opt);
+    })
+    trackSelect.onchange = ()=>{
+      const idx = Number(trackSelect.value);
+      if(!isNaN(idx)) selectTrack(idx);
+    }
+    selectTrack(0);
+    infoBox.innerText = `✅ KML加载完成，共${trackList.length}条轨迹`;
+  }catch(err){
+    infoBox.innerText = "❌ KML读取异常:" + err.message;
+    console.error(err);
+  }
+}
+// 选中一条轨迹，仅修改此处：切换时隐藏其它KML轨迹，不碰任何底图
+function selectTrack(index){
+  stopAnimation();
+  progress = 0;
+  clearAnimationEntities();
+  currentTrack = trackList[index];
+  fullPositions = [...currentTrack.positions];
+
+  // 只控制KML内部polyline实体的显示隐藏，不影响底图、imagery图层
+  for(let i=0; i<trackList.length; i++){
+    const itemEnt = trackList[i].entity;
+    itemEnt.show = (i === index);
+  }
+
+  // 相机飞到轨迹范围
+  viewer.zoomTo(currentTrack.entity);
+  // 创建已行驶轨迹线
+  traveledPolyline = viewer.entities.add({
+    polyline:{
+      positions:[],
+      width:lineWidth,
+      material:Cesium.Color.RED.withAlpha(0.85),
+      clampToGround:true
+    }
+  });
+  // 创建移动点标记
+  movingPointEntity = viewer.entities.add({
+    position:fullPositions[0],
+    point:{
+      pixelSize:12,
+      color:Cesium.Color.RED,
+      outlineColor:Cesium.Color.WHITE,
+      outlineWidth:2
+    }
+  });
+  playBtn.disabled = false;
+  pauseBtn.disabled = false;
+  resetBtn.disabled = false;
+  updateInfo();
+}
+// 根据进度截取轨迹点位
+function getProgressPositions(progressVal){
+  const total = fullPositions.length;
+  const endIdx = Math.min(Math.floor(progressVal * total), total-1);
+  return fullPositions.slice(0, endIdx+1);
+}
+// 获取当前海拔
+function getCurrentCartographic(){
+  if(!movingPointEntity) return null;
+  const pos = movingPointEntity.position.getValue(Cesium.JulianDate.now());
+  return Cesium.Cartographic.fromCartesian(pos);
+}
+function updateInfo(){
+  const carto = getCurrentCartographic();
+  let altStr = "海拔: -- m";
+  if(carto){
+    altStr = `海拔: ${carto.height.toFixed(0)} m`;
+  }
+  infoBox.innerText = `轨迹:${currentTrack?.name||''}\n进度:${(progress*100).toFixed(1)}%\n${altStr}`;
+}
+function animateLoop(){
+  if(!fullPositions || fullPositions<2){
+    stopAnimation();
+    return;
+  }
+  progress += 0.002 * playSpeed;
+  if(progress >= 1.0){
+    progress = 1.0;
+    stopAnimation();
+  }
+  const travelPos = getProgressPositions(progress);
+  traveledPolyline.polyline.positions = travelPos;
+  const lastPt = travelPos[travelPos.length-1];
+  movingPointEntity.position = lastPt;
+  updateInfo();
+}
+function startAnimation(){
+  if(animateTimer) return;
+  animateTimer = setInterval(animateLoop,30);
+}
+function stopAnimation(){
+  clearInterval(animateTimer);
+  animateTimer = null;
+}
+// 重置
+resetBtn.onclick = function(){
+  stopAnimation();
+  progress = 0;
+  if(fullPositions.length>0){
+    traveledPolyline.polyline.positions = [fullPositions[0]];
+    movingPointEntity.position = fullPositions[0];
+  }
+  updateInfo();
+}
+playBtn.onclick = startAnimation;
+pauseBtn.onclick = stopAnimation;
+</script>
+</body>
+</html>
+<!-- (註：內容由 AI 生成) -->

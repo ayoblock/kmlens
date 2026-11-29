@@ -1,0 +1,23 @@
+# Kmlens 工作空间 .gitignore
+
+# 发行物（sha256 记录于 docs/KANBAN.md）
+dist/
+
+# WorkBuddy 工作台数据（禁止删除，仅不入库）
+.workbuddy/
+
+# Android 工程（R1 起生效）
+*.apk
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 系统与临时
+.DS_Store
+*.log
+*.tmp

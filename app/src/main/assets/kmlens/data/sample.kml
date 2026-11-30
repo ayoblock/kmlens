@@ -5,36 +5,36 @@
     <Folder>
       <name>标记点</name>
       <Placemark>
-        <name>东莞中心</name>
-        <description>Kmlens R1 内置示例标记点</description>
-        <TimeSpan><begin>2026-01</begin><end>2026-12</end></TimeSpan>
-        <Point><coordinates>113.7544,23.0207,0</coordinates></Point>
+        <name>深圳展览馆</name>
+        <description>Kmlens 内置示例标记点</description>
+        <TimeSpan><begin>1980</begin><end>2026</end></TimeSpan>
+        <Point><coordinates>114.0603,22.5470,0</coordinates></Point>
+      </Placemark>
+      <Placemark>
+        <name>东莞国贸</name>
+        <TimeSpan><begin>1980</begin><end>2026</end></TimeSpan>
+        <Point><coordinates>113.7518,23.0207,0</coordinates></Point>
       </Placemark>
       <Placemark>
         <name>广州塔</name>
-        <TimeSpan><begin>2026-03</begin><end>2026-06</end></TimeSpan>
+        <TimeSpan><begin>1980</begin><end>2026</end></TimeSpan>
         <Point><coordinates>113.3245,23.1066,0</coordinates></Point>
-      </Placemark>
-      <Placemark>
-        <name>深圳湾</name>
-        <TimeSpan><begin>2026-06</begin><end>2026-09</end></TimeSpan>
-        <Point><coordinates>113.9304,22.5229,0</coordinates></Point>
       </Placemark>
     </Folder>
     <Folder>
       <name>轨迹线</name>
       <Placemark>
         <name>示例路线</name>
-        <description>东莞 → 广州 → 深圳</description>
-        <TimeSpan><begin>2026-01</begin><end>2026-09</end></TimeSpan>
+        <description>深圳展览馆 → 东莞国贸 → 广州塔</description>
+        <TimeSpan><begin>1980</begin><end>2026</end></TimeSpan>
         <LineString>
           <tessellate>1</tessellate>
           <coordinates>
-            113.7544,23.0207,0
-            113.5621,23.1874,0
+            114.0603,22.5470,0
+            113.9103,22.8024,0
+            113.7518,23.0207,0
+            113.5451,23.0636,0
             113.3245,23.1066,0
-            113.6254,22.9031,0
-            113.9304,22.5229,0
           </coordinates>
         </LineString>
       </Placemark>
@@ -43,7 +43,7 @@
       <name>区域面</name>
       <Placemark>
         <name>示例区域</name>
-        <TimeSpan><begin>2026-02</begin><end>2026-11</end></TimeSpan>
+        <TimeSpan><begin>1980</begin><end>2026</end></TimeSpan>
         <Polygon>
           <outerBoundaryIs>
             <LinearRing>

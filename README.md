@@ -1,41 +1,44 @@
-# Kmlens — 本地 KML/KMZ 快速查看器
+# Kmlens: KML KMZ Viewer
 
-> 版本戳：R0（2026-11-29）· 逐轮变更记录见 [docs/KANBAN.md](docs/KANBAN.md)
+轻量 Android 应用，用于在手机上**点开即看**本地 KML/KMZ 文件：从文件管理器经"打开方式"直达，无 CDN 等待，图层树 + 全要素渲染 + 时间轴 + 轨迹回放动画。
 
-轻量 Android 应用，用于在手机上**点开即看**本地 KML/KMZ 文件：从文件管理器经"打开方式"直达，无 CDN 等待，图层树 + 全要素渲染 + 轨迹回放动画。
+## 功能
 
-## 文档索引
+- **秒开本地文件**：系统"打开方式"接管 `.kml` / `.kmz`（标准 MIME 注册），应用内也可经 SAF 选择文件；KMZ 由原生解压（优先 `doc.kml`，否则取最大 `.kml` 条目）
+- **全要素渲染**：Point / LineString / Polygon / MultiGeometry，Style / StyleMap 解析，Leaflet 渲染
+- **图层树**：Folder 层级勾选、全开/全关/反选、名称筛选、点选缩放
+- **要素列表**：名称/描述搜索、按当前年份过滤、点选定位并弹窗
+- **时间轴**：TimeSpan / TimeStamp / ExtendedData 回退，拖动 + 跳转 + 预设区间
+- **轨迹回放**：底栏「▶ 回放」，橙色动点沿原轨迹推进（turf 沿线插值）
+- **底图**：Esri 深灰/影像/地形/浅灰/街道，在线切换
+- **最近文件**：持久化授权，上限 10 条，底栏「最近」直达
+- **懒渲染**：折叠的 Folder 不构建图层，大文件流畅展开
 
-| 文档 | 内容 |
-|---|---|
-| [docs/00-立项书.md](docs/00-立项书.md) | 目标、范围、里程碑、验收标准 |
-| [docs/01-工程文档.md](docs/01-工程文档.md) | 文件布局规范、门禁计划、发版流程、产物表 |
-| [docs/02-实现文档.md](docs/02-实现文档.md) | 模块结构、SAF 链路细节、JS 桥规范 |
-| [docs/03-决策文档.md](docs/03-决策文档.md) | 技术选型与关键决策及理由 |
-| [docs/KANBAN.md](docs/KANBAN.md) | **权威看板**：逐轮变更记录（唯一流水账） |
+## 系统要求
 
-## 布局速览
+- Android 7.0（API 24）及以上
+- 在线底图需联网；不联网时仍可渲染无底图的 KML
 
-```
-localkml/
-├── README.md        # 本文件
-├── docs/            # 文档与测试记录（仅文档，不入发行包）
-├── legacy/          # 原型 HTML（Kmlens 的功能来源，只读参考）
-├── scripts/         # 开发/发版辅助脚本
-├── dist/            # 发行物唯一出口（git 忽略，逐轮哈希记录在看板）
-└── app/  ...        # Android 工程骨架（R1 起建立）
-```
-
-## 构建（R1 起可用）
+## 构建
 
 Windows（PowerShell）：
-```
+```powershell
 . scripts/env.ps1
-pwsh scripts/build_webview.ps1        # 从 legacy 模板重建 assets/kmlens/index.html
-gradle stageRelease                   # 门禁 + 出包到 dist/
+pwsh scripts/build_webview.ps1     # 从 legacy/Local KML.html 重建 assets/kmlens/index.html
+gradle stageRelease                # 门禁：单测 → 覆盖率 → lint → 包体预算 → 出包 dist/
 adb install -r dist/kmlens-universal-release-<version>.apk
 ```
-Linux/macOS：`ANDROID_HOME=<SDK> GRADLE_USER_HOME=<缓存> bash gradlew stageRelease`
+
+Linux / macOS：
+```bash
+ANDROID_HOME=<SDK> GRADLE_USER_HOME=<缓存> bash gradlew stageRelease
+bash scripts/install_latest.sh
 ```
-bash scripts/install_latest.sh   # 安装 dist/ 最新包到已连接真机
-```
+
+## 技术栈
+
+原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
+
+## License
+
+[MIT](LICENSE)

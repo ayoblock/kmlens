@@ -1,6 +1,6 @@
 // ============ 版本号唯一来源（工程文档 §2）============
-val appVersionName = "0.3.0"
-val appVersionCode = 3
+val appVersionName = "0.4.0"
+val appVersionCode = 4
 // ====================================================
 
 plugins {

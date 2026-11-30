@@ -28,6 +28,70 @@ $t = $t.Replace(
   "    year = Math.round(max - 1);",
   "    year = Math.floor(hi);")
 
+# 2c) R2：应用内「開啟檔案」走原生 SAF（KmlensHost.pickFile），浏览器环境保留 file input 兜底
+$t = $t.Replace(
+  "  `$('loadbtn').addEventListener('click', () => `$('filein').click());",
+@"
+  `$('loadbtn').addEventListener('click', () => {
+    if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();
+    else `$('filein').click();
+  });
+"@)
+
+# 2d) R2：原生喂入文件 / 最近文件注入点（追加到主脚本末尾）
+$hook = @'
+
+/* ===================== 19. Kmlens 原生桥（R2） ===================== */
+window.__onKmlensFile = function(name, text){
+  try {
+    const parsed = parseData(text, name);
+    mount(parsed);
+    toggleSide(true);
+  } catch(e){
+    ERR('無法載入 ' + name + '：' + e.message);
+    if (window.KmlensHost && window.KmlensHost.openExternalError)
+      window.KmlensHost.openExternalError('解析失敗：' + e.message);
+  }
+};
+window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };
+
+(function initRecents(){
+  if (!window.KmlensHost || !window.KmlensHost.getRecents) return;
+  const btn = document.createElement('button');
+  btn.id = 'recentsbtn';
+  btn.textContent = '最近';
+  btn.title = '最近開啟的檔案';
+  $('bar').insertBefore(btn, $('attr'));
+  btn.addEventListener('click', () => {
+    let items = [];
+    try { items = JSON.parse(KmlensHost.getRecents()); } catch(e){}
+    if (!items.length){ STATUS('尚無最近檔案'); return; }
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:7000;background:rgba(13,17,23,.9);display:flex;align-items:center;justify-content:center';
+    const menu = document.createElement('div');
+    menu.style.cssText = 'background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px;min-width:260px;max-width:80vw;max-height:60vh;overflow:auto';
+    items.forEach(it => {
+      const row = document.createElement('button');
+      row.textContent = it.displayName;
+      row.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#c9d1d9;padding:8px 10px;font-size:12.5px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      row.addEventListener('mouseenter', () => row.style.background = '#21262d');
+      row.addEventListener('mouseleave', () => row.style.background = 'none');
+      row.addEventListener('click', () => { box.remove(); KmlensHost.openRecent(it.uri); });
+      menu.appendChild(row);
+    });
+    const close = document.createElement('button');
+    close.textContent = '關閉';
+    close.style.cssText = 'display:block;width:100%;margin-top:6px;background:#21262d;border:1px solid #30363d;color:#9aa4b2;padding:6px;border-radius:6px;cursor:pointer';
+    close.addEventListener('click', () => box.remove());
+    menu.appendChild(close);
+    box.appendChild(menu);
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    document.body.appendChild(box);
+  });
+})();
+'@
+$t = $t.Replace("</script>`n</body>", "$hook`n</script>`n</body>")
+
 # 2) Leaflet CSS：CDN 数组 → 本地单路径
 $t = $t.Replace(@"
   await loadCssSeq([
@@ -80,6 +144,9 @@ if ($leftover.Count -gt 0) {
 }
 if ($t -notmatch "\./leaflet/leaflet\.js" -or $t -notmatch "data/sample\.kml") {
   throw "替换未生效，请核对模板文本"
+}
+if ($t -notmatch "__onKmlensFile" -or $t -notmatch "recentsbtn" -or $t -notmatch "KmlensHost\.pickFile") {
+  throw "R2 桥接补丁未生效"
 }
 
 Set-Content -LiteralPath $out -Value $t -Encoding UTF8 -NoNewline

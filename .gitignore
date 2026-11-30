@@ -21,3 +21,6 @@ captures/
 .DS_Store
 *.log
 *.tmp
+
+# 发布签名材料（本地保留，不入库）
+keystore/

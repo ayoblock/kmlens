@@ -188,6 +188,22 @@ $t = $t.Replace(@"
   buildOpenFolders();
   fitAll();
 "@)
+
+# 2o) R5：pickItem 选中要素后自动收回图层侧栏
+$t = $t.Replace(@"
+function pickItem(k){
+  const f = byKey.get(k);
+  if (!f) return;
+  buildFeature(f);
+"@, @"
+function pickItem(k){
+  const f = byKey.get(k);
+  if (!f) return;
+  buildFeature(f);
+  toggleSide(false);
+"@)
+
+# 2p) R5：地图上点击要素（popup 直开路径）同样收回图层侧栏 —— 直接并入 hook 节 20 buildFeature
 $hook = @'
 
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
@@ -262,6 +278,7 @@ function buildFeature(f){
   if (!parts.length) return null;               /* 無幾何，如純表格 */
   const fg = L.featureGroup(parts);
   fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});
+  fg.on('click', () => toggleSide(false));
   f.fg = fg;
   if (f.shown && f.folder.checked) f.folder.group.addLayer(fg);
   return fg;
@@ -420,6 +437,12 @@ foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','startReplay',
 }
 if ($missing.Count -gt 0) {
   throw "R3 懒渲染/回放补丁未生效，缺失: $($missing -join ', ')"
+}
+if ($t -notmatch 'buildFeature\(f\);\s*toggleSide\(false\);') {
+  throw "R5 pickItem 收回图层侧栏补丁未生效"
+}
+if ($t -notmatch "fg\.on\('click', \(\) => toggleSide\(false\)\);") {
+  throw "R5 buildFeature 点击收回补丁未生效"
 }
 
 Set-Content -LiteralPath $out -Value $t -Encoding UTF8 -NoNewline

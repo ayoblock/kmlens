@@ -40,7 +40,7 @@ class SmokeTest {
                             { value ->
                                 result.set(value)
                                 if (value != null &&
-                                    value.replace("\\\"", "\"").contains("东莞中心")) latch.countDown()
+                                    value.replace("\\\"", "\"").contains("\"built\":5")) latch.countDown()
                             }
                         )
                         if (++tries < 60 && latch.count > 0) {
@@ -59,10 +59,10 @@ class SmokeTest {
             println("SMOKE-DIAG: $raw")
             assertTrue("诊断: $raw", raw.contains("\"L\":\"object\""))
             assertTrue("turf 未加载（回放不可用），诊断: $raw", raw.contains("\"turf\":\"object\""))
-            assertTrue("懒渲染未生效（示例要素应初始构建）: $raw", raw.contains("\"built\":2"))
+            assertTrue("懒渲染未生效（示例要素应初始构建）: $raw", raw.contains("\"built\":5"))
             assertTrue("诊断: $raw", raw.contains("\"map\":true"))
             assertTrue("内置示例 5 要素未挂载，诊断: $raw",
-                raw.contains("东莞中心") && raw.contains("广州塔") && raw.contains("深圳湾") &&
+                raw.contains("深圳展览馆") && raw.contains("东莞国贸") && raw.contains("广州塔") &&
                 raw.contains("示例路线") && raw.contains("示例区域"))
             assertTrue("诊断: $raw", !raw.contains("\"picker\":\"flex\""))
         }

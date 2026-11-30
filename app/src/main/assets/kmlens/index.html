@@ -1234,6 +1234,7 @@ function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
   buildFeature(f);
+  toggleSide(false);
   selKey = k;
 
   /* 展開並勾選其所在資料夾 */
@@ -1796,6 +1797,7 @@ function buildFeature(f){
   if (!parts.length) return null;               /* 無幾何，如純表格 */
   const fg = L.featureGroup(parts);
   fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});
+  fg.on('click', () => toggleSide(false));
   f.fg = fg;
   if (f.shown && f.folder.checked) f.folder.group.addLayer(fg);
   return fg;

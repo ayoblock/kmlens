@@ -1,10 +1,18 @@
+import java.util.Properties
+
 // ============ 版本号唯一来源（工程文档 §2）============
-val appVersionName = "0.4.0"
-val appVersionCode = 4
+val appVersionName = "0.5.0"
+val appVersionCode = 5
 // ====================================================
 
 plugins {
     id("com.android.application")   // AGP 9 内置 Kotlin 支持，不再应用 kotlin-android
+}
+
+// R5：正式发布签名（keystore/keystore.properties 本地保留，不入库；缺失时回退 debug 签名保证可构建）
+val keystorePropsFile = rootProject.file("keystore/keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
 
 android {
@@ -12,7 +20,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kmlens.app"   // D8 占位，R4 清洗前复核
+        applicationId = "com.kmlens.app"   // D8 复核通过（R4 维持）
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode
@@ -20,10 +28,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // R5：正式发布签名配置（见文件头 keystoreProps）
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false        // R1 不开混淆；R8 keep 规则随 JS 桥（R2）落地
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (keystorePropsFile.exists()) "release" else "debug"
+            )
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

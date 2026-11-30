@@ -63,7 +63,7 @@ class SmokeTest {
             assertTrue("诊断: $raw", raw.contains("\"map\":true"))
             assertTrue("内置示例 5 要素未挂载，诊断: $raw",
                 raw.contains("深圳展览馆") && raw.contains("东莞国贸") && raw.contains("广州塔") &&
-                raw.contains("示例路线") && raw.contains("示例区域"))
+                raw.contains("示例路线") && raw.contains("深圳福田行政区域"))
             assertTrue("诊断: $raw", !raw.contains("\"picker\":\"flex\""))
         }
     }

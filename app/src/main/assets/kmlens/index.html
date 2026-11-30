@@ -1256,11 +1256,13 @@ function pickItem(k){
   }
   if (!f.shown){ f.shown = true; f.folder.group.addLayer(f.fg); }
 
+  /* R7：保持现有层级跳转——取要素中心平移，不改 zoom */
   const gb = f.fg.getBounds ? f.fg.getBounds() : null;
-  if (gb && gb.isValid()) map.flyToBounds(gb.pad(.55), {duration:.8});
+  const z = map.getZoom();
+  if (gb && gb.isValid()) map.flyTo(gb.getCenter(), z, {duration:.8});
   else {
     const first = f.fg.getLayers ? f.fg.getLayers()[0] : null;
-    if (first && first.getLatLng) map.flyTo(first.getLatLng(), 11, {duration:.8});
+    if (first && first.getLatLng) map.flyTo(first.getLatLng(), z, {duration:.8});
   }
   setTimeout(() => { try { f.fg.openPopup(); } catch(e){} }, 820);
 

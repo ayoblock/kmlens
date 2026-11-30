@@ -203,6 +203,25 @@ function pickItem(k){
   toggleSide(false);
 "@)
 
+# 2q) R7：pickItem 跳转保持当前缩放层级，仅平移居中，不再放大
+$t = $t.Replace(@"
+  const gb = f.fg.getBounds ? f.fg.getBounds() : null;
+  if (gb && gb.isValid()) map.flyToBounds(gb.pad(.55), {duration:.8});
+  else {
+    const first = f.fg.getLayers ? f.fg.getLayers()[0] : null;
+    if (first && first.getLatLng) map.flyTo(first.getLatLng(), 11, {duration:.8});
+  }
+"@, @"
+  /* R7：保持现有层级跳转——取要素中心平移，不改 zoom */
+  const gb = f.fg.getBounds ? f.fg.getBounds() : null;
+  const z = map.getZoom();
+  if (gb && gb.isValid()) map.flyTo(gb.getCenter(), z, {duration:.8});
+  else {
+    const first = f.fg.getLayers ? f.fg.getLayers()[0] : null;
+    if (first && first.getLatLng) map.flyTo(first.getLatLng(), z, {duration:.8});
+  }
+"@)
+
 # 2p) R5：地图上点击要素（popup 直开路径）同样收回图层侧栏 —— 直接并入 hook 节 20 buildFeature
 $hook = @'
 
@@ -473,7 +492,7 @@ if ($t -notmatch "__onKmlensFile" -or $t -notmatch "recentsbtn" -or $t -notmatch
   throw "R2 桥接补丁未生效"
 }
 $missing = @()
-foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','shp\.min\.js','loadZipShapefile','startReplay','playbtn') {
+foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','shp\.min\.js','loadZipShapefile','startReplay','playbtn','getCenter\(\), z,') {
   if ($t -notmatch $m) { $missing += $m }
 }
 if ($missing.Count -gt 0) {

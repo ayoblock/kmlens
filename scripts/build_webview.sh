@@ -1,51 +1,48 @@
+#!/usr/bin/env bash
 # 从 legacy/Local KML.html 回灌生成 app/src/main/assets/kmlens/index.html
-# R1：CDN 依赖替换为本地 assets 相对路径；默认数据改为内置示例 sample.kml。
-# 用法：pwsh scripts/build_webview.ps1
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-$tpl  = Join-Path $root 'legacy\Local KML.html'
-$out  = Join-Path $root 'app\src\main\assets\kmlens\index.html'
+# R8：PowerShell 版本迁移为 shell（文本替换由内嵌 Python3 执行，语义与 PS 版等价）
+# 用法：bash scripts/build_webview.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export KMLENS_ROOT="$ROOT"
+/usr/bin/python3 - <<'PY'
+import os, re, pathlib
+root = pathlib.Path(os.environ['KMLENS_ROOT'])
+tpl  = root / 'legacy' / 'Local KML.html'
+out  = root / 'app' / 'src' / 'main' / 'assets' / 'kmlens' / 'index.html'
+t = tpl.read_text(encoding='utf-8')
 
-$t = Get-Content -LiteralPath $tpl -Raw -Encoding UTF8
+def rep(old, new, label):
+    global t
+    if old not in t:
+        raise SystemExit('替换目标未找到[%s]：%r' % (label, old[:80]))
+    t = t.replace(old, new, 1)
 
-# 1) 默认数据：内置示例；解析推迟到 L（leaflet）就绪之后，避免本地资产加载过快引发 L 未定义竞态
-$t = $t.Replace(
-  "const DEFAULT_FILES = ['maya_1491.kml', 'maya_1491.geojson'];",
-  "const DEFAULT_FILES = ['data/sample.kml'];")
-$t = $t.Replace(
-  "  const dataPromise = fetchDefault().catch(e => e);",
-@"
-  const dataPromise = (async () => {
+# 1) 默认数据：内置示例；解析推迟到 L 就绪
+rep("const DEFAULT_FILES = ['maya_1491.kml', 'maya_1491.geojson'];",
+    "const DEFAULT_FILES = ['data/sample.kml'];", '1a')
+rep("  const dataPromise = fetchDefault().catch(e => e);", """  const dataPromise = (async () => {
     for (let i = 0; i < 200 && typeof L === 'undefined'; i++)
       await new Promise(r => setTimeout(r, 50));
     if (typeof L === 'undefined') throw new Error('Leaflet 未就绪');
     return fetchDefault();
-  })().catch(e => e);
-"@)
+  })().catch(e => e);""", '1b')
 
-# 2b) 初始年份：取数据实际上界向下取整（原 max-1 落在外扩 10 年的轴端，初始视图 0 要素可见）
-$t = $t.Replace(
-  "    year = Math.round(max - 1);",
-  "    year = Math.floor(hi);")
+# 2b) 初始年份向下取整
+rep("    year = Math.round(max - 1);", "    year = Math.floor(hi);", '2b')
 
-# 2c) R2：应用内「開啟檔案」走原生 SAF（KmlensHost.pickFile），浏览器环境保留 file input 兜底
-$t = $t.Replace(
-  "  `$('loadbtn').addEventListener('click', () => `$('filein').click());",
-@"
-  `$('loadbtn').addEventListener('click', () => {
+# 2c) 开启文件走原生 SAF
+rep("  $('loadbtn').addEventListener('click', () => $('filein').click());", """  $('loadbtn').addEventListener('click', () => {
     if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();
-    else `$('filein').click();
-  });
-"@)
+    else $('filein').click();
+  });""", '2c')
 
-# 2f) R3：回放按钮入底栏
-$t = $t.Replace(
-  '  <span id="count">—</span>',
-  '  <button id="playbtn" hidden>▶ 回放</button>' + "`n" + '  <span id="count">—</span>')
+# 2f) 回放按钮
+rep('  <span id="count">—</span>',
+    '  <button id="playbtn" hidden>▶ 回放</button>\n  <span id="count">—</span>', '2f')
 
-# 2g) R3：懒渲染——Placemark 不再即时建图层，记录元素与样式待展开/选中构建
-$t = $t.Replace(@"
-      } else if (ln === 'Placemark'){
+# 2g) 懒渲染
+rep("""      } else if (ln === 'Placemark'){
         const parts = geomLayers(c, resolveStyle(c, ctx), []);
         if (!parts.length){ skipped++; continue; }        /* 無幾何，如純表格 */
         const nm = K.txt(c, 'name') || '(無名)';
@@ -64,8 +61,7 @@ $t = $t.Replace(@"
         };
         feats.push(f);
         node.feats.push(f);
-"@, @"
-      } else if (ln === 'Placemark'){
+""", """      } else if (ln === 'Placemark'){
         /* 懒渲染（R3）：记录元素与样式上下文，展开/选中/播放时才经 buildFeature 建图层 */
         const nm = K.txt(c, 'name') || '(無名)';
         const desc = K.txt(c, 'description');
@@ -80,29 +76,25 @@ $t = $t.Replace(@"
         };
         feats.push(f);
         node.feats.push(f);
-"@)
+""", '2g')
 
-# 2h) R3：文件夹展开态读取 KML <open> 标记（默认折叠的文件夹不建图层）
-$t = $t.Replace(@"
-        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+# 2h) 文件夹 open 标记
+rep("""        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
         const child = newNode(nm, node);
         walk(c, child);
-"@, @"
-        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+""", """        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
         const child = newNode(nm, node);
         if (K.txt(c, 'open') === '0') child.open = false;
         walk(c, child);
-"@)
+""", '2h')
 
-# 2i) R3：applyTime 对未构建要素只改状态不动图层；展开文件夹内转可见的要素即时构建
-$t = $t.Replace(@"
-    if (on !== f.shown){
+# 2i) applyTime
+rep("""    if (on !== f.shown){
       f.shown = on;
       if (on) f.folder.group.addLayer(f.fg);
       else f.folder.group.removeLayer(f.fg);
     }
-"@, @"
-    if (on !== f.shown){
+""", """    if (on !== f.shown){
       f.shown = on;
       if (f.fg){
         if (on) f.folder.group.addLayer(f.fg);
@@ -111,108 +103,89 @@ $t = $t.Replace(@"
         buildFeature(f);
       }
     }
-"@)
+""", '2i')
 
-# 2j) R3：fitAll 只统计已构建图层；zoomNode 展开前构建该文件夹可见要素
-$t = $t.Replace(@"
-  feats.forEach(f => {
+# 2j) fitAll / zoomNode
+rep("""  feats.forEach(f => {
     if (!f.shown) return;
     try {
       const gb = f.fg.getBounds();
-"@, @"
-  feats.forEach(f => {
+""", """  feats.forEach(f => {
     if (!f.shown || !f.fg) return;
     try {
       const gb = f.fg.getBounds();
-"@)
-$t = $t.Replace(@"
-    x.feats.forEach(f => {
+""", '2j1')
+rep("""    x.feats.forEach(f => {
       try {
         const gb = f.fg.getBounds();
-"@, @"
-    x.feats.forEach(f => {
+""", """    x.feats.forEach(f => {
       if (f.shown) buildFeature(f);
       try {
         const gb = f.fg ? f.fg.getBounds() : null;
-"@)
+""", '2j2')
 
-# 2k) R3：树节点展开时构建该文件夹可见要素
-$t = $t.Replace(@"
-  row.querySelector('.tw').addEventListener('click', ev => {
+# 2k) 树展开构建
+rep("""  row.querySelector('.tw').addEventListener('click', ev => {
     ev.stopPropagation();
     n.open = !n.open;
     wrap.classList.toggle('closed', !n.open);
   });
-"@, @"
-  row.querySelector('.tw').addEventListener('click', ev => {
+""", """  row.querySelector('.tw').addEventListener('click', ev => {
     ev.stopPropagation();
     n.open = !n.open;
     wrap.classList.toggle('closed', !n.open);
     if (n.open) n.feats.forEach(f => { if (f.shown) buildFeature(f); });
   });
-"@)
+""", '2k')
 
-# 2l) R3：pickItem 先构建；全開 按钮构建全部可见
-$t = $t.Replace(@"
-function pickItem(k){
+# 2l) pickItem 先构建 / 全开构建
+rep("""function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
-"@, @"
-function pickItem(k){
+""", """function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
   buildFeature(f);
-"@)
-$t = $t.Replace(@"
-  `$('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
-"@, @"
-  `$('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); feats.forEach(f => { if (f.shown) buildFeature(f); }); };
-"@)
+""", '2l1')
+rep("  $('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };",
+    "  $('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); feats.forEach(f => { if (f.shown) buildFeature(f); }); };", '2l2')
 
-# 2m) R3：clearAll 先停回放
-$t = $t.Replace(@"
-function clearAll(){
+# 2m) clearAll 停回放
+rep("""function clearAll(){
   if (map){
-"@, @"
-function clearAll(){
+""", """function clearAll(){
   if (typeof stopReplayIfAny === 'function') stopReplayIfAny();
   if (map){
-"@)
+""", '2m')
 
-# 2n) R3：mount 后构建展开文件夹的可见要素
-$t = $t.Replace(@"
-  syncFolders();
+# 2n) mount 构建展开文件夹
+rep("""  syncFolders();
   fitAll();
-"@, @"
-  syncFolders();
+""", """  syncFolders();
   buildOpenFolders();
   fitAll();
-"@)
+""", '2n')
 
-# 2o) R5：pickItem 选中要素后自动收回图层侧栏
-$t = $t.Replace(@"
-function pickItem(k){
+# 2o) pickItem 收回侧栏
+rep("""function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
   buildFeature(f);
-"@, @"
-function pickItem(k){
+""", """function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
   buildFeature(f);
   toggleSide(false);
-"@)
+""", '2o')
 
-# 2q) R7：pickItem 跳转保持当前缩放层级，仅平移居中，不再放大
-$t = $t.Replace(@"
-  const gb = f.fg.getBounds ? f.fg.getBounds() : null;
+# 2q) R7 保持缩放层级
+rep("""  const gb = f.fg.getBounds ? f.fg.getBounds() : null;
   if (gb && gb.isValid()) map.flyToBounds(gb.pad(.55), {duration:.8});
   else {
     const first = f.fg.getLayers ? f.fg.getLayers()[0] : null;
     if (first && first.getLatLng) map.flyTo(first.getLatLng(), 11, {duration:.8});
   }
-"@, @"
-  /* R7：保持现有层级跳转——取要素中心平移，不改 zoom */
+""", """  /* R7：保持现有层级跳转——取要素中心平移，不改 zoom */
   const gb = f.fg.getBounds ? f.fg.getBounds() : null;
   const z = map.getZoom();
   if (gb && gb.isValid()) map.flyTo(gb.getCenter(), z, {duration:.8});
@@ -220,15 +193,27 @@ $t = $t.Replace(@"
     const first = f.fg.getLayers ? f.fg.getLayers()[0] : null;
     if (first && first.getLatLng) map.flyTo(first.getLatLng(), z, {duration:.8});
   }
-"@)
+""", '2q')
 
-# 2p) R5：地图上点击要素（popup 直开路径）同样收回图层侧栏 —— 直接并入 hook 节 20 buildFeature
-$hook = @'
+# 2r) R8：点击地图空白处关闭图层侧栏（map 初始化后立即绑定）
+rep("""  map = L.map('map', {
+    center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
+    zoomControl:false, attributionControl:false, preferCanvas:true
+  });
+""", """  map = L.map('map', {
+    center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
+    zoomControl:false, attributionControl:false, preferCanvas:true
+  });
+  /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理） */
+  map.on('click', () => { if (typeof toggleSide === 'function') toggleSide(false); });
+""", '2r')
 
+# hook 19-22
+hook = '''
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
 window.__onKmlensFile = function(name, text){
   try {
-    if (/\.zip$/i.test(name)){
+    if (/\\.zip$/i.test(name)){
       /* R6：zip 形态 shapefile，text 为 base64，shpjs 异步解析 */
       loadZipShapefile(name, text);
       return;
@@ -409,101 +394,72 @@ async function loadZipShapefile(name, base64){
       window.KmlensHost.openExternalError('shapefile 解析失敗：' + e.message);
     ERR('無法解析 ' + name + '：' + e.message);
   }
-}
-'@
-$t = $t.Replace("</script>`n</body>", "$hook`n</script>`n</body>")
+}'''
+rep('</script>\n</body>', hook + '\n</script>\n</body>', 'hook')
 
-# 2) Leaflet CSS：CDN 数组 → 本地单路径
-$t = $t.Replace(@"
-  await loadCssSeq([
+# CSS / JS 本地化
+rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
     'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'
   ]).catch(() => console.warn('Leaflet CSS 未載入，使用兜底樣式'));
-"@, @"
-  await loadCssSeq(['./leaflet/leaflet.css'])
+""", """  await loadCssSeq(['./leaflet/leaflet.css'])
     .catch(() => console.warn('Leaflet CSS 未載入，使用兜底樣式'));
-"@)
-
-# 3) Leaflet JS
-$t = $t.Replace(@"
-    await loadScriptSeq([
+""", '3')
+rep("""    await loadScriptSeq([
       'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
       'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
       'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'
     ]);
-"@, @"
-    await loadScriptSeq(['./leaflet/leaflet.js']);
-"@)
-
-# 4) noUiSlider CSS
-$t = $t.Replace(@"
-  await loadCssSeq([
+""", """    await loadScriptSeq(['./leaflet/leaflet.js']);
+""", '4')
+rep("""  await loadCssSeq([
     'https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.css',
     'https://unpkg.com/nouislider@15.7.0/dist/nouislider.min.css'
   ]).catch(()=>{});
-"@, @"
-  await loadCssSeq(['./nouislider/nouislider.min.css']).catch(()=>{});
-"@)
-
-# 5) noUiSlider JS
-$t = $t.Replace(@"
-  await loadScriptSeq([
+""", """  await loadCssSeq(['./nouislider/nouislider.min.css']).catch(()=>{});
+""", '5css')
+rep("""  await loadScriptSeq([
     'https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.js',
     'https://unpkg.com/nouislider@15.7.0/dist/nouislider.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/noUiSlider/15.7.0/nouislider.min.js'
   ]).catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
-"@, @"
-  await loadScriptSeq(['./nouislider/nouislider.min.js'])
+""", """  await loadScriptSeq(['./nouislider/nouislider.min.js'])
     .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
-"@)
-
-# 5b) R3：turf 本地加载（noUiSlider 之后）
-$t = $t.Replace(@"
-  await loadScriptSeq(['./nouislider/nouislider.min.js'])
+""", '5js')
+rep("""  await loadScriptSeq(['./nouislider/nouislider.min.js'])
     .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
-"@, @"
-  await loadScriptSeq(['./nouislider/nouislider.min.js'])
+""", """  await loadScriptSeq(['./nouislider/nouislider.min.js'])
     .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
   await loadScriptSeq(['./turf/turf.min.js'])
     .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
-"@)
-
-# 5c) R6：shpjs 本地加载（turf 之后），zip 形态 shapefile
-$t = $t.Replace(@"
-  await loadScriptSeq(['./turf/turf.min.js'])
+""", '5b')
+rep("""  await loadScriptSeq(['./turf/turf.min.js'])
     .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
-"@, @"
-  await loadScriptSeq(['./turf/turf.min.js'])
+""", """  await loadScriptSeq(['./turf/turf.min.js'])
     .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
   await loadScriptSeq(['./shp/shp.min.js'])
     .catch(()=> console.warn('shpjs 未載入，zip 形態 shapefile 停用'));
-"@)
+""", '5c')
 
-# 校验：产物不得残留 CDN 脚本引用
-$leftover = [regex]::Matches($t, "https://(unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'`"]*\.(js|css)")
-if ($leftover.Count -gt 0) {
-  throw "仍有 $($leftover.Count) 处 CDN js/css 引用未替换，请核对模板差异"
-}
-if ($t -notmatch "\./leaflet/leaflet\.js" -or $t -notmatch "data/sample\.kml") {
-  throw "替换未生效，请核对模板文本"
-}
-if ($t -notmatch "__onKmlensFile" -or $t -notmatch "recentsbtn" -or $t -notmatch "KmlensHost\.pickFile") {
-  throw "R2 桥接补丁未生效"
-}
-$missing = @()
-foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','shp\.min\.js','loadZipShapefile','startReplay','playbtn','getCenter\(\), z,') {
-  if ($t -notmatch $m) { $missing += $m }
-}
-if ($missing.Count -gt 0) {
-  throw "R3 懒渲染/回放补丁未生效，缺失: $($missing -join ', ')"
-}
-if ($t -notmatch 'buildFeature\(f\);\s*toggleSide\(false\);') {
-  throw "R5 pickItem 收回图层侧栏补丁未生效"
-}
-if ($t -notmatch "fg\.on\('click', \(\) => toggleSide\(false\)\);") {
-  throw "R5 buildFeature 点击收回补丁未生效"
-}
+# 校验
+leftover = re.findall(r"https://(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'\"]*\.(?:js|css)", t)
+if leftover:
+    raise SystemExit('仍有 %d 处 CDN js/css 引用未替换' % len(leftover))
+for pat in [r'\./leaflet/leaflet\.js', r'data/sample\.kml', r'__onKmlensFile',
+            r'recentsbtn', r'KmlensHost\.pickFile']:
+    if not re.search(pat, t): raise SystemExit('替换未生效或桥接补丁缺失: ' + pat)
+missing = [m for m in ['buildOpenFolders','placemarkKind','turf\\.min\\.js','shp\\.min\\.js',
+                       'loadZipShapefile','startReplay','playbtn','getCenter\\(\\), z,']
+           if not re.search(m, t)]
+if missing: raise SystemExit('R3 懒渲染/回放补丁缺失: ' + ', '.join(missing))
+if not re.search(r'buildFeature\(f\);\s*toggleSide\(false\);', t):
+    raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效')
+if not re.search(r"fg\.on\('click', \(\) => toggleSide\(false\)\);", t):
+    raise SystemExit('R5 buildFeature 点击收回补丁未生效')
+if not re.search(r"map\.on\('click', \(\) => \{ if \(typeof toggleSide === 'function'\) toggleSide\(false\); \}\);", t):
+    raise SystemExit('R8 空白点击关闭侧栏补丁未生效')
 
-Set-Content -LiteralPath $out -Value $t -Encoding UTF8 -NoNewline
-"OK -> $out ($((Get-Item $out).Length) bytes)"
+out.write_text(t, encoding='utf-8')
+print('OK -> %s (%d bytes)' % (out, out.stat().st_size))
+PY

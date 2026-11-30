@@ -441,6 +441,8 @@ let sparkData = null, sparkDirty = true, SW = -1;
     center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
     zoomControl:false, attributionControl:false, preferCanvas:true
   });
+  /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理） */
+  map.on('click', () => { if (typeof toggleSide === 'function') toggleSide(false); });
 
   buildBasemapMenu();
   setBasemap(0);

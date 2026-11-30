@@ -67,4 +67,48 @@ class SmokeTest {
             assertTrue("诊断: $raw", !raw.contains("\"picker\":\"flex\""))
         }
     }
+
+    /**
+     * R8 回归：点击地图空白处必须收起图层侧栏。
+     * 触发条件精确锁定为 map 容器的 click（非要素点击路径），
+     * 防止后续改动误删 map.on('click') 绑定。
+     */
+    @Test fun mapBlankClickClosesSidePanel() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val result = AtomicReference<String?>(null)
+            val latch = CountDownLatch(1)
+            scenario.onActivity { activity ->
+                val field = MainActivity::class.java.getDeclaredField("webView")
+                field.isAccessible = true
+                val web = field.get(activity) as android.webkit.WebView
+                val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                var tries = 0
+                val probe = object : Runnable {
+                    override fun run() {
+                        web.evaluateJavascript(
+                            "(function(){" +
+                                "if(typeof map==='undefined'||!map)return 'no-map';" +
+                                "toggleSide(true);" +
+                                "var before=!document.getElementById('side').classList.contains('hide');" +
+                                "map.fire('click');" +
+                                "var after=!document.getElementById('side').classList.contains('hide');" +
+                                "return JSON.stringify({before:before,after:after});" +
+                                "})()",
+                            { value ->
+                                result.set(value)
+                                if (value != null && value.contains("after")) latch.countDown()
+                            }
+                        )
+                        if (++tries < 60 && latch.count > 0) handler.postDelayed(this, 500)
+                        else latch.countDown()
+                    }
+                }
+                handler.postDelayed(probe, 500)
+            }
+            assertTrue("内核 30 秒内未就绪: ${result.get()}", latch.await(35, TimeUnit.SECONDS))
+            val raw = result.get()!!.trim('"').replace("\\\"", "\"")
+            assertTrue("侧栏初始未打开: $raw", raw.contains("\"before\":true"))
+            assertTrue("R8 空白点击未关闭侧栏: $raw", raw.contains("\"after\":false"))
+        }
+    }
 }

@@ -115,7 +115,13 @@ object ShapefileSidecars {
     ): Map<String, Uri> {
         val out = LinkedHashMap<String, Uri>()
         runCatching {
-            val docId = DocumentsContract.getDocumentId(treeUri)
+            // tree URI（ACTION_OPEN_DOCUMENT_TREE 返回）必須用 getTreeDocumentId；
+            // getDocumentId 對 tree URI 取不到 id，query 恒空（真機實測缺陷）
+            val docId = if (treeUri.pathSegments.contains("tree")) {
+                DocumentsContract.getTreeDocumentId(treeUri)
+            } else {
+                DocumentsContract.getDocumentId(treeUri)
+            }
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
             resolver.query(
                 childrenUri,

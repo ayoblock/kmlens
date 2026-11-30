@@ -317,33 +317,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 對話框：綁定資料夾 / 多選檔案 / 取消 */
+    /** 對話框：綁定資料夾 / 多選檔案 / 取消。
+     *  用三個獨立按鈕而非 setItems 列表——真機（ColorOS/WebView 97 機型）實測
+     *  setItems 的 ListView 區域不渲染（對話框只剩標題+正文），按鈕欄相容性最好。 */
     private fun showSidecarDialog(uri: Uri, name: String) {
         runOnUiThread {
-            val options = arrayOf(
-                "綁定資料夾（自動找同名 .dbf/.prj）",
-                "多選檔案（.shp + .dbf + .prj）",
-                "取消"
-            )
+            val cancel = {
+                pendingShpUri = null
+                pendingShpName = null
+                pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+            }
             AlertDialog.Builder(this)
                 .setTitle("shapefile 需要同名附屬檔案")
                 .setMessage("「$name」為散檔案形狀（shapefile）。Android 單檔授權無法讀取同目錄的 .dbf/.prj，請選擇取得方式。")
-                .setItems(options) { _, which ->
-                    when (which) {
-                        0 -> openTree.launch(null)
-                        1 -> openMultiple.launch(SAF_MIMES)
-                        else -> {
-                            pendingShpUri = null
-                            pendingShpName = null
-                            pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
-                        }
-                    }
-                }
-                .setOnCancelListener {
-                    pendingShpUri = null
-                    pendingShpName = null
-                    pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
-                }
+                .setPositiveButton("綁定資料夾") { _, _ -> openTree.launch(null) }
+                .setNeutralButton("多選檔案") { _, _ -> openMultiple.launch(SAF_MIMES) }
+                .setNegativeButton("取消") { _, _ -> cancel() }
+                .setOnCancelListener { cancel() }
                 .show()
         }
     }

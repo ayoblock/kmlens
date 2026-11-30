@@ -208,6 +208,125 @@ rep("""  map = L.map('map', {
   map.on('click', () => { if (typeof toggleSide === 'function') toggleSide(false); });
 """, '2r')
 
+# ===== R9：格式扩展内核补丁（2s）=====
+
+# 2s-1) GeoJSONSeq / NDJSON 依副档名逐行解析
+rep("""function parseData(txt, name){
+  const s = txt.replace(/^\\uFEFF/, '').trim();
+  if (s.charAt(0) === '<') return parseKml(s, name);
+""", """function parseData(txt, name){
+  const s = txt.replace(/^\\uFEFF/, '').trim();
+  if (s.charAt(0) === '<') return parseKml(s, name);
+  if (/\\.(geojsonl|ndjson|jsonl)$/i.test(name || '')) return parseGeoJsonSeq(s, name);
+""", '2s-1')
+
+# 2s-2) GeoJSON 要素属性表（CSV / GPX / GPKG / shapefile 属性可见）
+rep("""    const fg = L.featureGroup(parts);
+    fg.bindPopup(popupHtml(nm, p.note || ''), {maxWidth:360, autoPan:true});""",
+"""    const fg = L.featureGroup(parts);
+    fg.bindPopup(popupHtml(nm, [p.desc, p.note].filter(Boolean).join(' · ') + propsTable(p)), {maxWidth:360, autoPan:true});""", '2s-2')
+
+# 2s-3) GeoJSON 要素描述补 desc
+rep("""      desc: [p.polity, p.region, p.note].filter(Boolean).join(' · '),""",
+"""      desc: [p.desc, p.polity, p.region, p.note].filter(Boolean).join(' · '),""", '2s-3')
+
+# 2s-4) gx:Track / gx:MultiTrack 航迹 + data: 内嵌图标
+rep("""      case 'Point': {
+        const co = parseCoords(K.txt(c, 'coordinates'));
+        if (co.length) out.push(L.circleMarker([co[0][1], co[0][0]], pointStyle(st)));
+        break;
+      }""",
+"""      case 'Track': {
+        const tr = gxTrack(c);
+        if (tr) out.push(L.polyline(tr.latlngs, lineStyle(st)));
+        break;
+      }
+      case 'MultiTrack': {
+        for (const t of K.els(c, 'Track')){
+          const tr = gxTrack(t);
+          if (tr) out.push(L.polyline(tr.latlngs, lineStyle(st)));
+        }
+        break;
+      }
+      case 'Point': {
+        const co = parseCoords(K.txt(c, 'coordinates'));
+        if (co.length){
+          const href = st.iconHref || '';
+          if (/^data:image\\//i.test(href)){
+            const sz = Math.max(12, Math.min(48, Math.round(24 * (st.scale || 1))));
+            out.push(L.marker([co[0][1], co[0][0]], {
+              icon: L.icon({iconUrl: href, iconSize:[sz, sz], iconAnchor:[sz/2, sz/2]})
+            }));
+          } else {
+            out.push(L.circleMarker([co[0][1], co[0][0]], pointStyle(st)));
+          }
+        }
+        break;
+      }""", '2s-4')
+
+# 2s-5) IconStyle 的 Icon/href（仅 data: 内嵌图标生效，KMZ 相对路径需资产管线，留待后续轮次）
+rep("""  const is = K.first(el, 'IconStyle');
+  if (is){
+    const c = kmlColor(K.txt(is, 'color')); if (c) out.icon = c;
+    const sc = parseFloat(K.txt(is, 'scale')); if (isFinite(sc)) out.scale = sc;
+  }""",
+"""  const is = K.first(el, 'IconStyle');
+  if (is){
+    const c = kmlColor(K.txt(is, 'color')); if (c) out.icon = c;
+    const sc = parseFloat(K.txt(is, 'scale')); if (isFinite(sc)) out.scale = sc;
+    const href = K.txt(K.first(is, 'Icon'), 'href');
+    if (href) out.iconHref = href;
+  }""", '2s-5')
+
+# 2s-6) PolyStyle outline=0 生效
+rep("""function polyStyle(st){
+  const s = st.stroke, f = st.fill;
+  return {
+    color: css(s) || DEF_POLY.color,""",
+"""function polyStyle(st){
+  const s = st.stroke, f = st.fill;
+  return {
+    stroke: st.outline !== false,
+    color: css(s) || DEF_POLY.color,""", '2s-6')
+
+# 2s-7) KML ExtendedData 展示（Data / SimpleData）
+rep("""          desc: desc.replace(/<[^>]+>/g, ' ').slice(0, 400),
+          descHtml: desc,""",
+"""          desc: (desc + ' ' + xdPlain(c)).replace(/<[^>]+>/g, ' ').trim().slice(0, 400),
+          descHtml: desc + xdHtml(c),""", '2s-7')
+
+# 2s-8) gx:Track 航迹时间进年份时间轴（when 序列首末）
+rep("""  if (b == null && e != null) b = e;
+  if (e == null && b != null) e = b;
+  return {b, e};
+}""",
+"""  if (b == null && e == null){
+    /* R9：gx:Track 航迹时间取 when 序列首末 */
+    const tracks = [];
+    (function scan(e){
+      for (const ch of K.toArr(e.children)){
+        if (ch.localName === 'Track') tracks.push(ch);
+        else scan(ch);
+      }
+    })(pm);
+    for (const t of tracks){
+      const whens = K.els(t, 'when');
+      if (!whens.length) continue;
+      const b0 = decimalYear(whens[0].textContent.trim());
+      const e0 = decimalYear(whens[whens.length - 1].textContent.trim());
+      if (b0 != null) b = b0;
+      if (e0 != null) e = e0;
+    }
+  }
+  if (b == null && e != null) b = e;
+  if (e == null && b != null) e = b;
+  return {b, e};
+}""", '2s-8')
+
+# 2s-9) GeoJSON 要素命名回退（shapefile 的 DBF 欄位名千奇百怪，無 name 欄位時啟發式取名）
+rep("""    const nm = p.name || '(無名)';""",
+"""    const nm = featName(p, i);""", '2s-9')
+
 # hook 19-22
 hook = '''
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
@@ -270,6 +389,7 @@ function placemarkKind(el){
     for (const ch of K.toArr(e.children)){
       switch (ch.localName){
         case 'Polygon': hasPoly = true; break;
+        case 'Track': case 'MultiTrack': hasLine = true; break;   /* R9：gx:Track 航迹视为线要素 */
         case 'LineString': case 'LinearRing': hasLine = true; break;
         case 'Point': hasPoint = true; break;
         case 'MultiGeometry': scan(ch); break;
@@ -394,7 +514,158 @@ async function loadZipShapefile(name, base64){
       window.KmlensHost.openExternalError('shapefile 解析失敗：' + e.message);
     ERR('無法解析 ' + name + '：' + e.message);
   }
-}'''
+}
+
+/* ===================== 23. R9 格式扩展 ===================== */
+/* ---------- 23.1 GeoJSONSeq / NDJSON（逐行解析） ---------- */
+function parseGeoJsonSeq(text, fname){
+  const lines = text.split('\\n').map(s => s.trim()).filter(s => s);
+  const feats = [];
+  let bad = 0;
+  for (const line of lines){
+    try {
+      const j = JSON.parse(line);
+      if (!j || typeof j !== 'object'){ bad++; continue; }
+      if (j.type === 'Feature') feats.push(j);
+      else if (j.type === 'FeatureCollection' && Array.isArray(j.features)) feats.push(...j.features);
+      else bad++;
+    } catch(e){ bad++; }
+  }
+  if (!feats.length) throw new Error('無可解析要素' + (bad ? '（壞行 ' + bad + '）' : ''));
+  const gj = { type:'FeatureCollection', name:fname || 'GeoJSONSeq', features:feats };
+  const parsed = parseGeoJSON(gj, fname);
+  parsed.skipped = bad;
+  return parsed;
+}
+
+/* ---------- 23.2 GeoJSON 要素属性表 ---------- */
+function propsTable(p){
+  const skip = {layer:1, name:1, desc:1, note:1, polity:1, region:1, times:1, times_truncated:1};
+  const rows = [];
+  for (const k in p){
+    if (skip[k]) continue;
+    const v = p[k];
+    if (v === null || v === undefined || v === '') continue;
+    if (Array.isArray(v) || typeof v === 'object') continue;
+    rows.push([k, String(v)]);
+  }
+  if (!rows.length) return '';
+  return '<table>' + rows.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join('') + '</table>';
+}
+
+/* ---------- 23.3 gx:Track 航迹（when 与 gx:coord 按序配对） ---------- */
+function gxTrack(el){
+  const whens = K.els(el, 'when');
+  const coords = K.els(el, 'coord');
+  const n = Math.min(whens.length, coords.length);
+  if (n < 2) return null;
+  const latlngs = [], times = [];
+  for (let i = 0; i < n; i++){
+    const parts = (coords[i].textContent || '').trim().split(/\\s+/);
+    const lon = parseFloat(parts[0]), lat = parseFloat(parts[1]);
+    if (!isFinite(lon) || !isFinite(lat)) continue;
+    latlngs.push([lat, lon]);
+    times.push((whens[i].textContent || '').trim());
+  }
+  if (latlngs.length < 2) return null;
+  return {latlngs:latlngs, times:times};
+}
+
+/* ---------- 23.4 KML ExtendedData（Data / SimpleData） ---------- */
+function extendedData(pm){
+  const rows = [];
+  for (const d of K.els(pm, 'ExtendedData')){
+    for (const x of K.toArr(d.children)){
+      if (x.localName === 'Data'){
+        const nm = x.getAttribute('name') || '';
+        const v = K.txt(x, 'value') || (x.textContent || '').trim();
+        if (nm || v) rows.push([nm, v]);
+      } else if (x.localName === 'SchemaData'){
+        for (const sd of K.els(x, 'SimpleData')){
+          const nm = sd.getAttribute('name') || '';
+          const v = (sd.textContent || '').trim();
+          if (nm || v) rows.push([nm, v]);
+        }
+      }
+    }
+  }
+  return rows;
+}
+function xdHtml(pm){
+  const rows = extendedData(pm);
+  if (!rows.length) return '';
+  return '<table>' + rows.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join('') + '</table>';
+}
+function xdPlain(pm){
+  return extendedData(pm).map(r => (r[0] ? r[0] + '：' : '') + r[1]).join('；');
+}
+
+/* ---------- 23.4b 要素命名启发式（R9：shapefile 的 DBF 欄位名多樣） ---------- */
+/* 優先順序：p.name → 常见名称欄位（大小寫不敏感）→ 第一個非空文字欄位 → 編號 */
+const NAME_KEYS = ['name', 'title', 'label', 'nam', 'nname', 'name_chn', 'name_chinese',
+                   '名稱', '名稱繁體', '名', '標題', '标题', 'objname', 'objectname',
+                   'alias', 'text', 'caption', 'station', 'place', 'locname', 'geoname'];
+function featName(p, i){
+  if (p && p.name) return String(p.name);
+  if (!p) return '要素 ' + (i + 1);
+  const lower = {};
+  for (const k in p) lower[k.toLowerCase()] = p[k];
+  for (const k of NAME_KEYS){
+    const v = lower[k.toLowerCase()];
+    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+  }
+  /* DBF 常見後綴：*_LABEL / *_NAME / *_CH / *_FT */
+  for (const k in p){
+    if (/(?:^|_)(label|name|nm)(?:_|$)/i.test(k)){
+      const v = p[k];
+      if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+    }
+  }
+  /* 退而求其次：任一非空文字欄位（數字不算） */
+  for (const k in p){
+    const v = p[k];
+    if (v === undefined || v === null || v === '') continue;
+    if (Array.isArray(v) || typeof v === 'object') continue;
+    const s = String(v).trim();
+    if (s && !/^-?\\d+(\\.\\d+)?$/.test(s)) return s;
+  }
+  return '要素 ' + (i + 1);
+}
+
+/* ---------- 23.5 shapefile 散档案（sidecar 组件由原生侧组装后交 shpjs） ---------- */
+function b64buf(b64){
+  const bin = atob(b64 || '');
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+window.__onKmlensShapefile = function(name, shpB64, dbfB64, cpg, prj){
+  (async function(){
+    try {
+      if (typeof shp === 'undefined') throw new Error('shpjs 未載入');
+      STATUS('解析 ' + name + ' …');
+      const payload = { shp: b64buf(shpB64) };
+      if (dbfB64) payload.dbf = b64buf(dbfB64);
+      if (cpg) payload.cpg = cpg;
+      if (prj) payload.prj = prj;
+      let gj = await shp(payload);
+      if (Array.isArray(gj)){
+        gj = { type:'FeatureCollection', name:name,
+               features: gj.reduce((a,c) => a.concat(c.features || []), []) };
+      }
+      if (!gj || !gj.features || !gj.features.length) throw new Error('無可解析要素');
+      mount(parseGeoJSON(gj, name));
+      toggleSide(true);
+      STATUS('已載入 ' + name + '：' + gj.features.length + ' 個要素');
+    } catch(e){
+      window.__shpErr = (e.stack || e.message || String(e)).slice(0, 400);
+      if (window.KmlensHost && window.KmlensHost.openExternalError)
+        window.KmlensHost.openExternalError('shapefile 解析失敗：' + e.message);
+      ERR('無法解析 ' + name + '：' + e.message);
+    }
+  })();
+};
+'''
 rep('</script>\n</body>', hook + '\n</script>\n</body>', 'hook')
 
 # CSS / JS 本地化
@@ -459,6 +730,14 @@ if not re.search(r"fg\.on\('click', \(\) => toggleSide\(false\)\);", t):
     raise SystemExit('R5 buildFeature 点击收回补丁未生效')
 if not re.search(r"map\.on\('click', \(\) => \{ if \(typeof toggleSide === 'function'\) toggleSide\(false\); \}\);", t):
     raise SystemExit('R8 空白点击关闭侧栏补丁未生效')
+# R9：格式扩展补丁校验
+for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
+            r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:
+    if not re.search(pat, t): raise SystemExit('R9 格式扩展补丁缺失: ' + pat)
+if 'geojsonl|ndjson|jsonl' not in t or 'parseGeoJsonSeq(s, name)' not in t:
+    raise SystemExit('R9 GeoJSONSeq 派发补丁未生效')
+if 'featName(p, i)' not in t or 'function featName(' not in t:
+    raise SystemExit('R9 要素命名启发式补丁未生效')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

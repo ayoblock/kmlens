@@ -1,10 +1,12 @@
 # Kmlens: KML KMZ Viewer
 
-轻量 Android 应用，用于在手机上**点开即看**本地 KML/KMZ 文件：从文件管理器经"打开方式"直达，无 CDN 等待，图层树 + 全要素渲染 + 时间轴 + 轨迹回放动画。
+轻量 Android 应用，用于在手机上**点开即看**本地地图数据文件：从文件管理器经"打开方式"直达，无 CDN 等待，图层树 + 全要素渲染 + 时间轴 + 轨迹回放动画。
 
 ## 功能
 
 - **秒开本地文件**：系统"打开方式"接管 `.kml` / `.kmz`（标准 MIME 注册），应用内也可经 SAF 选择文件；KMZ 由原生解压（优先 `doc.kml`，否则取最大 `.kml` 条目）
+- **多格式支持**：KML/KMZ、GeoJSON、GeoJSONSeq（`.geojsonl`/`.ndjson`/`.jsonl`）、GeoPackage（WGS84/Web Mercator/CGCS2000）、GPX（ waypoints/路线/轨迹，含 gx:Track）、CSV 坐标表（表头自动嗅探，UTF-8/GBK 自动判别）、shapefile（zip 打包或散文件 `.shp`+`.dbf`+`.prj`，多选/绑定文件夹配对）；中文属性自动编码探测
+- **要素属性**：KML ExtendedData 与 shapefile/CSV 属性表随弹窗展示；shapefile 要素名从常见名称栏位（NAME/TITLE/*_LABEL 等）智能取名
 - **全要素渲染**：Point / LineString / Polygon / MultiGeometry，Style / StyleMap 解析，Leaflet 渲染
 - **图层树**：Folder 层级勾选、全开/全关/反选、名称筛选、点选缩放
 - **要素列表**：名称/描述搜索、按当前年份过滤、点选定位并弹窗

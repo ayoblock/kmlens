@@ -24,3 +24,6 @@ captures/
 
 # 发布签名材料（本地保留，不入库）
 keystore/
+
+# R9 测试数据：散件形态不入库（zip 形态 108KB 已入库，仪器夹具同源）
+legacy/Ming_Stations_2016/

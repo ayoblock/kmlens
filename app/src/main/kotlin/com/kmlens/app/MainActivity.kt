@@ -18,10 +18,16 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
+import com.kmlens.domain.CsvConverter
 import com.kmlens.domain.DisplayNameWhitelist
+import com.kmlens.domain.GeoJsonSeq
+import com.kmlens.domain.GpxConverter
 import com.kmlens.domain.KmzExtractor
 import com.kmlens.domain.RecentsListCodec
 import com.kmlens.domain.RecentEntry
+import com.kmlens.domain.ShpSidecar
+import com.kmlens.domain.ShpZipExtractor
+import com.kmlens.domain.TextCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,12 +41,15 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "Kmlens"
         private const val PREFS = "kmlens"
         private const val KEY_RECENTS = "recents"
+        private const val KEY_TREE = "work_tree"
         private val SAF_MIMES = arrayOf(
             "application/vnd.google-earth.kml+xml",
             "application/vnd.google-earth.kmz",
             "application/geo+json",
             "application/geopackage+sqlite",
             "text/xml",
+            "application/gpx+xml",
+            "text/csv",
             "*/*"
         )
     }
@@ -65,6 +74,64 @@ class MainActivity : AppCompatActivity() {
                 openByUri(uri, persistRecents = true)
             } else {
                 pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+            }
+        }
+
+    // ============ R9：shapefile 散檔案 sidecar 流程（D14-5 三层降级）============
+
+    /** 待組裝的 .shp（等待 sidecar 配對） */
+    private var pendingShpUri: Uri? = null
+    private var pendingShpName: String? = null
+
+    /** 降级③：一次多選 .shp/.shx/.dbf/.prj/.cpg，按前綴分組 */
+    private val openMultiple =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNullOrEmpty()) {
+                pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+                return@registerForActivityResult
+            }
+            lifecycleScope.launch {
+                try {
+                    val grouped = withContext(Dispatchers.IO) {
+                        ShapefileSidecars.groupSelections(contentResolver, uris)
+                    }
+                    if (grouped == null) {
+                        toast("多選中未找到 .shp 檔案")
+                        pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+                        return@launch
+                    }
+                    val (shpUri, sidecars) = grouped
+                    val name = ShapefileSidecars.queryName(contentResolver, shpUri) ?: "shapefile"
+                    deliverShapefile(name, shpUri, sidecars)
+                } catch (e: Exception) {
+                    Log.e(TAG, "多選 shapefile 失敗", e)
+                    toast("無法開啟 shapefile：${e.message}")
+                    pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+                }
+            }
+        }
+
+    /** 降级②：綁定工作資料夾（tree 授權），綁定後回到降级① */
+    private val openTree =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            if (treeUri == null) {
+                pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+                return@registerForActivityResult
+            }
+            try {
+                contentResolver.takePersistableUriPermission(
+                    treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e: SecurityException) {
+                Log.w(TAG, "tree 授權失敗: $e")
+            }
+            prefs.edit().putString(KEY_TREE, treeUri.toString()).apply()
+            val pending = pendingShpUri
+            val name = pendingShpName
+            if (pending != null && name != null) {
+                assembleFromTree(pending, name, treeUri)
+            } else {
+                toast("已綁定工作資料夾")
             }
         }
 
@@ -132,6 +199,9 @@ class MainActivity : AppCompatActivity() {
                         "application/vnd.google-earth.kml+xml" -> ".kml"
                         "application/geo+json" -> ".geojson"
                         "application/geopackage+sqlite" -> ".gpkg"
+                        "application/gpx+xml" -> ".gpx"
+                        "text/csv" -> ".csv"
+                        "application/zip" -> ".zip"
                         "text/xml" -> ".xml"
                         else -> ""
                     }
@@ -141,8 +211,22 @@ class MainActivity : AppCompatActivity() {
                     toast("不支持的文件类型：$name")
                     return@launch
                 }
-                // R6：kmz 原生解压（D6）/ gpkg 原生转 GeoJSON（D12）/ zip 交 shpjs（base64 通道），
-                // 其余按 UTF-8 文本直读
+                // R9：.shp 走 sidecar 配對流程（單檔授權無法枚舉同目錄兄弟）
+                if (name.endsWith(".shp", ignoreCase = true)) {
+                    if (persistRecents) saveRecent(uri, name)
+                    openShapefile(uri, name)
+                    return@launch
+                }
+                // R9：zip 形态 shapefile —— 原生解压 → sidecar 配對 → 走 __onKmlensShapefile
+                // （不用 shpjs 的 zip 分支：其 DecompressionStream('deflate-raw') 需 WebView 103+）
+                if (name.endsWith(".zip", ignoreCase = true)) {
+                    openZippedShapefile(uri, name, persistRecents)
+                    return@launch
+                }
+                // R6：kmz 原生解压（D6）/ gpkg 原生转 GeoJSON（D12），
+                // R9：gpx 原生转 GeoJSON / csv 原生转 GeoJSON（UTF-8 → GBK 探測），
+                // GeoJSONSeq/NDJSON 交內核逐行解析，其餘按 UTF-8 文本直讀
+                var note: String? = null
                 val payload = withContext(Dispatchers.IO) {
                     val bytes = readBytes(uri) ?: throw IOException("无法读取 $uri")
                     when {
@@ -150,18 +234,170 @@ class MainActivity : AppCompatActivity() {
                             KmzExtractor.extract(bytes).text
                         name.endsWith(".gpkg", ignoreCase = true) ->
                             GpkgConverter.convertToGeoJson(bytes)
-                        name.endsWith(".zip", ignoreCase = true) ->
-                            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        name.endsWith(".gpx", ignoreCase = true) -> {
+                            val r = GpxConverter.convert(TextCodec.decode(bytes).text)
+                            note = "GPX：${r.points} 點 / ${r.lines} 線"
+                            r.geoJson
+                        }
+                        name.endsWith(".csv", ignoreCase = true) -> {
+                            val r = CsvConverter.convert(TextCodec.decode(bytes).text)
+                            note = "已載入 ${r.loaded} 點" + if (r.skipped > 0) "，跳過 ${r.skipped} 行" else ""
+                            r.geoJson
+                        }
+                        GeoJsonSeq.isSeqExt(name) ->
+                            String(bytes, Charsets.UTF_8)
                         else -> String(bytes, Charsets.UTF_8)
                     }
                 }
                 if (persistRecents) saveRecent(uri, name)
                 pushJs("window.__onKmlensFile(${jsonQuote(name)}, ${jsonQuote(payload)})")
+                note?.let { toast(it) }
             } catch (e: Exception) {
                 Log.e(TAG, "打开失败: $uri", e)
                 toast("无法打开：${e.message}")
             }
         }
+    }
+
+    // ============ R9：shapefile 散檔案 sidecar 配對 ============
+
+    /**
+     * 打開 zip 形態的 shapefile：原生 java.util.zip 解壓 → sidecar 配對 → 內核 shpjs。
+     *
+     * 不走 shpjs 自身的 zip 分支：該分支依賴 `DecompressionStream('deflate-raw')`，
+     * 需 Chrome/WebView 103+，Android 系統 WebView（97）會拋 `s is not a function`。
+     */
+    private fun openZippedShapefile(uri: Uri, name: String, persistRecents: Boolean) {
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { readBytes(uri) }
+                    ?: throw IOException("无法读取 $uri")
+                val zp = withContext(Dispatchers.IO) { ShpZipExtractor.extract(bytes) }
+                    ?: throw IOException("壓縮包內未找到 shapefile（.shp）")
+                val sp = withContext(Dispatchers.IO) {
+                    // 資料集名沿用 zip 檔名（R6 行為；基底名只用於 sidecar 配對）
+                    ShapefileSidecars.assembleFromBytes(
+                        name, zp.shpBytes, zp.dbfBytes, zp.prjText, zp.cpgText
+                    )
+                }
+                if (persistRecents) saveRecent(uri, name)
+                pushShapefilePayload(sp)
+                if (sp.missing.isNotEmpty()) {
+                    toast("缺少附屬檔案：" + sp.missing.joinToString("、"))
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "zip shapefile 開啟失敗", e)
+                toast("無法開啟 shapefile：${e.message}")
+                pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+            }
+        }
+    }
+
+    /** 打開 .shp：先試已綁定工作目錄（降级①），再引導綁定（②）或多選（③） */
+    private fun openShapefile(uri: Uri, name: String) {
+        pendingShpUri = uri
+        pendingShpName = name
+        val tree = prefs.getString(KEY_TREE, null)
+        if (tree.isNullOrBlank()) {
+            showSidecarDialog(uri, name)
+            return
+        }
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                ShapefileSidecars.findInTree(
+                    contentResolver, Uri.parse(tree), ShpSidecar.baseName(name)
+                )
+            }
+            val shpInTree = found["shp"]
+            if (shpInTree != null) {
+                deliverShapefile(name, shpInTree, found)
+            } else {
+                showSidecarDialog(uri, name)
+            }
+        }
+    }
+
+    /** 對話框：綁定資料夾 / 多選檔案 / 取消 */
+    private fun showSidecarDialog(uri: Uri, name: String) {
+        runOnUiThread {
+            val options = arrayOf(
+                "綁定資料夾（自動找同名 .dbf/.prj）",
+                "多選檔案（.shp + .dbf + .prj）",
+                "取消"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("shapefile 需要同名附屬檔案")
+                .setMessage("「$name」為散檔案形狀（shapefile）。Android 單檔授權無法讀取同目錄的 .dbf/.prj，請選擇取得方式。")
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> openTree.launch(null)
+                        1 -> openMultiple.launch(SAF_MIMES)
+                        else -> {
+                            pendingShpUri = null
+                            pendingShpName = null
+                            pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+                        }
+                    }
+                }
+                .setOnCancelListener {
+                    pendingShpUri = null
+                    pendingShpName = null
+                    pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+                }
+                .show()
+        }
+    }
+
+    /** 降级②落地：綁定 tree 後在 tree 內按前綴配對 */
+    private fun assembleFromTree(shpUri: Uri, name: String, treeUri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    ShapefileSidecars.findInTree(
+                        contentResolver, treeUri, ShpSidecar.baseName(name)
+                    )
+                }
+                val shpInTree = found["shp"]
+                if (shpInTree == null) {
+                    toast("綁定資料夾內未找到同名檔案（${ShpSidecar.baseName(name)}.*）")
+                    showSidecarDialog(shpUri, name)
+                    return@launch
+                }
+                deliverShapefile(name, shpInTree, found)
+            } catch (e: Exception) {
+                Log.e(TAG, "tree 配對失敗", e)
+                toast("無法開啟 shapefile：${e.message}")
+            }
+        }
+    }
+
+    /** 組裝並餵給內核 shpjs（{shp, dbf, cpg, prj} 物件入參） */
+    private fun deliverShapefile(name: String, shpUri: Uri, sidecars: Map<String, Uri>) {
+        lifecycleScope.launch {
+            try {
+                val payload = withContext(Dispatchers.IO) {
+                    ShapefileSidecars.assemble(contentResolver, name, shpUri, sidecars)
+                }
+                pushShapefilePayload(payload)
+                if (payload.missing.isNotEmpty()) {
+                    toast("缺少附屬檔案：" + payload.missing.joinToString("、"))
+                }
+                pendingShpUri = null
+                pendingShpName = null
+            } catch (e: Exception) {
+                Log.e(TAG, "shapefile 組裝失敗", e)
+                toast("無法開啟 shapefile：${e.message}")
+                pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+            }
+        }
+    }
+
+    /** 把已組裝的 shapefile 載荷推給內核 */
+    private fun pushShapefilePayload(payload: ShapefileSidecars.Payload) {
+        pushJs(
+            "window.__onKmlensShapefile(${jsonQuote(payload.name)}, ${jsonQuote(payload.shpBase64)}, " +
+                "${jsonQuote(payload.dbfBase64)}, ${jsonQuote(payload.cpg)}, ${jsonQuote(payload.prj)})"
+        )
     }
 
     private suspend fun readBytes(uri: Uri): ByteArray? = runCatching {

@@ -9,12 +9,13 @@ import org.junit.Test
 class DisplayNameWhitelistTest {
     @Test fun `放行白名单扩展名`() {
         for (n in listOf("a.kml", "b.KMZ", "c.xml", "d.TXT", "多字节文件名.kml",
-                "e.geojson", "f.JSON", "g.gpkg", "h.ZIP"))
+                "e.geojson", "f.JSON", "g.gpkg", "h.ZIP",
+                "i.gpx", "j.CSV", "k.geojsonl", "l.ndjson", "m.jsonl", "n.SHP"))
             assertTrue(n, DisplayNameWhitelist.allow(n))
     }
 
     @Test fun `拒绝非白名单扩展名`() {
-        for (n in listOf("a.exe", "b.shp", "c.tif", "d.kml.txt.bak", "x.html"))
+        for (n in listOf("a.exe", "c.tif", "d.kml.txt.bak", "x.html"))
             assertFalse(n, DisplayNameWhitelist.allow(n))
     }
 

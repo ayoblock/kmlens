@@ -22,6 +22,7 @@
             </intent-filter>
 
             <!-- D7：只注册标准 MIME，不注册 octet-stream -->
+            <!-- R9（D14-6）：新增 GPX / CSV 标准 MIME；.shp 散檔案仅 SAF 入口，不注册 VIEW -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -31,6 +32,8 @@
                 <data android:mimeType="application/geo+json" />
                 <data android:mimeType="application/geopackage+sqlite" />
                 <data android:mimeType="text/xml" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="text/csv" />
             </intent-filter>
         </activity>
     </application>

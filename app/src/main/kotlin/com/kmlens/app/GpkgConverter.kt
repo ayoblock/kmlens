@@ -1,6 +1,7 @@
 package com.kmlens.app
 
 import android.database.sqlite.SQLiteDatabase
+import com.kmlens.domain.GeoSrs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -10,7 +11,8 @@ import java.nio.ByteOrder
 /**
  * R6：GeoPackage → GeoJSON 原生转换（D12）。
  * 仿 D6 KMZ 先例：原生侧解包，产物 GeoJSON 文本走既有 __onKmlensFile 桥，包体零增长。
- * 限制：仅 feature 数据表；SRS 仅 WGS84（4326），否则拒绝——不做重投影。
+ * R9（D14-2）：SRS 支持 WGS84(4326) / Web Mercator(3857) / CGCS2000(4490，按 WGS84 近似)，
+ * 其余 srs 明确拒绝，不做猜测性重投影。
  */
 object GpkgConverter {
 
@@ -42,8 +44,10 @@ object GpkgConverter {
 
         val features = JSONArray()
         for ((table, geomCol, srs) in tables) {
-            if (srs != 4326) {
-                throw IllegalArgumentException("僅支援 WGS84（srs_id=4326），此檔 $table 為 $srs")
+            if (!GeoSrs.isSupported(srs)) {
+                throw IllegalArgumentException(
+                    "不支援的坐标系（srs_id=$srs，${GeoSrs.describe(srs)}）；僅支援 4326/3857/4490"
+                )
             }
             appendTableFeatures(db, table, geomCol, features)
         }
@@ -92,34 +96,36 @@ object GpkgConverter {
         val envDoubles = when (envIndicator) { 0 -> 4; 1 -> 6; 2 -> 6; 3 -> 8; 4 -> 8; else -> 4 }
         val headerOrder = if (flags and 0x01 != 0) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
         val srs = ByteBuffer.wrap(blob, 4, 4).order(headerOrder).int
-        if (srs != 4326) throw IllegalArgumentException("幾何 srs=$srs 非 4326")
+        if (!GeoSrs.isSupported(srs)) {
+            throw IllegalArgumentException("不支援的坐标系（幾何 srs_id=$srs）；僅支援 4326/3857/4490")
+        }
         val wkbStart = 8 + envDoubles * 8
         if (wkbStart >= blob.size) return null
         val bb = ByteBuffer.wrap(blob, wkbStart, blob.size - wkbStart)
-        return parseWkb(bb)
+        return parseWkb(bb, srs)
     }
 
     /** 标准 WKB 递归解析；每个组件自带字节序标记，读完后 position 停在下一组件起点。 */
-    private fun parseWkb(bb: ByteBuffer): JSONObject? {
+    private fun parseWkb(bb: ByteBuffer, srs: Int): JSONObject? {
         val bo = bb.get().toInt() and 0xFF
         bb.order(if (bo == 1) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN)
         val rawType = bb.int
         val type = rawType and 0xFF
         when (type) {
             1 -> { // Point
-                val x = bb.double; val y = bb.double
-                return JSONObject().put("type", "Point").put("coordinates", JSONArray().put(x).put(y))
+                val p = readPoint(bb, srs)
+                return JSONObject().put("type", "Point").put("coordinates", p)
             }
             2 -> { // LineString
                 val n = bb.int
-                return JSONObject().put("type", "LineString").put("coordinates", readLine(bb, n))
+                return JSONObject().put("type", "LineString").put("coordinates", readLine(bb, n, srs))
             }
             3 -> { // Polygon
                 val rings = JSONArray()
                 val nr = bb.int
                 repeat(nr) {
                     val n = bb.int
-                    rings.put(readLine(bb, n))
+                    rings.put(readLine(bb, n, srs))
                 }
                 return JSONObject().put("type", "Polygon").put("coordinates", rings)
             }
@@ -127,7 +133,7 @@ object GpkgConverter {
                 val n = bb.int
                 val arr = JSONArray()
                 repeat(n) {
-                    val sub = parseWkb(bb)
+                    val sub = parseWkb(bb, srs)
                     if (sub != null) arr.put(sub)
                 }
                 val multiType = when (type) {
@@ -139,7 +145,7 @@ object GpkgConverter {
                 val n = bb.int
                 val arr = JSONArray()
                 repeat(n) {
-                    val sub = parseWkb(bb)
+                    val sub = parseWkb(bb, srs)
                     if (sub != null) arr.put(JSONObject().put("type", sub.optString("type")).put("coordinates", sub.opt("coordinates")))
                 }
                 return JSONObject().put("type", "GeometryCollection").put("geometries", arr)
@@ -148,11 +154,19 @@ object GpkgConverter {
         }
     }
 
-    private fun readLine(bb: ByteBuffer, n: Int): JSONArray {
+    /** 讀一個點並轉到 WGS84（srs 為 4326 時恆等） */
+    private fun readPoint(bb: ByteBuffer, srs: Int): JSONArray {
+        val x = bb.double
+        val y = bb.double
+        val w = GeoSrs.toWgs84(x, y, srs)
+            ?: throw IllegalArgumentException("座標超出可轉換範圍（srs=$srs）")
+        return JSONArray().put(w[0]).put(w[1])
+    }
+
+    private fun readLine(bb: ByteBuffer, n: Int, srs: Int): JSONArray {
         val arr = JSONArray()
         repeat(n) {
-            val x = bb.double; val y = bb.double
-            arr.put(JSONArray().put(x).put(y))
+            arr.put(readPoint(bb, srs))
         }
         return arr
     }

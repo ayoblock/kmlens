@@ -11,6 +11,7 @@ object AssetFileMap {
         "kmlens/leaflet/leaflet.js" to "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
         "kmlens/nouislider/nouislider.min.css" to "https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.css",
         "kmlens/nouislider/nouislider.min.js" to "https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.js",
+        "kmlens/turf/turf.min.js" to "https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js（轨迹回放，R3）",
         "kmlens/data/sample.kml" to "内置示例数据"
     )
 

@@ -27,7 +27,9 @@ class SmokeTest {
                 val probe = object : Runnable {
                     override fun run() {
                         web.evaluateJavascript(
-                            "JSON.stringify({href:location.href,L:(typeof L),ready:document.readyState," +
+                            "JSON.stringify({href:location.href,L:(typeof L),turf:(typeof turf)," +
+                                "built:(typeof feats!=='undefined'?feats.filter(f=>f.fg).length:-1)," +
+                                "ready:document.readyState," +
                                 "map:!!document.querySelector('.leaflet-container')," +
                                 "ds:(document.getElementById('dsname')||{}).textContent||null," +
                                 "err:(document.getElementById('err')||{}).textContent||null," +
@@ -56,6 +58,8 @@ class SmokeTest {
             val raw = result.get()!!.trim('"').replace("\\\"", "\"")
             println("SMOKE-DIAG: $raw")
             assertTrue("诊断: $raw", raw.contains("\"L\":\"object\""))
+            assertTrue("turf 未加载（回放不可用），诊断: $raw", raw.contains("\"turf\":\"object\""))
+            assertTrue("懒渲染未生效（示例要素应初始构建）: $raw", raw.contains("\"built\":2"))
             assertTrue("诊断: $raw", raw.contains("\"map\":true"))
             assertTrue("内置示例 5 要素未挂载，诊断: $raw",
                 raw.contains("东莞中心") && raw.contains("广州塔") && raw.contains("深圳湾") &&

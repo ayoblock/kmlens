@@ -38,7 +38,156 @@ $t = $t.Replace(
   });
 "@)
 
-# 2d) R2：原生喂入文件 / 最近文件注入点（追加到主脚本末尾）
+# 2f) R3：回放按钮入底栏
+$t = $t.Replace(
+  '  <span id="count">—</span>',
+  '  <button id="playbtn" hidden>▶ 回放</button>' + "`n" + '  <span id="count">—</span>')
+
+# 2g) R3：懒渲染——Placemark 不再即时建图层，记录元素与样式待展开/选中构建
+$t = $t.Replace(@"
+      } else if (ln === 'Placemark'){
+        const parts = geomLayers(c, resolveStyle(c, ctx), []);
+        if (!parts.length){ skipped++; continue; }        /* 無幾何，如純表格 */
+        const nm = K.txt(c, 'name') || '(無名)';
+        const desc = K.txt(c, 'description');
+        const fg = L.featureGroup(parts);
+        fg.bindPopup(popupHtml(nm, desc), {maxWidth:360, autoPan:true});
+        node.group.addLayer(fg);
+        const t = kmlTime(c);
+        const f = {
+          key: 'k' + feats.length, name: nm,
+          desc: desc.replace(/<[^>]+>/g, ' ').slice(0, 400),
+          tb: t.b, te: t.e, fg, folder: node, shown: true,
+          kind: /Polygon/.test(parts[0] instanceof L.Polygon ? 'Polygon' : '')
+                || parts.some(p => p instanceof L.Polygon) ? 'polygon'
+              : (parts.some(p => p instanceof L.Polyline && !(p instanceof L.Polygon)) ? 'line' : 'point')
+        };
+        feats.push(f);
+        node.feats.push(f);
+"@, @"
+      } else if (ln === 'Placemark'){
+        /* 懒渲染（R3）：记录元素与样式上下文，展开/选中/播放时才经 buildFeature 建图层 */
+        const nm = K.txt(c, 'name') || '(無名)';
+        const desc = K.txt(c, 'description');
+        const t = kmlTime(c);
+        const f = {
+          key: 'k' + feats.length, name: nm,
+          desc: desc.replace(/<[^>]+>/g, ' ').slice(0, 400),
+          descHtml: desc,
+          tb: t.b, te: t.e, fg: null, folder: node, shown: true,
+          kind: placemarkKind(c),
+          pendingEl: c, pendingCtx: ctx, built: false
+        };
+        feats.push(f);
+        node.feats.push(f);
+"@)
+
+# 2h) R3：文件夹展开态读取 KML <open> 标记（默认折叠的文件夹不建图层）
+$t = $t.Replace(@"
+        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+        const child = newNode(nm, node);
+        walk(c, child);
+"@, @"
+        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+        const child = newNode(nm, node);
+        if (K.txt(c, 'open') === '0') child.open = false;
+        walk(c, child);
+"@)
+
+# 2i) R3：applyTime 对未构建要素只改状态不动图层；展开文件夹内转可见的要素即时构建
+$t = $t.Replace(@"
+    if (on !== f.shown){
+      f.shown = on;
+      if (on) f.folder.group.addLayer(f.fg);
+      else f.folder.group.removeLayer(f.fg);
+    }
+"@, @"
+    if (on !== f.shown){
+      f.shown = on;
+      if (f.fg){
+        if (on) f.folder.group.addLayer(f.fg);
+        else f.folder.group.removeLayer(f.fg);
+      } else if (on && f.folder.open){
+        buildFeature(f);
+      }
+    }
+"@)
+
+# 2j) R3：fitAll 只统计已构建图层；zoomNode 展开前构建该文件夹可见要素
+$t = $t.Replace(@"
+  feats.forEach(f => {
+    if (!f.shown) return;
+    try {
+      const gb = f.fg.getBounds();
+"@, @"
+  feats.forEach(f => {
+    if (!f.shown || !f.fg) return;
+    try {
+      const gb = f.fg.getBounds();
+"@)
+$t = $t.Replace(@"
+    x.feats.forEach(f => {
+      try {
+        const gb = f.fg.getBounds();
+"@, @"
+    x.feats.forEach(f => {
+      if (f.shown) buildFeature(f);
+      try {
+        const gb = f.fg ? f.fg.getBounds() : null;
+"@)
+
+# 2k) R3：树节点展开时构建该文件夹可见要素
+$t = $t.Replace(@"
+  row.querySelector('.tw').addEventListener('click', ev => {
+    ev.stopPropagation();
+    n.open = !n.open;
+    wrap.classList.toggle('closed', !n.open);
+  });
+"@, @"
+  row.querySelector('.tw').addEventListener('click', ev => {
+    ev.stopPropagation();
+    n.open = !n.open;
+    wrap.classList.toggle('closed', !n.open);
+    if (n.open) n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+  });
+"@)
+
+# 2l) R3：pickItem 先构建；全開 按钮构建全部可见
+$t = $t.Replace(@"
+function pickItem(k){
+  const f = byKey.get(k);
+  if (!f) return;
+"@, @"
+function pickItem(k){
+  const f = byKey.get(k);
+  if (!f) return;
+  buildFeature(f);
+"@)
+$t = $t.Replace(@"
+  `$('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
+"@, @"
+  `$('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); feats.forEach(f => { if (f.shown) buildFeature(f); }); };
+"@)
+
+# 2m) R3：clearAll 先停回放
+$t = $t.Replace(@"
+function clearAll(){
+  if (map){
+"@, @"
+function clearAll(){
+  if (typeof stopReplayIfAny === 'function') stopReplayIfAny();
+  if (map){
+"@)
+
+# 2n) R3：mount 后构建展开文件夹的可见要素
+$t = $t.Replace(@"
+  syncFolders();
+  fitAll();
+"@, @"
+  syncFolders();
+  buildOpenFolders();
+  fitAll();
+"@)
 $hook = @'
 
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
@@ -89,6 +238,112 @@ window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };
     document.body.appendChild(box);
   });
 })();
+/* ===================== 20. 懒渲染构建器（R3） ===================== */
+function placemarkKind(el){
+  let hasLine = false, hasPoint = false, hasPoly = false;
+  (function scan(e){
+    for (const ch of K.toArr(e.children)){
+      switch (ch.localName){
+        case 'Polygon': hasPoly = true; break;
+        case 'LineString': case 'LinearRing': hasLine = true; break;
+        case 'Point': hasPoint = true; break;
+        case 'MultiGeometry': scan(ch); break;
+        default: break;
+      }
+    }
+  })(el);
+  return hasPoly ? 'polygon' : (hasLine ? 'line' : (hasPoint ? 'point' : 'none'));
+}
+
+function buildFeature(f){
+  if (f.fg) return f.fg;
+  const parts = geomLayers(f.pendingEl, resolveStyle(f.pendingEl, f.pendingCtx), []);
+  f.built = true;
+  if (!parts.length) return null;               /* 無幾何，如純表格 */
+  const fg = L.featureGroup(parts);
+  fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});
+  f.fg = fg;
+  if (f.shown && f.folder.checked) f.folder.group.addLayer(fg);
+  return fg;
+}
+
+function buildOpenFolders(){
+  nodes.forEach(n => {
+    if (n !== root && n.open && n.checked)
+      n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+  });
+}
+
+/* ===================== 21. 轨迹回放动画（R3，并入 Trip Router 逻辑） ===================== */
+let replay = null;
+
+function stopReplayIfAny(){
+  if (!replay) return;
+  clearInterval(replay.timer);
+  replay.tracks.forEach(t => {
+    try { map.removeLayer(t.marker); map.removeLayer(t.partial); } catch(e){}
+  });
+  replay = null;
+  const btn = document.getElementById('playbtn');
+  if (btn){ btn.textContent = '▶ 回放'; btn.classList.remove('on'); }
+}
+
+function startReplay(){
+  if (replay){ stopReplayIfAny(); return; }
+  if (typeof turf === 'undefined'){ ERR('turf 未載入，無法回放'); return; }
+  const lines = feats.filter(f => f.shown && f.kind === 'line');
+  if (!lines.length){ STATUS('無可回放的線要素'); return; }
+
+  const tracks = [];
+  lines.forEach(f => {
+    buildFeature(f);
+    if (!f.fg) return;
+    const poly = f.fg.getLayers().find(l => l instanceof L.Polyline && !(l instanceof L.Polygon));
+    if (!poly) return;
+    const pts = poly.getLatLngs().map(ll => [ll.lng, ll.lat]);
+    if (pts.length < 2) return;
+    const line = turf.lineString(pts);
+    const total = turf.length(line, {units:'kilometers'});
+    if (total <= 0) return;
+    const partial = L.polyline([], {color:'#f2a63b', weight:4, opacity:.95});
+    const marker = L.circleMarker(pts[0].slice().reverse(),
+      {color:'#fff', weight:2, fillColor:'#f2a63b', fillOpacity:1, radius:6});
+    tracks.push({line, total, partial, marker});
+    map.addLayer(partial); map.addLayer(marker);
+  });
+  if (!tracks.length){ STATUS('線要素均無有效軌跡'); return; }
+
+  replay = {progress: 0, tracks, timer: null};
+  const btn = document.getElementById('playbtn');
+  if (btn){ btn.textContent = '■ 停止'; btn.classList.add('on'); }
+  replay.timer = setInterval(() => {
+    replay.progress += 0.006;
+    const p = Math.min(1, replay.progress);
+    replay.tracks.forEach(t => {
+      const target = p * t.total;
+      const at = turf.along(t.line, target, {units:'kilometers'});
+      const coords = at.geometry.coordinates;
+      /* 部分轨迹：按累积距离截取 */
+      const segs = turf.lineSlice(turf.point(t.line.geometry.coordinates[0]), at, t.line);
+      t.partial.setLatLngs(segs.geometry.coordinates.map(c => [c[1], c[0]]));
+      t.marker.setLatLng([coords[1], coords[0]]);
+    });
+    if (p >= 1) stopReplayIfAny();
+  }, 30);
+}
+
+(function initReplay(){
+  const btn = document.getElementById('playbtn');
+  if (!btn) return;
+  document.addEventListener('click', e => {
+    /* 有已构建的线要素且可见时才亮出回放入口（时间轴/图层变化后由 refreshAll 广播触发） */
+    const any = feats.some(f => f.kind === 'line' && f.shown);
+    btn.hidden = !any;
+  }, true);
+  btn.addEventListener('click', startReplay);
+  const origRefresh = refreshAll;
+  refreshAll = function(){ origRefresh(); const any = feats.some(f => f.kind === 'line' && f.shown); btn.hidden = !any; };
+})();
 '@
 $t = $t.Replace("</script>`n</body>", "$hook`n</script>`n</body>")
 
@@ -137,6 +392,17 @@ $t = $t.Replace(@"
     .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
 "@)
 
+# 5b) R3：turf 本地加载（noUiSlider 之后）
+$t = $t.Replace(@"
+  await loadScriptSeq(['./nouislider/nouislider.min.js'])
+    .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
+"@, @"
+  await loadScriptSeq(['./nouislider/nouislider.min.js'])
+    .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
+  await loadScriptSeq(['./turf/turf.min.js'])
+    .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
+"@)
+
 # 校验：产物不得残留 CDN 脚本引用
 $leftover = [regex]::Matches($t, "https://(unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'`"]*\.(js|css)")
 if ($leftover.Count -gt 0) {
@@ -147,6 +413,13 @@ if ($t -notmatch "\./leaflet/leaflet\.js" -or $t -notmatch "data/sample\.kml") {
 }
 if ($t -notmatch "__onKmlensFile" -or $t -notmatch "recentsbtn" -or $t -notmatch "KmlensHost\.pickFile") {
   throw "R2 桥接补丁未生效"
+}
+$missing = @()
+foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','startReplay','playbtn') {
+  if ($t -notmatch $m) { $missing += $m }
+}
+if ($missing.Count -gt 0) {
+  throw "R3 懒渲染/回放补丁未生效，缺失: $($missing -join ', ')"
 }
 
 Set-Content -LiteralPath $out -Value $t -Encoding UTF8 -NoNewline

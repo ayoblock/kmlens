@@ -70,6 +70,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // 深色主题打磨（R3）：系统栏随内核底色
+        window.statusBarColor = 0xFF0D1117.toInt()
+        window.navigationBarColor = 0xFF0D1117.toInt()
+
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()

@@ -293,6 +293,7 @@
 <!--  <button data-preset="late" class="on">後古典期</button>
   <button data-preset="conc">入侵前後</button>-->
   <button data-preset="data" id="presetdata" hidden>資料全距</button>
+  <button id="playbtn" hidden>▶ 回放</button>
   <span id="count">—</span>
   <span id="attr">底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> —
     Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community</span>
@@ -478,6 +479,8 @@ let sparkData = null, sparkDirty = true, SW = -1;
   await loadCssSeq(['./nouislider/nouislider.min.css']).catch(()=>{});
   await loadScriptSeq(['./nouislider/nouislider.min.js'])
     .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
+  await loadScriptSeq(['./turf/turf.min.js'])
+    .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
 
   let res = await dataPromise;
   let parsed;
@@ -775,23 +778,20 @@ function parseKml(txt, fname){
       if (ln === 'Folder' || ln === 'Document'){
         const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
         const child = newNode(nm, node);
+        if (K.txt(c, 'open') === '0') child.open = false;
         walk(c, child);
       } else if (ln === 'Placemark'){
-        const parts = geomLayers(c, resolveStyle(c, ctx), []);
-        if (!parts.length){ skipped++; continue; }        /* 無幾何，如純表格 */
+        /* 懒渲染（R3）：记录元素与样式上下文，展开/选中/播放时才经 buildFeature 建图层 */
         const nm = K.txt(c, 'name') || '(無名)';
         const desc = K.txt(c, 'description');
-        const fg = L.featureGroup(parts);
-        fg.bindPopup(popupHtml(nm, desc), {maxWidth:360, autoPan:true});
-        node.group.addLayer(fg);
         const t = kmlTime(c);
         const f = {
           key: 'k' + feats.length, name: nm,
           desc: desc.replace(/<[^>]+>/g, ' ').slice(0, 400),
-          tb: t.b, te: t.e, fg, folder: node, shown: true,
-          kind: /Polygon/.test(parts[0] instanceof L.Polygon ? 'Polygon' : '')
-                || parts.some(p => p instanceof L.Polygon) ? 'polygon'
-              : (parts.some(p => p instanceof L.Polyline && !(p instanceof L.Polygon)) ? 'line' : 'point')
+          descHtml: desc,
+          tb: t.b, te: t.e, fg: null, folder: node, shown: true,
+          kind: placemarkKind(c),
+          pendingEl: c, pendingCtx: ctx, built: false
         };
         feats.push(f);
         node.feats.push(f);
@@ -939,11 +939,13 @@ function mount(parsed){
   }
 
   syncFolders();
+  buildOpenFolders();
   fitAll();
   setTimeout(() => { map.invalidateSize(); sparkDirty = true; sparkDraw(); }, 60);
 }
 
 function clearAll(){
+  if (typeof stopReplayIfAny === 'function') stopReplayIfAny();
   if (map){
     map.eachLayer(l => { if (l !== baseLayer) map.removeLayer(l); });
   }
@@ -1026,6 +1028,7 @@ function nodeEl(n, depth){
     ev.stopPropagation();
     n.open = !n.open;
     wrap.classList.toggle('closed', !n.open);
+    if (n.open) n.feats.forEach(f => { if (f.shown) buildFeature(f); });
   });
 
   /* 勾選 */
@@ -1108,8 +1111,9 @@ function zoomNode(n){
   let b = null;
   (function acc(x){
     x.feats.forEach(f => {
+      if (f.shown) buildFeature(f);
       try {
-        const gb = f.fg.getBounds();
+        const gb = f.fg ? f.fg.getBounds() : null;
         if (gb && gb.isValid()) b = b ? b.extend(gb) : L.latLngBounds(gb.getSouthWest(), gb.getNorthEast());
       } catch(e){}
     });
@@ -1122,7 +1126,7 @@ function zoomNode(n){
 }
 
 function wireTreeTools(){
-  $('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
+  $('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); feats.forEach(f => { if (f.shown) buildFeature(f); }); };
   $('tnone').onclick = () => { nodes.forEach(n => { n.checked = false; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
   $('tinv').onclick = () => {
     nodes.forEach(n => { if (n.parent) n.checked = !n.checked; });
@@ -1229,6 +1233,7 @@ function refreshList(){
 function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
+  buildFeature(f);
   selKey = k;
 
   /* 展開並勾選其所在資料夾 */
@@ -1284,8 +1289,12 @@ function applyTime(y){
       || (f.tb <= y && y <= (f.te == null ? f.tb : f.te));
     if (on !== f.shown){
       f.shown = on;
-      if (on) f.folder.group.addLayer(f.fg);
-      else f.folder.group.removeLayer(f.fg);
+      if (f.fg){
+        if (on) f.folder.group.addLayer(f.fg);
+        else f.folder.group.removeLayer(f.fg);
+      } else if (on && f.folder.open){
+        buildFeature(f);
+      }
     }
     if (on) shown++;
   });
@@ -1664,7 +1673,7 @@ function toggleSide(open){
 function fitAll(){
   let b = null;
   feats.forEach(f => {
-    if (!f.shown) return;
+    if (!f.shown || !f.fg) return;
     try {
       const gb = f.fg.getBounds();
       if (gb && gb.isValid()) b = b ? b.extend(gb) : L.latLngBounds(gb.getSouthWest(), gb.getNorthEast());
@@ -1762,6 +1771,112 @@ window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };
     box.addEventListener('click', e => { if (e.target === box) box.remove(); });
     document.body.appendChild(box);
   });
+})();
+/* ===================== 20. 懒渲染构建器（R3） ===================== */
+function placemarkKind(el){
+  let hasLine = false, hasPoint = false, hasPoly = false;
+  (function scan(e){
+    for (const ch of K.toArr(e.children)){
+      switch (ch.localName){
+        case 'Polygon': hasPoly = true; break;
+        case 'LineString': case 'LinearRing': hasLine = true; break;
+        case 'Point': hasPoint = true; break;
+        case 'MultiGeometry': scan(ch); break;
+        default: break;
+      }
+    }
+  })(el);
+  return hasPoly ? 'polygon' : (hasLine ? 'line' : (hasPoint ? 'point' : 'none'));
+}
+
+function buildFeature(f){
+  if (f.fg) return f.fg;
+  const parts = geomLayers(f.pendingEl, resolveStyle(f.pendingEl, f.pendingCtx), []);
+  f.built = true;
+  if (!parts.length) return null;               /* 無幾何，如純表格 */
+  const fg = L.featureGroup(parts);
+  fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});
+  f.fg = fg;
+  if (f.shown && f.folder.checked) f.folder.group.addLayer(fg);
+  return fg;
+}
+
+function buildOpenFolders(){
+  nodes.forEach(n => {
+    if (n !== root && n.open && n.checked)
+      n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+  });
+}
+
+/* ===================== 21. 轨迹回放动画（R3，并入 Trip Router 逻辑） ===================== */
+let replay = null;
+
+function stopReplayIfAny(){
+  if (!replay) return;
+  clearInterval(replay.timer);
+  replay.tracks.forEach(t => {
+    try { map.removeLayer(t.marker); map.removeLayer(t.partial); } catch(e){}
+  });
+  replay = null;
+  const btn = document.getElementById('playbtn');
+  if (btn){ btn.textContent = '▶ 回放'; btn.classList.remove('on'); }
+}
+
+function startReplay(){
+  if (replay){ stopReplayIfAny(); return; }
+  if (typeof turf === 'undefined'){ ERR('turf 未載入，無法回放'); return; }
+  const lines = feats.filter(f => f.shown && f.kind === 'line');
+  if (!lines.length){ STATUS('無可回放的線要素'); return; }
+
+  const tracks = [];
+  lines.forEach(f => {
+    buildFeature(f);
+    if (!f.fg) return;
+    const poly = f.fg.getLayers().find(l => l instanceof L.Polyline && !(l instanceof L.Polygon));
+    if (!poly) return;
+    const pts = poly.getLatLngs().map(ll => [ll.lng, ll.lat]);
+    if (pts.length < 2) return;
+    const line = turf.lineString(pts);
+    const total = turf.length(line, {units:'kilometers'});
+    if (total <= 0) return;
+    const partial = L.polyline([], {color:'#f2a63b', weight:4, opacity:.95});
+    const marker = L.circleMarker(pts[0].slice().reverse(),
+      {color:'#fff', weight:2, fillColor:'#f2a63b', fillOpacity:1, radius:6});
+    tracks.push({line, total, partial, marker});
+    map.addLayer(partial); map.addLayer(marker);
+  });
+  if (!tracks.length){ STATUS('線要素均無有效軌跡'); return; }
+
+  replay = {progress: 0, tracks, timer: null};
+  const btn = document.getElementById('playbtn');
+  if (btn){ btn.textContent = '■ 停止'; btn.classList.add('on'); }
+  replay.timer = setInterval(() => {
+    replay.progress += 0.006;
+    const p = Math.min(1, replay.progress);
+    replay.tracks.forEach(t => {
+      const target = p * t.total;
+      const at = turf.along(t.line, target, {units:'kilometers'});
+      const coords = at.geometry.coordinates;
+      /* 部分轨迹：按累积距离截取 */
+      const segs = turf.lineSlice(turf.point(t.line.geometry.coordinates[0]), at, t.line);
+      t.partial.setLatLngs(segs.geometry.coordinates.map(c => [c[1], c[0]]));
+      t.marker.setLatLng([coords[1], coords[0]]);
+    });
+    if (p >= 1) stopReplayIfAny();
+  }, 30);
+}
+
+(function initReplay(){
+  const btn = document.getElementById('playbtn');
+  if (!btn) return;
+  document.addEventListener('click', e => {
+    /* 有已构建的线要素且可见时才亮出回放入口（时间轴/图层变化后由 refreshAll 广播触发） */
+    const any = feats.some(f => f.kind === 'line' && f.shown);
+    btn.hidden = !any;
+  }, true);
+  btn.addEventListener('click', startReplay);
+  const origRefresh = refreshAll;
+  refreshAll = function(){ origRefresh(); const any = feats.some(f => f.kind === 'line' && f.shown); btn.hidden = !any; };
 })();
 </script>
 </body>

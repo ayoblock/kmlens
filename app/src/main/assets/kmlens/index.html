@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KML 圖層樹 · 時間軸</title>
+
+<style id="lf-critical">
+.leaflet-container{overflow:hidden;position:relative;background:#0d1117;-webkit-tap-highlight-color:transparent}
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas{position:absolute;left:0;top:0}
+.leaflet-container .leaflet-overlay-pane svg{max-width:none!important;max-height:none!important}
+.leaflet-tile{width:256px;height:256px;visibility:hidden}
+.leaflet-tile-loaded{visibility:inherit}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}
+.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-popup-pane{z-index:700}
+.leaflet-popup{position:absolute;text-align:center;margin-bottom:20px;z-index:1460}
+.leaflet-popup-content-wrapper{padding:1px;text-align:left;border-radius:8px}
+.leaflet-popup-content{margin:10px 12px;line-height:1.5}
+.leaflet-popup-tip-container{width:40px;height:20px;position:absolute;left:50%;margin-left:-20px;overflow:hidden}
+.leaflet-popup-tip{width:17px;height:17px;padding:1px;margin:-10px auto 0;transform:rotate(45deg)}
+.leaflet-interactive{cursor:pointer}
+</style>
+
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:#0d1117;
+            font:13px/1.5 -apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif;color:#c9d1d9}
+  body{display:flex;flex-direction:column}
+
+  #main{position:relative;flex:1 1 auto;min-height:240px;overflow:hidden}
+  #map{position:absolute;inset:0;background:#0d1117;z-index:1}
+
+  /* ===== 懸浮側欄 ===== */
+  #side{position:absolute;top:12px;right:12px;bottom:12px;width:288px;
+        display:flex;flex-direction:column;min-height:0;
+        background:rgba(16,20,26,.90);
+        backdrop-filter:blur(14px) saturate(1.25);
+        -webkit-backdrop-filter:blur(14px) saturate(1.25);
+        border:1px solid #2f3745;border-radius:13px;overflow:hidden;z-index:850;
+        box-shadow:0 18px 44px rgba(0,0,0,.62), inset 0 0 0 1px rgba(255,255,255,.03);
+        transition:transform .22s cubic-bezier(.2,.7,.3,1), opacity .18s ease}
+  #side.hide{transform:translateX(calc(100% + 20px));opacity:0;pointer-events:none}
+
+  .sidehd{flex:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+          padding:10px 12px 8px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .sidehd .lab{color:#8b949e;font-size:11px;letter-spacing:.04em}
+  .sidehd b{color:#e6edf7;font-size:15px;font-variant-numeric:tabular-nums;margin-left:4px}
+  .sidehd .ds{display:block;color:#565f6b;font-size:10px;margin-top:2px;
+              max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sidehd button{background:none;border:0;color:#6e7681;cursor:pointer;font-size:13px;
+                 padding:2px 4px;flex:0 0 auto;line-height:1}
+  .sidehd button:hover{color:#e6edf7}
+
+  #sparkwrap{flex:0 0 auto;padding:7px 12px 2px;cursor:ew-resize;position:relative}
+  #spark{display:block;width:100%;height:30px}
+  .sparkcap{display:flex;justify-content:space-between;color:#4d545e;font-size:9.5px;
+            padding:0 12px 4px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+
+  /* 標籤頁 */
+  .tabs{flex:0 0 auto;display:flex;gap:2px;padding:6px 10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .tabs button{flex:1 1 0;background:none;border:0;border-bottom:2px solid transparent;
+               color:#6e7681;font-size:11.5px;padding:6px 0 5px;cursor:pointer;font-family:inherit;
+               letter-spacing:.02em}
+  .tabs button:hover{color:#c9d1d9}
+  .tabs button.on{color:#e6edf7;border-bottom-color:#3d7ef0}
+  .tabs .k{color:#565f6b;font-size:10px;margin-left:3px;font-variant-numeric:tabular-nums}
+
+  .pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .pane[hidden]{display:none}
+
+  #sidetools{flex:0 0 auto;padding:8px 12px 8px;border-bottom:1px solid rgba(255,255,255,.05);
+             display:flex;flex-direction:column;gap:6px}
+  #q,#tf{width:100%;background:rgba(0,0,0,.32);color:#e6edf7;border:1px solid #30363d;border-radius:6px;
+         padding:4px 8px;font-size:12px;font-family:inherit}
+  #q:focus,#tf:focus{outline:none;border-color:#3d7ef0;background:rgba(0,0,0,.45)}
+  .onlycur{display:flex;align-items:center;gap:6px;color:#8b949e;font-size:11.5px;cursor:pointer}
+  .onlycur input{accent-color:#3d7ef0;margin:0;cursor:pointer}
+
+  /* 圖層樹 */
+  #tree{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 0 10px}
+  #tree::-webkit-scrollbar,#list::-webkit-scrollbar{width:8px}
+  #tree::-webkit-scrollbar-thumb,#list::-webkit-scrollbar-thumb{background:#333c49;border-radius:4px}
+  .tnode.closed > .tkids{display:none}
+  .trow{display:flex;align-items:center;gap:5px;padding:3px 10px 3px 0;font-size:12px;
+        cursor:pointer;line-height:1.4}
+  .trow:hover{background:rgba(255,255,255,.05)}
+  .trow .tw{width:13px;flex:0 0 auto;text-align:center;color:#6e7681;font-size:9px;
+            transition:transform .15s;user-select:none}
+  .tnode.closed > .trow .tw{transform:rotate(-90deg)}
+  .trow .tw.leaf{visibility:hidden}
+  .trow input{accent-color:#3d7ef0;margin:0;cursor:pointer;flex:0 0 auto}
+  .trow .tname{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;
+               text-overflow:ellipsis;color:#c9d1d9}
+  .trow:hover .tname{color:#fff}
+  .trow .tct{color:#565f6b;font-size:10.5px;font-variant-numeric:tabular-nums;flex:0 0 auto;
+             padding-right:10px}
+  .tleaf{display:flex;align-items:center;gap:5px;padding:2px 10px 2px 0;font-size:11.5px;
+         color:#8b949e;cursor:pointer}
+  .tleaf:hover{background:rgba(255,255,255,.04);color:#e6edf7}
+  .tleaf .dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
+  .tleaf .tname{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tleaf.dim{opacity:.4}
+  .treebar{display:flex;gap:6px;align-items:center}
+  .treebar button{background:rgba(255,255,255,.05);border:1px solid #30363d;color:#9aa4b2;
+                  border-radius:5px;font-size:11px;padding:2px 8px;cursor:pointer;font-family:inherit}
+  .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
+
+  #list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:6px}
+  .row{display:flex;align-items:center;gap:7px;padding:5px 12px;cursor:pointer;
+       border-bottom:1px solid rgba(255,255,255,.035);font-size:12px;line-height:1.35;
+       transition:background .12s}
+  .row:hover{background:rgba(255,255,255,.045)}
+  .row.off{opacity:.42}
+  .row.off .nm{color:#8b949e}
+  .row.sel{background:rgba(31,111,235,.16);box-shadow:inset 2px 0 0 #3d7ef0}
+  .row .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+  .row .txt{min-width:0;flex:1 1 auto}
+  .row .nm{display:block;color:#e6edf7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .sub{display:block;color:#6e7681;font-size:10.5px;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .empty{color:#6e7681;font-size:11.5px;text-align:center;padding:20px 10px;line-height:1.7}
+
+  /* ===== 時間面板 ===== */
+  #panel{flex:0 0 auto;display:flex;flex-direction:column;
+         background:#161b22;border-top:1px solid #2a3140;z-index:2}
+  #panel[hidden]{display:none}
+  #stripwrap{flex:0 0 auto;padding:6px 10px 0}
+  #strip{display:block;cursor:crosshair}
+  #slider{margin:6px 10px 2px 14px;height:6px}
+  #bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+       padding:4px 10px 8px 14px;color:#8b949e;font-size:12px}
+
+  .noUi-target{background:#2a3140;border:0;box-shadow:none}
+  .noUi-connect{background:#3d7ef0}
+  .noUi-handle{width:14px;height:18px;right:-7px;top:-7px;border-radius:3px;background:#e6edf7;
+               border:1px solid #7aa7ff;box-shadow:0 0 0 3px rgba(61,126,240,.25)}
+  .noUi-handle::before,.noUi-handle::after{display:none}
+
+  #bar b{color:#e6edf7;font-size:15px;font-variant-numeric:tabular-nums;min-width:58px;display:inline-block}
+  #bar button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:5px;
+              padding:2px 9px;cursor:pointer;font-size:12px;font-family:inherit}
+  #bar button:hover{background:#2a3140;border-color:#3d7ef0}
+  #bar button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  #bar button[hidden]{display:none}
+  #loadbtn{border-color:#3d7ef0!important;color:#9dc0ff!important}
+  #loadbtn:hover{background:rgba(31,111,235,.16)!important}
+  #bar input[type=number]{width:66px;background:#0d1117;color:#e6edf7;border:1px solid #30363d;
+                          border-radius:5px;padding:2px 6px;font-variant-numeric:tabular-nums}
+  #attr{margin-left:auto;color:#565f6b;font-size:10.5px;max-width:38%;text-align:right;line-height:1.3}
+  #attr a{color:#6e7681}
+
+  /* ===== 浮動控件 ===== */
+  #bmwrap{position:absolute;top:12px;left:52px;z-index:900;font-size:11.5px;display:none}
+  #bmbtn{background:rgba(22,27,34,.92);color:#c9d1d9;border:1px solid #30363d;border-radius:7px;
+         padding:6px 10px;cursor:pointer;backdrop-filter:blur(6px);min-width:88px;text-align:left;
+         font-size:11.5px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #bmbtn:hover{border-color:#3d7ef0;color:#fff}
+  #bmm{position:absolute;left:0;top:calc(100% + 5px);min-width:136px;padding:5px;
+       background:rgba(22,27,34,.98);border:1px solid #30363d;border-radius:8px;
+       box-shadow:0 10px 26px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
+  #bmm[hidden]{display:none}
+  #bmm button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;
+              background:none;border:0;color:#c9d1d9;padding:5px 7px;border-radius:5px;
+              cursor:pointer;font-size:12px;font-family:inherit}
+  #bmm button:hover{background:#21262d;color:#fff}
+  #bmm button[aria-selected="true"]{color:#7aa7ff}
+  #bmm .dot{width:6px;height:6px;border-radius:50%;background:#3d7ef0;opacity:0;flex:0 0 auto}
+  #bmm button[aria-selected="true"] .dot{opacity:1}
+
+  #zoombox{position:absolute;top:12px;left:12px;z-index:900;display:none;flex-direction:column;gap:5px}
+  #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
+                  background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
+                  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+  #zoombox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+
+  #tip{position:fixed;pointer-events:none;background:rgba(13,17,23,.96);border:1px solid #30363d;
+       border-radius:6px;padding:6px 9px;font-size:12px;color:#e6edf7;display:none;z-index:9999;
+       max-width:300px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  #tip i{color:#8b949e;font-style:normal}
+
+  #picker{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+          background:rgba(13,17,23,.94);z-index:5000;padding:24px}
+  #picker .box{background:#161b22;border:1px solid #30363d;border-radius:12px;
+               padding:20px 24px;max-width:580px;width:100%}
+  #picker h3{margin:0 0 10px;font-size:14px;color:#ff7b72;font-weight:500}
+  #picker p{margin:0 0 12px;font-size:12.5px;line-height:1.7;color:#9aa4b2}
+  #picker ol{margin:0 0 14px;padding-left:20px;font-size:11.5px;color:#8b949e;line-height:1.8;
+             font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+  #picker li{color:#ff9e8e}
+  #picker li.ok{color:#7ee2a8}
+  #picker input[type=file]{color:#8b949e;font-size:12px}
+  #picker .row2{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  #picker button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:5px;
+                 padding:4px 12px;cursor:pointer;font-size:12px}
+  #picker button:hover{border-color:#3d7ef0}
+
+  #err{position:fixed;left:10px;bottom:10px;z-index:1100;color:#ff7b72;font-size:12px;display:none;
+       background:rgba(22,27,34,.95);border:1px solid #5c2b2b;border-radius:6px;padding:6px 10px;
+       max-width:60%;cursor:pointer}
+
+  .leaflet-popup .leaflet-popup-content-wrapper{background:#161b22!important;color:#c9d1d9!important;
+       border:1px solid #30363d;box-shadow:0 8px 24px rgba(0,0,0,.5)!important}
+  .leaflet-popup .leaflet-popup-tip{background:#161b22!important}
+  .kpop{font:12px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:#c9d1d9;
+        max-height:44vh;overflow:auto}
+  .kpop .kttl{font-size:13px;color:#e6edf7;font-weight:600;margin-bottom:4px;display:block}
+  .kpop b,.kpop strong{color:#e6edf7}
+  .kpop a{color:#7aa7ff}
+  .kpop table{border-collapse:collapse;font-size:11.5px;width:100%}
+  .kpop th,.kpop td{border:1px solid #30363d;padding:3px 6px;text-align:left;vertical-align:top}
+  .kpop th{background:#1c2128;color:#9aa4b2;font-weight:500}
+  .kpop hr{border:0;border-top:1px solid #30363d;margin:8px 0}
+
+  body.dragover::after{content:"放開以載入 KML / GeoJSON";position:fixed;inset:0;z-index:6000;
+       display:flex;align-items:center;justify-content:center;background:rgba(31,111,235,.18);
+       border:3px dashed #1f6feb;color:#e6edf7;font-size:18px}
+
+  @media (max-width:820px){ #side{width:82vw;max-width:320px} }
+</style>
+</head>
+<body>
+
+<div id="main">
+  <div id="map"></div>
+
+  <div id="zoombox">
+    <button id="zin" title="放大">＋</button>
+    <button id="zout" title="縮小">−</button>
+    <button id="zfit" title="縮放至可見要素" style="font-size:12px">⤢</button>
+    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+  </div>
+
+  <div id="bmwrap">
+    <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">
+      <span id="bmtxt">深灰</span><span style="color:#6e7681">▾</span>
+    </button>
+    <div id="bmm" role="listbox" hidden></div>
+  </div>
+
+  <aside id="side">
+    <div class="sidehd">
+      <span>
+        <span class="lab">當前要素</span><b id="sidecount">0</b>
+        <span class="ds" id="dsname">—</span>
+      </span>
+      <button id="sideclose" title="收起">✕</button>
+    </div>
+
+    <div id="sparkwrap" title="按住並左右拖動以調整年份">
+      <canvas id="spark"></canvas>
+    </div>
+    <div class="sparkcap"><span>活動數</span><span id="sparkpeak">—</span></div>
+
+    <div class="tabs">
+      <button data-tab="tree" class="on">圖層<span class="k" id="tabTreeCount"></span></button>
+      <button data-tab="feat">要素<span class="k" id="tabFeatCount"></span></button>
+    </div>
+
+    <div class="pane" id="paneTree">
+      <div id="sidetools">
+        <div class="treebar">
+          <button id="tall">全開</button>
+          <button id="tnone">全關</button>
+          <button id="tinv">反選</button>
+        </div>
+        <input id="tf" type="search" placeholder="篩選圖層 / 要素名稱" autocomplete="off">
+      </div>
+      <div id="tree"></div>
+    </div>
+
+    <div class="pane" id="paneFeat" hidden>
+      <div id="sidetools">
+        <input id="q" type="search" placeholder="搜尋名稱 / 政體 / 地區" autocomplete="off">
+        <label class="onlycur"><input type="checkbox" id="onlycur"> 只列當前年份可見</label>
+      </div>
+      <div id="list"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="panel" hidden>
+  <div id="stripwrap"><canvas id="strip"></canvas></div>
+  <div id="slider"></div>
+</div>
+
+<div id="bar">
+  <span>年份 <b id="year">—</b></span>
+  <input id="jump" type="number" value="1491" min="-3000" max="2000">
+  <button id="go">跳至</button>
+  <button id="loadbtn" title="載入本機 KML / GeoJSON">開啟檔案</button>
+  <button data-preset="all">全期</button>
+<!--  <button data-preset="late" class="on">後古典期</button>
+  <button data-preset="conc">入侵前後</button>-->
+  <button data-preset="data" id="presetdata" hidden>資料全距</button>
+  <span id="count">—</span>
+  <span id="attr">底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> —
+    Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community</span>
+</div>
+
+<input type="file" id="filein" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/geo+json,application/json" hidden>
+
+<div id="tip"></div>
+<div id="err" title="點擊關閉"></div>
+
+<div id="picker">
+  <div class="box">
+    <h3 id="pkttl">無法自動載入資料</h3>
+    <p id="pkmsg"></p>
+    <ol id="pklog"></ol>
+    <input type="file" id="pkfile" accept=".kml,.kmz,.geojson,.json">
+    <div class="row2">
+      <button id="retry">重試</button>
+      <span style="color:#6e7681;font-size:11.5px">也可把檔案直接拖進頁面</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== 0. 工具 ===================== */
+const $ = id => document.getElementById(id);
+const STATUS = t => { $('count').textContent = t; };
+const ERR = m => { const e = $('err'); e.textContent = m; e.style.display = 'block'; console.error(m); };
+$('err').addEventListener('click', () => { $('err').style.display = 'none'; });
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function loadScriptSeq(urls){
+  return new Promise((res, rej) => {
+    let i = 0;
+    (function next(){
+      if (i >= urls.length) return rej(new Error('全部 CDN 失敗'));
+      const s = document.createElement('script');
+      s.src = urls[i++]; s.async = false;
+      s.onload = () => res(s.src);
+      s.onerror = () => { s.remove(); next(); };
+      document.head.appendChild(s);
+    })();
+  });
+}
+function loadCssSeq(urls){
+  return new Promise((res, rej) => {
+    let i = 0;
+    (function next(){
+      if (i >= urls.length) return rej(new Error('全部 CSS CDN 失敗'));
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = urls[i++];
+      let done = false;
+      const fin = ok => { if (done) return; done = true; ok ? res(l.href) : (l.remove(), next()); };
+      l.onload = () => fin(true);
+      l.onerror = () => fin(false);
+      setTimeout(() => { if (!done && l.sheet) fin(true); }, 3000);
+      document.head.appendChild(l);
+    })();
+  });
+}
+function decimalYear(v){
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v instanceof Date) return v.getUTCFullYear() +
+      (v - Date.UTC(v.getUTCFullYear(),0,1)) / (Date.UTC(v.getUTCFullYear()+1,0,1) - Date.UTC(v.getUTCFullYear(),0,1));
+  const s = String(v).trim();
+  let m = s.match(/^(-?\d{1,4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
+  if (!m) return null;
+  const y = +m[1];
+  if (!m[2]) return y;
+  const t = Date.UTC(y, +m[2] - 1, +(m[3] || 1));
+  return y + (t - Date.UTC(y,0,1)) / (Date.UTC(y+1,0,1) - Date.UTC(y,0,1));
+}
+const fmtY = v => v == null ? '—' : (v < 0 ? '前' + (-Math.round(v)) : String(Math.round(v)));
+function niceStep(span){
+  const want = span / 9;
+  const cand = [1,2,5,10,25,50,100,250,500,1000,2000];
+  for (const c of cand) if (c >= want) return c;
+  return cand[cand.length - 1];
+}
+
+/* ===================== 1. 設定 ===================== */
+const DEFAULT_FILES = ['data/sample.kml'];
+const PRESETS = {
+  all : {min:-2000, max:1750, step:250, label:'全期'},
+  late: {min:  900, max:1750, step:100, label:'後古典期'},
+  conc: {min: 1400, max:1720, step: 50, label:'西班牙入侵前後'}
+};
+const PAD = {left:14, right:14};
+const ESRI_ATTR = 'Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+const BASEMAPS = [
+  {id:'dark',    label:'深灰', mnz:16,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'},
+  {id:'imagery', label:'影像', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'},
+  {id:'topo',    label:'地形', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'},
+  {id:'light',   label:'淺灰', mnz:16,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'},
+  {id:'street',  label:'街道', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'}
+];
+const DEF_PT   = {color:'#f2a63b', fillColor:'#f2a63b', fillOpacity:.95, radius:5, weight:1, opacity:1};
+const DEF_LINE = {color:'#b9c2cf', weight:2, opacity:.9, dashArray:'6 5', fill:false};
+const DEF_POLY = {color:'#4d8ef0', weight:1.2, opacity:.85, fillColor:'#4d8ef0', fillOpacity:.14};
+const COL = {point:'#f2a63b', line:'#b9c2cf', polygon:'#4d8ef0'};
+
+/* ===================== 2. 狀態 ===================== */
+let map = null, baseLayer = null, bmIndex = 0;
+let root = null;                  /* 根節點 */
+const nodes = [];                 /* 所有資料夾節點（含根） */
+let feats = [];                   /* 所有要素 */
+let byKey = new Map(), keyOf = new Map();
+let hasTime = false;
+let domain = {...PRESETS.late}, year = 1491;
+let curPreset = 'late';
+let pendingResolve = null;
+let syncing = false;
+let selKey = null;
+let sparkData = null, sparkDirty = true, SW = -1;
+
+/* ===================== 3. 啟動 ===================== */
+(async function init(){
+  const dataPromise = (async () => {
+    for (let i = 0; i < 200 && typeof L === 'undefined'; i++)
+      await new Promise(r => setTimeout(r, 50));
+    if (typeof L === 'undefined') throw new Error('Leaflet 未就绪');
+    return fetchDefault();
+  })().catch(e => e);
+  STATUS('載入預設資料…');
+
+  await loadCssSeq(['./leaflet/leaflet.css'])
+    .catch(() => console.warn('Leaflet CSS 未載入，使用兜底樣式'));
+
+  try {
+    await loadScriptSeq(['./leaflet/leaflet.js']);
+  } catch(e){
+    ERR('Leaflet 載入失敗：請檢查網路，或改用本地 leaflet.js。');
+    STATUS('Leaflet 載入失敗'); return;
+  }
+
+  map = L.map('map', {
+    center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
+    zoomControl:false, attributionControl:false, preferCanvas:true
+  });
+
+  buildBasemapMenu();
+  setBasemap(0);
+  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';
+
+  $('bmbtn').onclick = e => {
+    e.stopPropagation();
+    $('bmm').hidden ? openBasemapMenu() : closeBasemapMenu();
+  };
+  document.addEventListener('click', e => {
+    if (!$('bmwrap').contains(e.target)) closeBasemapMenu();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBasemapMenu(); });
+
+  $('zin').onclick  = () => map.zoomIn();
+  $('zout').onclick = () => map.zoomOut();
+  $('zfit').onclick = () => fitAll();
+  $('sidetoggle').onclick = () => toggleSide(true);
+  $('sideclose').onclick  = () => toggleSide(false);
+
+  wireTabs();
+  wireTreeTools();
+  wireListTools();
+
+  $('loadbtn').addEventListener('click', () => $('filein').click());
+  $('filein').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    loadFile(f);
+    e.target.value = '';
+  });
+
+  await loadCssSeq(['./nouislider/nouislider.min.css']).catch(()=>{});
+  await loadScriptSeq(['./nouislider/nouislider.min.js'])
+    .catch(()=> console.warn('noUiSlider 未載入，改用原生滑桿'));
+
+  let res = await dataPromise;
+  let parsed;
+  if (!res || res instanceof Error){
+    parsed = await pickFile('自動抓取失敗，原因如下。可手動選檔、按「重試」，或隨時用底欄「開啟檔案」。',
+                            (res && res.log) || ['未知錯誤']);
+  } else {
+    parsed = res.parsed;
+    console.log('預設資料載入成功：' + (res.log || []).filter(l => /OK/.test(l)).join(''));
+  }
+
+  if (parsed){
+    try { mount(parsed); }
+    catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
+  }
+
+  requestAnimationFrame(() => map.invalidateSize());
+})();
+
+/* ===================== 4. 抓預設檔 ===================== */
+async function fetchDefault(){
+  const log = [];
+  if (location.protocol === 'file:'){
+    log.push('目前以 file:// 開啟，瀏覽器禁止 fetch 本地檔');
+    const e = new Error('file:// 無法 fetch'); e.log = log; throw e;
+  }
+  for (const base of DEFAULT_FILES){
+    for (const u of [base, './' + base]){
+      try {
+        const r = await fetch(u, {cache:'no-store'});
+        if (!r.ok){ log.push(`${u} → HTTP ${r.status}`); continue; }
+        const t = (await r.text()).replace(/^\uFEFF/, '');
+        if (!t.trim()){ log.push(`${u} → 空檔案`); continue; }
+        if (u.endsWith('.geojson') && t.trim().charAt(0) === '<'){
+          log.push(`${u} → 回傳 HTML`); continue;
+        }
+        const parsed = parseData(t, u);
+        log.push(`${u} → OK，${parsed.feats.length} 個要素、${parsed.nodes.length} 個節點`);
+        return {parsed, log};
+      } catch(err){
+        log.push(`${u} → ${err.name}: ${err.message}`);
+      }
+    }
+  }
+  const e = new Error('全部嘗試失敗'); e.log = log; throw e;
+}
+
+/* ===================== 5. 解析入口 ===================== */
+function parseData(txt, name){
+  const s = txt.replace(/^\uFEFF/, '').trim();
+  if (s.charAt(0) === '<') return parseKml(s, name);
+  let j;
+  try { j = JSON.parse(s); }
+  catch(e){ throw new Error('JSON 解析失敗：' + e.message); }
+  return parseGeoJSON(j, name);
+}
+
+/* ---------- 5.1 節點工廠 ---------- */
+function newNode(name, parent){
+  const n = {
+    name: name || '未命名',
+    parent: parent || null,
+    children: [],
+    feats: [],
+    group: L.layerGroup(),
+    checked: true,
+    open: true,
+    el: null,
+    kidsEl: null,
+    leavesEl: null
+  };
+  if (parent) parent.children.push(n);
+  nodes.push(n);
+  return n;
+}
+
+/* ---------- 5.2 KML 解析 ---------- */
+const K = {
+  toArr: l => Array.prototype.slice.call(l),
+  els(el, name){ return K.toArr(el.children).filter(c => c.localName === name); },
+  first(el, name){ return K.els(el, name)[0] || null; },
+  txt(el, name){ const e = K.first(el, name); return e ? e.textContent.trim() : ''; }
+};
+
+function kmlColor(s){
+  s = (s || '').trim();
+  if (!/^[0-9a-fA-F]{8}$/.test(s)) return null;
+  const a = parseInt(s.slice(0,2),16), b = parseInt(s.slice(2,4),16),
+        g = parseInt(s.slice(4,6),16), r = parseInt(s.slice(6,8),16);
+  return {r, g, b, a: a / 255};
+}
+const css = c => c ? `rgba(${c.r},${c.g},${c.b},${c.a == null ? 1 : c.a})` : null;
+const cssSolid = c => c ? `rgb(${c.r},${c.g},${c.b})` : null;
+
+function parseStyleEl(el, out){
+  const ls = K.first(el, 'LineStyle');
+  if (ls){
+    const c = kmlColor(K.txt(ls, 'color')); if (c){ out.stroke = c; }
+    const w = parseFloat(K.txt(ls, 'width')); if (isFinite(w)) out.weight = w;
+  }
+  const ps = K.first(el, 'PolyStyle');
+  if (ps){
+    const c = kmlColor(K.txt(ps, 'color')); if (c){ out.fill = c; }
+    const f = K.txt(ps, 'fill');   if (f === '0') out.fillEnabled = false;
+    const o = K.txt(ps, 'outline'); if (o === '0') out.outline = false;
+  }
+  const is = K.first(el, 'IconStyle');
+  if (is){
+    const c = kmlColor(K.txt(is, 'color')); if (c) out.icon = c;
+    const sc = parseFloat(K.txt(is, 'scale')); if (isFinite(sc)) out.scale = sc;
+  }
+  return out;
+}
+
+function collectStyles(doc){
+  const styles = {}, styleMaps = {};
+  const all = K.toArr(doc.getElementsByTagName('*'));
+  for (const el of all){
+    if (el.localName === 'Style' && el.getAttribute('id')){
+      styles[el.getAttribute('id')] = parseStyleEl(el, {});
+    }
+  }
+  for (const el of all){
+    if (el.localName === 'StyleMap' && el.getAttribute('id')){
+      for (const pair of K.els(el, 'Pair')){
+        if (K.txt(pair, 'key') === 'normal'){
+          const u = K.txt(pair, 'styleUrl');
+          if (u) styleMaps[el.getAttribute('id')] = u.replace(/^#/, '');
+        }
+      }
+    }
+  }
+  return {styles, styleMaps};
+}
+
+function resolveStyle(pm, ctx){
+  const out = {};
+  const su = K.txt(pm, 'styleUrl').replace(/^#/, '');
+  if (su){
+    let id = su;
+    if (ctx.styleMaps[id]) id = ctx.styleMaps[id];
+    if (ctx.styles[id]) Object.assign(out, ctx.styles[id]);
+  }
+  const inline = K.first(pm, 'Style');
+  if (inline) parseStyleEl(inline, out);
+  return out;
+}
+
+function parseCoords(t){
+  if (!t) return [];
+  return t.trim().split(/\s+/).map(p => {
+    const a = p.split(',');
+    const lon = parseFloat(a[0]), lat = parseFloat(a[1]);
+    return (isFinite(lon) && isFinite(lat)) ? [lon, lat] : null;
+  }).filter(Boolean);
+}
+
+function pointStyle(st){
+  const c = st.icon || st.stroke;
+  const col = cssSolid(c) || DEF_PT.color;
+  const sc = st.scale || 1;
+  return {
+    color: col, fillColor: col,
+    fillOpacity: c ? Math.max(.55, c.a) : DEF_PT.fillOpacity,
+    radius: Math.max(3, Math.min(14, 4 + 3 * sc)),
+    weight: 1, opacity: 1
+  };
+}
+function lineStyle(st){
+  const c = st.stroke;
+  return {
+    color: css(c) || DEF_LINE.color,
+    weight: st.weight ? Math.max(.6, Math.min(12, st.weight)) : DEF_LINE.weight,
+    opacity: c ? Math.max(.25, c.a) : DEF_LINE.opacity,
+    dashArray: DEF_LINE.dashArray, fill: false
+  };
+}
+function polyStyle(st){
+  const s = st.stroke, f = st.fill;
+  return {
+    color: css(s) || DEF_POLY.color,
+    weight: st.weight ? Math.max(.6, Math.min(12, st.weight)) : DEF_POLY.weight,
+    opacity: s ? Math.max(.2, s.a) : DEF_POLY.opacity,
+    fillColor: cssSolid(f) || DEF_POLY.fillColor,
+    fillOpacity: st.fillEnabled === false ? 0 : (f ? Math.max(.04, f.a) : DEF_POLY.fillOpacity),
+    fill: st.fillEnabled !== false
+  };
+}
+
+function geomLayers(el, st, out){
+  for (const c of K.toArr(el.children)){
+    switch (c.localName){
+      case 'Point': {
+        const co = parseCoords(K.txt(c, 'coordinates'));
+        if (co.length) out.push(L.circleMarker([co[0][1], co[0][0]], pointStyle(st)));
+        break;
+      }
+      case 'LineString':
+      case 'LinearRing': {
+        const co = parseCoords(K.txt(c, 'coordinates'));
+        if (co.length > 1) out.push(L.polyline(co.map(([a,b]) => [b,a]), lineStyle(st)));
+        break;
+      }
+      case 'Polygon': {
+        const rings = [];
+        const outer = K.first(c, 'outerBoundaryIs');
+        if (outer){
+          const lr = K.first(outer, 'LinearRing') || outer;
+          const co = parseCoords(K.txt(lr, 'coordinates'));
+          if (co.length > 2) rings.push(co.map(([a,b]) => [b,a]));
+        }
+        for (const ib of K.els(c, 'innerBoundaryIs')){
+          const lr = K.first(ib, 'LinearRing') || ib;
+          const co = parseCoords(K.txt(lr, 'coordinates'));
+          if (co.length > 2) rings.push(co.map(([a,b]) => [b,a]));
+        }
+        if (rings.length) out.push(L.polygon(rings, polyStyle(st)));
+        break;
+      }
+      case 'MultiGeometry':
+        geomLayers(c, st, out);
+        break;
+      default: break;
+    }
+  }
+  return out;
+}
+
+function kmlTime(pm){
+  let b = null, e = null;
+  const ts = K.first(pm, 'TimeSpan');
+  if (ts){
+    b = decimalYear(K.txt(ts, 'begin'));
+    e = decimalYear(K.txt(ts, 'end'));
+  }
+  const stamp = K.first(pm, 'TimeStamp');
+  if (stamp){
+    const w = decimalYear(K.txt(stamp, 'when'));
+    if (w != null){ b = w; e = w; }
+  }
+  if (b == null && e == null){
+    /* ExtendedData 回退 */
+    for (const d of K.els(pm, 'ExtendedData')){
+      for (const x of K.toArr(d.children)){
+        const nm = (x.getAttribute && x.getAttribute('name')) || '';
+        if (nm === 'timespan_begin' || nm === 'begin'){
+          b = decimalYear(K.txt(x, 'value') || x.textContent);
+        }
+        if (nm === 'timespan_end' || nm === 'end'){
+          e = decimalYear(K.txt(x, 'value') || x.textContent);
+        }
+      }
+      for (const s of K.els(d, 'SchemaData')){
+        for (const sd of K.els(s, 'SimpleData')){
+          const nm = sd.getAttribute('name') || '';
+          if (nm === 'timespan_begin') b = decimalYear(sd.textContent);
+          if (nm === 'timespan_end')   e = decimalYear(sd.textContent);
+        }
+      }
+    }
+  }
+  if (b == null && e != null) b = e;
+  if (e == null && b != null) e = b;
+  return {b, e};
+}
+
+function parseKml(txt, fname){
+  const doc = new DOMParser().parseFromString(txt, 'application/xml');
+  const perr = doc.querySelector('parsererror');
+  if (perr) throw new Error('KML 解析失敗：' + perr.textContent.slice(0, 120));
+
+  const kmlEl = doc.documentElement;
+  if (!kmlEl || kmlEl.localName !== 'kml') throw new Error('根元素不是 <kml>');
+
+  const ctx = collectStyles(doc);
+
+  /* 根名稱：若唯一 Document 有 name 就用它 */
+  const topDocs = K.els(kmlEl, 'Document');
+  let rootName = K.txt(kmlEl, 'name') || 'KML';
+  let walkFrom = kmlEl;
+  if (topDocs.length === 1 && K.els(kmlEl, 'Folder').length === 0){
+    rootName = K.txt(topDocs[0], 'name') || 'KML';
+    walkFrom = topDocs[0];
+  } else if (topDocs.length === 1){
+    rootName = K.txt(topDocs[0], 'name') || 'KML';
+  }
+
+  feats = [];
+  const rt = newNode(rootName, null);
+
+  let skipped = 0;
+  (function walk(el, node){
+    for (const c of K.toArr(el.children)){
+      const ln = c.localName;
+      if (ln === 'Folder' || ln === 'Document'){
+        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+        const child = newNode(nm, node);
+        walk(c, child);
+      } else if (ln === 'Placemark'){
+        const parts = geomLayers(c, resolveStyle(c, ctx), []);
+        if (!parts.length){ skipped++; continue; }        /* 無幾何，如純表格 */
+        const nm = K.txt(c, 'name') || '(無名)';
+        const desc = K.txt(c, 'description');
+        const fg = L.featureGroup(parts);
+        fg.bindPopup(popupHtml(nm, desc), {maxWidth:360, autoPan:true});
+        node.group.addLayer(fg);
+        const t = kmlTime(c);
+        const f = {
+          key: 'k' + feats.length, name: nm,
+          desc: desc.replace(/<[^>]+>/g, ' ').slice(0, 400),
+          tb: t.b, te: t.e, fg, folder: node, shown: true,
+          kind: /Polygon/.test(parts[0] instanceof L.Polygon ? 'Polygon' : '')
+                || parts.some(p => p instanceof L.Polygon) ? 'polygon'
+              : (parts.some(p => p instanceof L.Polyline && !(p instanceof L.Polygon)) ? 'line' : 'point')
+        };
+        feats.push(f);
+        node.feats.push(f);
+      } else if (ln === 'GroundOverlay' || ln === 'ScreenOverlay' || ln === 'NetworkLink'){
+        skipped++;
+      }
+    }
+  })(walkFrom, rt);
+
+  const timeCount = feats.filter(f => f.tb != null).length;
+  console.log(`KML：${feats.length} 個要素，${nodes.length - 1} 個資料夾，跳過 ${skipped}，含時間 ${timeCount}`);
+
+  return {
+    name: fname || rootName,
+    root: rt, feats, nodes,
+    hasTime: timeCount > 0,
+    skipped
+  };
+}
+
+/* ---------- 5.3 GeoJSON 解析（沿用舊格式） ---------- */
+function geoJsonLayers(g){
+  const out = [];
+  const pt = (c) => out.push(L.circleMarker([c[1], c[0]], DEF_PT));
+  const ln = (arr) => out.push(L.polyline(arr.map(c => [c[1], c[0]]), DEF_LINE));
+  const pg = (rings) => out.push(L.polygon(rings[0].map(c => [c[1], c[0]]), DEF_POLY));
+
+  switch (g.type){
+    case 'Point': pt(g.coordinates); break;
+    case 'MultiPoint': g.coordinates.forEach(pt); break;
+    case 'LineString': ln(g.coordinates); break;
+    case 'MultiLineString': g.coordinates.forEach(ln); break;
+    case 'Polygon': pg(g.coordinates); break;
+    case 'MultiPolygon': g.coordinates.forEach(pg); break;
+    default: break;
+  }
+  return out;
+}
+
+function parseGeoJSON(j, fname){
+  if (j.type !== 'FeatureCollection' || !Array.isArray(j.features))
+    throw new Error('不是 FeatureCollection');
+
+  feats = [];
+  const rt = newNode(j.name || fname || 'GeoJSON', null);
+  const groupNodes = new Map();
+
+  j.features.forEach((f, i) => {
+    if (!f.geometry) return;
+    const p = f.properties || {};
+    const parts = geoJsonLayers(f.geometry);
+    if (!parts.length) return;
+
+    const layerName = p.layer ? String(p.layer) : '要素';
+    let node = groupNodes.get(layerName);
+    if (!node){ node = newNode(layerName, rt); groupNodes.set(layerName, node); }
+
+    const nm = p.name || '(無名)';
+    const fg = L.featureGroup(parts);
+    fg.bindPopup(popupHtml(nm, p.note || ''), {maxWidth:360, autoPan:true});
+    node.group.addLayer(fg);
+
+    const kind = /Polygon/.test(f.geometry.type) ? 'polygon'
+               : (/Line/.test(f.geometry.type) ? 'line' : 'point');
+    feats.push({
+      key: 'g' + i, name: nm,
+      desc: [p.polity, p.region, p.note].filter(Boolean).join(' · '),
+      tb: decimalYear(p.timespan_begin), te: decimalYear(p.timespan_end),
+      fg, folder: node, shown: true, kind,
+      meta: p
+    });
+    node.feats.push(feats[feats.length - 1]);
+  });
+
+  const timeCount = feats.filter(f => f.tb != null).length;
+  return {
+    name: fname || rt.name,
+    root: rt, feats, nodes,
+    hasTime: timeCount > 0,
+    skipped: j.features.length - feats.length
+  };
+}
+
+/* ---------- 5.4 彈窗 ---------- */
+function popupHtml(name, desc){
+  const body = (desc || '').trim();
+  const looksHtml = /<\/?[a-z][\s\S]*>/i.test(body);
+  return `<div class="kpop"><span class="kttl">${esc(name)}</span>
+    ${body ? (looksHtml ? body : `<div>${esc(body)}</div>`) : ''}</div>`;
+}
+
+/* ===================== 6. 掛載 ===================== */
+function mount(parsed){
+  clearAll();
+
+  root = parsed.root;
+  feats = parsed.feats;
+  hasTime = parsed.hasTime;
+
+  nodes.length = 0;
+  (function collect(n){ nodes.push(n); n.children.forEach(collect); })(root);
+
+  byKey = new Map(); keyOf = new Map();
+  feats.forEach(f => { byKey.set(f.key, f); keyOf.set(f.fg, f.key); });
+
+  map.addLayer(root.group);
+
+  setName(parsed.name);
+  $('dsname').title = parsed.name;
+
+  buildTreeUI();
+  buildFeatureList();
+
+  /* 時間軸範圍 */
+  if (hasTime){
+    let lo = Infinity, hi = -Infinity;
+    feats.forEach(f => {
+      if (f.tb != null){ lo = Math.min(lo, f.tb); hi = Math.max(hi, f.tb); }
+      if (f.te != null){ lo = Math.min(lo, f.te); hi = Math.max(hi, f.te); }
+    });
+    const min = Math.floor(lo / 10) * 10 - 10;
+    const max = Math.ceil(hi / 10) * 10 + 10;
+    PRESETS.data = {min, max, step: niceStep(Math.max(1, max - min)), label:'資料全距'};
+    $('presetdata').hidden = false;
+    $('presetdata').textContent = `資料全距（${fmtY(min)}–${fmtY(max)}）`;
+
+    domain = {...PRESETS.data};
+    curPreset = 'data';
+    markPresetActive('data');
+
+    year = Math.floor(hi);
+    $('panel').hidden = false;
+    $('sparkwrap').style.display = '';
+    document.querySelector('.sparkcap').style.display = '';
+    initSlider();
+    setYear(year, {silent:true});
+  } else {
+    delete PRESETS.data;
+    $('presetdata').hidden = true;
+    $('panel').hidden = true;
+    $('sparkwrap').style.display = 'none';
+    document.querySelector('.sparkcap').style.display = 'none';
+    STATUS(`${feats.length} 個要素　此資料無時間資訊，全部常顯`);
+    refreshAll();
+  }
+
+  syncFolders();
+  fitAll();
+  setTimeout(() => { map.invalidateSize(); sparkDirty = true; sparkDraw(); }, 60);
+}
+
+function clearAll(){
+  if (map){
+    map.eachLayer(l => { if (l !== baseLayer) map.removeLayer(l); });
+  }
+  nodes.length = 0;
+  feats = [];
+  byKey = new Map(); keyOf = new Map();
+  root = null;
+  selKey = null;
+  sparkData = null; sparkDirty = true;
+  $('sparkpeak').textContent = '—';
+  $('tree').innerHTML = '';
+  $('list').innerHTML = '';
+  $('q').value = ''; $('tf').value = '';
+  $('onlycur').checked = false;
+}
+
+function setName(n){
+  $('dsname').textContent = n || '—';
+}
+
+/* ===================== 7. 圖層樹 UI ===================== */
+function buildTreeUI(){
+  const box = $('tree');
+  box.innerHTML = '';
+
+  const frag = document.createDocumentFragment();
+  root.children.forEach(c => frag.appendChild(nodeEl(c, 0)));
+  if (!root.children.length){
+    /* 根節點直接含要素時，把根自身展開 */
+    const wrap = nodeEl(root, 0);
+    frag.appendChild(wrap);
+  } else {
+    root.el = null;
+  }
+  box.appendChild(frag);
+  refreshTree();
+}
+
+function nodeEl(n, depth){
+  const wrap = document.createElement('div');
+  wrap.className = 'tnode' + (n.open ? '' : ' closed');
+  wrap.style.paddingLeft = (8 + depth * 13) + 'px';
+  n.el = wrap;
+
+  const row = document.createElement('div');
+  row.className = 'trow';
+  const hasKids = n.children.length > 0 || n.feats.length > 0;
+  row.innerHTML =
+    `<span class="tw${hasKids ? '' : ' leaf'}">▾</span>
+     <input type="checkbox" ${n.checked ? 'checked' : ''}>
+     <span class="tname" title="${esc(n.name)}">${esc(n.name)}</span>
+     <span class="tct"></span>`;
+  wrap.appendChild(row);
+
+  const kids = document.createElement('div');
+  kids.className = 'tkids';
+  n.kidsEl = kids;
+
+  n.children.forEach(c => kids.appendChild(nodeEl(c, depth + 1)));
+
+  /* 要素葉節點：只在該資料夾無子資料夾時展開，避免過長 */
+  if (!n.children.length && n.feats.length){
+    n.feats.slice(0, 400).forEach(f => {
+      const row2 = document.createElement('div');
+      row2.className = 'tleaf';
+      row2.dataset.key = f.key;
+      row2.style.paddingLeft = (8 + (depth + 1) * 13) + 'px';
+      row2.innerHTML =
+        `<span class="dot" style="background:${COL[f.kind] || '#888'}"></span>
+         <span class="tname" title="${esc(f.name)}">${esc(f.name)}</span>`;
+      row2.addEventListener('click', ev => { ev.stopPropagation(); pickItem(f.key); });
+      kids.appendChild(row2);
+      f._leafEl = row2;
+    });
+  }
+  wrap.appendChild(kids);
+
+  /* 折疊 */
+  row.querySelector('.tw').addEventListener('click', ev => {
+    ev.stopPropagation();
+    n.open = !n.open;
+    wrap.classList.toggle('closed', !n.open);
+  });
+
+  /* 勾選 */
+  const cb = row.querySelector('input');
+  cb.addEventListener('click', ev => ev.stopPropagation());
+  cb.addEventListener('change', () => {
+    setNodeChecked(n, cb.checked, true);
+    syncFolders();
+    refreshTree();
+    refreshAll();
+  });
+
+  /* 點名稱 → 縮放至該資料夾 */
+  row.querySelector('.tname').addEventListener('click', ev => {
+    ev.stopPropagation();
+    zoomNode(n);
+  });
+  return wrap;
+}
+
+function setNodeChecked(n, val, deep){
+  n.checked = val;
+  const cb = n.el && n.el.querySelector('.trow input');
+  if (cb) cb.checked = val;
+  if (deep){
+    n.children.forEach(c => setNodeChecked(c, val, true));
+    if (n.kidsEl) n.kidsEl.querySelectorAll('.trow input').forEach(x => { x.checked = val; });
+  }
+}
+
+function nodeState(n){
+  if (!n.checked) return 0;
+  if (!n.children.length) return 1;
+  const st = n.children.map(nodeState);
+  if (st.every(s => s === 1)) return 1;
+  return .5;
+}
+
+function countNode(n){
+  let act = 0, all = n.feats.length;
+  n.feats.forEach(f => { if (f.shown) act++; });
+  n.children.forEach(c => { const r = countNode(c); act += r.act; all += r.all; });
+  return {act, all};
+}
+
+function refreshTree(){
+  nodes.forEach(n => {
+    if (!n.el) return;
+    const {act, all} = countNode(n);
+    const ct = n.el.querySelector('.tct');
+    if (ct) ct.textContent = all ? (act === all ? all : act + '/' + all) : '';
+    const cb = n.el.querySelector('.trow input');
+    if (cb){
+      const st = nodeState(n);
+      cb.checked = st === 1;
+      cb.indeterminate = st === .5;
+    }
+  });
+
+  feats.forEach(f => {
+    if (f._leafEl) f._leafEl.classList.toggle('dim', !f.shown);
+  });
+
+  $('tabTreeCount').textContent = String(nodes.length - 1);
+  const shown = feats.filter(f => f.shown).length;
+  $('tabFeatCount').textContent = String(shown);
+  $('sidecount').textContent = shown;
+}
+
+function syncFolders(){
+  for (const n of nodes){
+    if (!n.parent) continue;
+    const pg = n.parent.group;
+    if (n.checked && !pg.hasLayer(n.group)) pg.addLayer(n.group);
+    if (!n.checked && pg.hasLayer(n.group)) pg.removeLayer(n.group);
+  }
+}
+
+function zoomNode(n){
+  let b = null;
+  (function acc(x){
+    x.feats.forEach(f => {
+      try {
+        const gb = f.fg.getBounds();
+        if (gb && gb.isValid()) b = b ? b.extend(gb) : L.latLngBounds(gb.getSouthWest(), gb.getNorthEast());
+      } catch(e){}
+    });
+    x.children.forEach(acc);
+  })(n);
+  if (!b) return;
+  const sideOpen = !$('side').classList.contains('hide');
+  const padR = sideOpen && $('main').clientWidth > 820 ? 300 : 30;
+  map.flyToBounds(b, {paddingTopLeft:[30,30], paddingBottomRight:[padR,40], duration:.8});
+}
+
+function wireTreeTools(){
+  $('tall').onclick = () => { nodes.forEach(n => { n.checked = true; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
+  $('tnone').onclick = () => { nodes.forEach(n => { n.checked = false; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
+  $('tinv').onclick = () => {
+    nodes.forEach(n => { if (n.parent) n.checked = !n.checked; });
+    repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll();
+  };
+  $('tf').addEventListener('input', filterTree);
+}
+function repaintTreeChecks(){
+  nodes.forEach(n => {
+    const cb = n.el && n.el.querySelector('.trow input');
+    if (cb) cb.checked = n.checked;
+  });
+}
+
+function filterTree(){
+  const q = $('tf').value.trim().toLowerCase();
+  if (!q){
+    nodes.forEach(n => { if (n.el) n.el.style.display = ''; });
+    feats.forEach(f => { if (f._leafEl) f._leafEl.style.display = ''; });
+    return;
+  }
+  function mark(n){
+    let hit = n.name.toLowerCase().includes(q);
+    n.feats.forEach(f => { if (f.name.toLowerCase().includes(q)) hit = true; });
+    let childHit = false;
+    n.children.forEach(c => { if (mark(c)) childHit = true; });
+    const show = hit || childHit;
+    if (n.el) n.el.style.display = show ? '' : 'none';
+    return show;
+  }
+  root.children.forEach(mark);
+  if (!root.children.length) mark(root);
+
+  feats.forEach(f => {
+    if (!f._leafEl) return;
+    f._leafEl.style.display = f.name.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+/* ===================== 8. 要素列表 ===================== */
+function buildFeatureList(){
+  const box = $('list');
+  box.innerHTML = '';
+
+  const arr = feats.slice().sort((a, b) =>
+    (a.tb ?? 9e9) - (b.tb ?? 9e9) || String(a.name).localeCompare(String(b.name), 'zh-Hant'));
+
+  arr.forEach(f => {
+    const el = document.createElement('div');
+    el.className = 'row';
+    el.dataset.key = f.key;
+    el.innerHTML =
+      `<span class="dot" style="background:${COL[f.kind] || '#888'}"></span>
+       <span class="txt">
+         <span class="nm">${esc(f.name)}</span>
+         <span class="sub">${f.tb == null ? '無時間' : fmtY(f.tb) + '–' + fmtY(f.te)}
+           ${f.folder ? ' · ' + esc(f.folder.name) : ''}</span>
+       </span>`;
+    el.addEventListener('click', () => pickItem(f.key));
+    el.addEventListener('mouseenter', () => highlight(f.key, true));
+    el.addEventListener('mouseleave', () => highlight(f.key, false));
+    box.appendChild(el);
+    f._rowEl = el;
+  });
+
+  refreshList();
+}
+
+function refreshAll(){
+  refreshTree();
+  refreshList();
+}
+
+function refreshList(){
+  const q = $('q').value.trim().toLowerCase();
+  const only = $('onlycur').checked;
+  let shown = 0;
+
+  feats.forEach(f => {
+    if (!f._rowEl) return;
+    let vis = true;
+    if (q){
+      const hay = (f.name + ' ' + (f.desc || '') + ' ' + (f.folder ? f.folder.name : '')).toLowerCase();
+      vis = hay.includes(q);
+    }
+    if (only && hasTime && !f.shown) vis = false;
+    f._rowEl.style.display = vis ? '' : 'none';
+    if (vis) shown++;
+    f._rowEl.classList.toggle('off', !f.shown);
+    f._rowEl.classList.toggle('sel', f.key === selKey);
+  });
+
+  const empty = document.getElementById('emptyRow');
+  if (!shown){
+    if (!empty){
+      const d = document.createElement('div');
+      d.id = 'emptyRow'; d.className = 'empty';
+      d.textContent = feats.length ? '無符合條件的要素' : '此檔案沒有可繪出的要素';
+      $('list').appendChild(d);
+    }
+  } else if (empty) empty.remove();
+}
+
+function pickItem(k){
+  const f = byKey.get(k);
+  if (!f) return;
+  selKey = k;
+
+  /* 展開並勾選其所在資料夾 */
+  let n = f.folder, changed = false;
+  while (n){
+    if (!n.checked){ n.checked = true; changed = true; }
+    if (!n.open){ n.open = true; if (n.el) n.el.classList.remove('closed'); }
+    n = n.parent;
+  }
+  if (changed){ repaintTreeChecks(); syncFolders(); }
+
+  if (hasTime && f.tb != null){
+    const e = f.te == null ? f.tb : f.te;
+    if (!(f.tb <= year && year <= e)){
+      setYear(Math.min(Math.max(f.tb, domain.min), domain.max));
+    }
+  }
+  if (!f.shown){ f.shown = true; f.folder.group.addLayer(f.fg); }
+
+  const gb = f.fg.getBounds ? f.fg.getBounds() : null;
+  if (gb && gb.isValid()) map.flyToBounds(gb.pad(.55), {duration:.8});
+  else {
+    const first = f.fg.getLayers ? f.fg.getLayers()[0] : null;
+    if (first && first.getLatLng) map.flyTo(first.getLatLng(), 11, {duration:.8});
+  }
+  setTimeout(() => { try { f.fg.openPopup(); } catch(e){} }, 820);
+
+  refreshAll();
+  if (f._rowEl && f._rowEl.scrollIntoView) f._rowEl.scrollIntoView({block:'nearest'});
+}
+
+function highlight(k, on){
+  const f = byKey.get(k);
+  if (!f || !f.fg) return;
+  const layers = f.fg.getLayers ? f.fg.getLayers() : [];
+  layers.forEach(l => {
+    try {
+      if (l.setRadius) l.setRadius(on ? 8 : (l.options.radius || 5));
+      else if (l.setStyle){
+        if (l instanceof L.Polygon) l.setStyle({weight: on ? 2.6 : (l.options.weight || 1.2),
+                                                fillOpacity: on ? .32 : (l.options.fillOpacity ?? .14)});
+        else l.setStyle({weight: on ? 4 : (l.options.weight || 2)});
+      }
+    } catch(e){}
+  });
+}
+
+/* ===================== 9. 時間 ===================== */
+function applyTime(y){
+  let shown = 0;
+  feats.forEach(f => {
+    const on = !hasTime || f.tb == null
+      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te));
+    if (on !== f.shown){
+      f.shown = on;
+      if (on) f.folder.group.addLayer(f.fg);
+      else f.folder.group.removeLayer(f.fg);
+    }
+    if (on) shown++;
+  });
+  const lo = domain.min < 0 ? '前' + (-domain.min) : domain.min;
+  STATUS(`顯示 ${shown} / ${feats.length} 項　${domain.label} ${lo}–${domain.max}`);
+  refreshAll();
+  return shown;
+}
+
+function setYear(y, opt = {}){
+  const next = Math.max(domain.min, Math.min(domain.max, Math.round(y)));
+  if (next === year && opt.skipIfSame) return;
+  year = next;
+
+  $('year').textContent = year < 0 ? '前' + (-year) : year;
+  $('jump').value = year;
+
+  if (!opt.silent){
+    syncing = true;
+    try {
+      if (sliderEl.noUiSlider) sliderEl.noUiSlider.set(year);
+      else if (sliderEl._native) sliderEl._native.value = year;
+    } finally { syncing = false; }
+  }
+
+  drawStrip();
+  applyTime(year);
+}
+
+/* ===================== 10. 活動數曲線 ===================== */
+const spark = $('spark'), sctx = spark.getContext('2d');
+const SH = 30;
+
+function sparkCompute(){
+  const wrap = $('sparkwrap');
+  if (!hasTime || !feats.length || wrap.clientWidth < 40){ sparkData = null; return; }
+
+  const w = wrap.clientWidth;
+  const bins = Math.max(36, Math.min(180, Math.round(w / 2.4)));
+  const span = (domain.max - domain.min) || 1;
+  const counted = feats.filter(f => f.tb != null);
+  const counts = new Array(bins).fill(0);
+
+  for (let i = 0; i < bins; i++){
+    const y = domain.min + (i + .5) / bins * span;
+    let c = 0;
+    for (const f of counted){
+      const e = f.te == null ? f.tb : f.te;
+      if (f.tb <= y && y <= e) c++;
+    }
+    counts[i] = c;
+  }
+  let max = 1;
+  for (const c of counts) if (c > max) max = c;
+  sparkData = {w, bins, counts, max};
+  sparkDirty = false;
+}
+
+function sparkDraw(){
+  if (!hasTime) return;
+  const wrap = $('sparkwrap');
+  if (!wrap.clientWidth) return;
+  if (sparkDirty || !sparkData || sparkData.w !== wrap.clientWidth) sparkCompute();
+  if (!sparkData) return;
+
+  const {w, bins, counts, max} = sparkData;
+  const h = SH, padT = 4, padB = 3;
+  const dpr = window.devicePixelRatio || 1;
+
+  if (w !== SW){
+    SW = w;
+    spark.style.width = w + 'px';
+    spark.style.height = h + 'px';
+    spark.width = Math.round(w * dpr);
+    spark.height = Math.round(h * dpr);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sctx.clearRect(0, 0, w, h);
+
+  const usable = h - padT - padB;
+  const step = w / bins;
+  const yOf = c => padT + usable * (1 - c / max);
+
+  const grad = sctx.createLinearGradient(0, padT, 0, h - padB);
+  grad.addColorStop(0, 'rgba(96,150,255,.55)');
+  grad.addColorStop(1, 'rgba(96,150,255,.02)');
+  sctx.beginPath();
+  sctx.moveTo(0, h - padB);
+  for (let i = 0; i < bins; i++) sctx.lineTo(i * step + step / 2, yOf(counts[i]));
+  sctx.lineTo(w, h - padB);
+  sctx.closePath();
+  sctx.fillStyle = grad;
+  sctx.fill();
+
+  sctx.beginPath();
+  for (let i = 0; i < bins; i++){
+    const x = i * step + step / 2, y = yOf(counts[i]);
+    i ? sctx.lineTo(x, y) : sctx.moveTo(x, y);
+  }
+  sctx.strokeStyle = 'rgba(150,188,255,.9)';
+  sctx.lineWidth = 1;
+  sctx.stroke();
+
+  const span = (domain.max - domain.min) || 1;
+  const px = Math.max(0, Math.min(w, (year - domain.min) / span * w));
+  sctx.beginPath(); sctx.moveTo(px + .5, 0); sctx.lineTo(px + .5, h);
+  sctx.strokeStyle = 'rgba(230,237,247,.8)'; sctx.lineWidth = 1; sctx.stroke();
+
+  const idx = Math.max(0, Math.min(bins - 1, Math.floor(px / w * bins)));
+  sctx.beginPath(); sctx.arc(px, yOf(counts[idx]), 2.3, 0, Math.PI * 2);
+  sctx.fillStyle = '#e6edf7'; sctx.fill();
+
+  let peak = 0;
+  for (let i = 1; i < bins; i++) if (counts[i] > counts[peak]) peak = i;
+  $('sparkpeak').textContent = `峰 ${counts[peak]}`;
+}
+
+function sparkSeek(e){
+  const r = spark.getBoundingClientRect();
+  const x = Math.max(0, Math.min(r.width, e.clientX - r.left));
+  const span = (domain.max - domain.min) || 1;
+  setYear(domain.min + x / r.width * span);
+}
+let sparkDrag = false;
+spark.addEventListener('pointerdown', e => {
+  if (!hasTime) return;
+  sparkDrag = true;
+  try { spark.setPointerCapture(e.pointerId); } catch(_){}
+  sparkSeek(e); e.preventDefault();
+});
+spark.addEventListener('pointermove', e => { if (sparkDrag) sparkSeek(e); });
+spark.addEventListener('pointerup', () => { sparkDrag = false; });
+spark.addEventListener('pointercancel', () => { sparkDrag = false; });
+
+/* ===================== 11. 時間軸 ===================== */
+const cv = $('strip'), ctx = cv.getContext('2d');
+let W = -1;
+const CH = 46, AXIS_Y = 24;
+
+const X  = y => PAD.left + (Math.max(domain.min, Math.min(domain.max, y)) - domain.min)
+                        / (domain.max - domain.min) * (W - PAD.left - PAD.right);
+const Y2 = x => domain.min + (x - PAD.left) / (W - PAD.left - PAD.right) * (domain.max - domain.min);
+
+function layoutStrip(){
+  const wrap = $('stripwrap'), cs = getComputedStyle(wrap);
+  const cw = Math.max(240, wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+  if (cw === W) return;
+  W = cw;
+  cv.style.width = W + 'px';
+  cv.style.height = CH + 'px';
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(CH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function drawStrip(){
+  if (!hasTime) return;
+  layoutStrip();
+  ctx.clearRect(0, 0, W, CH);
+  ctx.font = '11px -apple-system,"PingFang TC","Noto Sans TC",sans-serif';
+  ctx.textBaseline = 'middle';
+
+  ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(PAD.left, AXIS_Y + .5); ctx.lineTo(W - PAD.right, AXIS_Y + .5); ctx.stroke();
+
+  ctx.fillStyle = '#6e7681'; ctx.textAlign = 'center';
+  for (let v = Math.ceil(domain.min / domain.step) * domain.step; v <= domain.max; v += domain.step){
+    const x = X(v);
+    ctx.beginPath(); ctx.moveTo(x, AXIS_Y); ctx.lineTo(x, AXIS_Y + 5); ctx.stroke();
+    ctx.fillText(v < 0 ? '前' + (-v) : String(v), x, AXIS_Y + 15);
+  }
+  ctx.textAlign = 'left';
+
+  const px = Math.max(PAD.left, Math.min(W - PAD.right, X(year)));
+  ctx.strokeStyle = '#e6edf7'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(px, 6); ctx.lineTo(px, AXIS_Y + 5); ctx.stroke();
+  ctx.fillStyle = '#e6edf7';
+  ctx.beginPath();
+  ctx.moveTo(px, 4); ctx.lineTo(px - 4, -4); ctx.lineTo(px + 4, -4);
+  ctx.closePath(); ctx.fill();
+
+  const label = year < 0 ? '前' + (-year) : String(year);
+  const tw = ctx.measureText(label).width;
+  const bx = Math.min(Math.max(px - tw / 2 - 5, PAD.left), W - PAD.right - tw - 10);
+  ctx.fillStyle = 'rgba(61,126,240,.92)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, 4, tw + 10, 15, 3);
+  else ctx.rect(bx, 4, tw + 10, 15);
+  ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.fillText(label, bx + (tw + 10) / 2, 12);
+  ctx.textAlign = 'left';
+
+  sparkDraw();
+}
+
+/* ===================== 12. 滑桿 ===================== */
+const sliderEl = $('slider');
+
+function initSlider(){
+  if (sliderEl.noUiSlider){
+    try { sliderEl.noUiSlider.destroy(); } catch(e){}
+    delete sliderEl.noUiSlider;
+  }
+  sliderEl.innerHTML = '';
+  delete sliderEl._native;
+
+  try {
+    if (typeof noUiSlider !== 'undefined'){
+      noUiSlider.create(sliderEl, {
+        start:[year], step:1, connect:[true,false], behaviour:'tap-drag',
+        range:{min:domain.min, max:domain.max},
+        format:{to:v => Math.round(v), from:v => Number(v)}
+      });
+      sliderEl.noUiSlider.on('update', vals => {
+        if (syncing) return;
+        const y = Number(vals[0]);
+        if (Number.isFinite(y)) setYear(y, {silent:true});
+      });
+      return;
+    }
+  } catch(e){
+    console.warn('noUiSlider 失敗，改原生滑桿：', e);
+    if (sliderEl.noUiSlider){
+      try { sliderEl.noUiSlider.destroy(); } catch(_){}
+      delete sliderEl.noUiSlider;
+    }
+    sliderEl.innerHTML = '';
+  }
+
+  const inp = document.createElement('input');
+  inp.type = 'range';
+  inp.min = domain.min; inp.max = domain.max; inp.step = 1; inp.value = year;
+  inp.style.cssText = 'width:100%;accent-color:#3d7ef0;cursor:pointer';
+  inp.oninput = () => setYear(Number(inp.value), {silent:true});
+  sliderEl.appendChild(inp);
+  sliderEl._native = inp;
+}
+
+/* ===================== 13. 軸上拖動 ===================== */
+let dragging = false;
+
+cv.addEventListener('mousedown', e => {
+  if (!hasTime) return;
+  dragging = true;
+  const r = cv.getBoundingClientRect();
+  setYear(Y2(Math.max(PAD.left, Math.min(W - PAD.right, e.clientX - r.left))));
+  e.preventDefault();
+});
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const r = cv.getBoundingClientRect();
+  setYear(Y2(Math.max(PAD.left, Math.min(W - PAD.right, e.clientX - r.left))));
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+
+/* ===================== 14. 底圖 ===================== */
+function buildBasemapMenu(){
+  const m = $('bmm');
+  m.innerHTML = BASEMAPS.map(b =>
+    `<button type="button" data-bm="${b.id}" role="option" aria-selected="false">
+       <span class="dot"></span><span>${b.label}</span></button>`).join('');
+  m.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-bm]');
+    if (!btn) return;
+    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
+    closeBasemapMenu();
+  });
+}
+function openBasemapMenu(){ $('bmm').hidden = false; $('bmbtn').setAttribute('aria-expanded','true'); }
+function closeBasemapMenu(){ $('bmm').hidden = true;  $('bmbtn').setAttribute('aria-expanded','false'); }
+
+function setBasemap(i){
+  const bm = BASEMAPS[i] || BASEMAPS[0];
+  bmIndex = BASEMAPS.indexOf(bm);
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = L.tileLayer(bm.url, {maxNativeZoom:bm.mnz, maxZoom:20, minZoom:2, attribution:ESRI_ATTR});
+  baseLayer.on('tileerror', onTileError);
+  baseLayer.addTo(map);
+  $('bmtxt').textContent = bm.label;
+  document.querySelectorAll('#bmm button[data-bm]').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.bm === bm.id)));
+}
+let tileErrs = 0;
+function onTileError(){
+  if (++tileErrs === 5)
+    ERR('底圖瓦片多次失敗：可切換其他底圖，或檢查 server.arcgisonline.com。');
+}
+
+/* ===================== 15. 檔案 ===================== */
+async function readFile(file){
+  const txt = (await file.text()).replace(/^\uFEFF/, '');
+  return parseData(txt, file.name);
+}
+
+async function loadFile(file){
+  if (!file) return;
+  STATUS('讀取 ' + file.name + ' …');
+  try {
+    const parsed = await readFile(file);
+    mount(parsed);
+    toggleSide(true);
+  } catch(e){
+    ERR('無法載入 ' + file.name + '：' + e.message);
+    STATUS('載入失敗');
+    console.error(e);
+  }
+}
+
+function pickFile(msg, logLines){
+  return new Promise(res => {
+    $('pkmsg').textContent = msg || '';
+    $('pklog').innerHTML = (logLines || []).map(l =>
+      `<li class="${/OK/.test(l) ? 'ok' : ''}">${esc(l)}</li>`).join('');
+    $('picker').style.display = 'flex';
+    pendingResolve = res;
+
+    $('pkfile').onchange = () => {
+      const f = $('pkfile').files[0]; if (!f) return;
+      readFile(f)
+        .then(p => { $('picker').style.display = 'none'; res(p); })
+        .catch(e => { $('pkmsg').textContent = '解析失敗：' + e.message; });
+    };
+    $('retry').onclick = async () => {
+      $('pkmsg').textContent = '重試中…';
+      try {
+        const r = await fetchDefault();
+        $('picker').style.display = 'none';
+        res(r.parsed);
+      } catch(e){
+        $('pkmsg').textContent = '仍然失敗，見下方';
+        $('pklog').innerHTML = (e.log || []).map(l => `<li>${esc(l)}</li>`).join('');
+      }
+    };
+  });
+}
+
+window.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragover'); });
+window.addEventListener('dragleave', e => { if (e.relatedTarget === null) document.body.classList.remove('dragover'); });
+window.addEventListener('drop', async e => {
+  e.preventDefault(); document.body.classList.remove('dragover');
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  try {
+    const parsed = await readFile(f);
+    $('picker').style.display = 'none';
+    if (pendingResolve){ const r = pendingResolve; pendingResolve = null; r(parsed); }
+    else { mount(parsed); toggleSide(true); }
+  } catch(err){ ERR('無法載入 ' + f.name + '：' + err.message); }
+});
+
+/* ===================== 16. 側欄與其他 UI ===================== */
+function wireTabs(){
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+      $('paneTree').hidden = b.dataset.tab !== 'tree';
+      $('paneFeat').hidden = b.dataset.tab !== 'feat';
+      if (b.dataset.tab === 'tree') refreshTree();
+      else refreshList();
+    };
+  });
+}
+function wireListTools(){
+  $('q').addEventListener('input', refreshList);
+  $('onlycur').addEventListener('change', refreshList);
+}
+
+function toggleSide(open){
+  const s = $('side');
+  if (typeof open === 'boolean') s.classList.toggle('hide', !open);
+  else s.classList.toggle('hide');
+  setTimeout(() => { sparkDirty = true; sparkDraw(); }, 240);
+}
+
+function fitAll(){
+  let b = null;
+  feats.forEach(f => {
+    if (!f.shown) return;
+    try {
+      const gb = f.fg.getBounds();
+      if (gb && gb.isValid()) b = b ? b.extend(gb) : L.latLngBounds(gb.getSouthWest(), gb.getNorthEast());
+    } catch(e){}
+  });
+  if (!b || !b.isValid()) return;
+  const sideOpen = !$('side').classList.contains('hide');
+  const padR = sideOpen && $('main').clientWidth > 820 ? 300 : 30;
+  map.fitBounds(b, {paddingTopLeft:[30,30], paddingBottomRight:[padR,40], animate:false});
+}
+
+/* ===================== 17. 控制列 ===================== */
+function markPresetActive(name){
+  document.querySelectorAll('[data-preset]').forEach(b =>
+    b.classList.toggle('on', b.dataset.preset === name));
+}
+
+$('go').onclick = () => {
+  const v = Number($('jump').value);
+  if (Number.isFinite(v)) setYear(v);
+};
+$('jump').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+
+document.querySelectorAll('[data-preset]').forEach(btn => {
+  btn.onclick = () => {
+    const p = PRESETS[btn.dataset.preset];
+    if (!p || !hasTime) return;
+    domain = {...p};
+    curPreset = btn.dataset.preset;
+    markPresetActive(curPreset);
+    year = Math.max(domain.min, Math.min(domain.max, year));
+    sparkDirty = true;
+    initSlider();
+    setYear(year, {silent:true});
+  };
+});
+
+/* ===================== 18. 尺寸 ===================== */
+let rt = null;
+function relayout(){
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    sparkDirty = true;
+    if (hasTime) drawStrip();
+    if (map) map.invalidateSize();
+  }, 80);
+}
+window.addEventListener('resize', relayout);
+window.addEventListener('orientationchange', relayout);
+</script>
+</body>
+</html>

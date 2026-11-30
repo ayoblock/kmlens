@@ -28,7 +28,14 @@ localkml/
 
 ## 构建（R1 起可用）
 
+Windows（PowerShell）：
 ```
-ANDROID_HOME=<SDK> GRADLE_USER_HOME=<缓存> bash gradlew stageRelease
+. scripts/env.ps1
+pwsh scripts/build_webview.ps1        # 从 legacy 模板重建 assets/kmlens/index.html
+gradle stageRelease                   # 门禁 + 出包到 dist/
+adb install -r dist/kmlens-universal-release-<version>.apk
+```
+Linux/macOS：`ANDROID_HOME=<SDK> GRADLE_USER_HOME=<缓存> bash gradlew stageRelease`
+```
 bash scripts/install_latest.sh   # 安装 dist/ 最新包到已连接真机
 ```

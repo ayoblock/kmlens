@@ -48,6 +48,14 @@ android {
             )
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // R9 规范（用户约定）：仪器测试只测正式版——debug 变体同样用正式签名，
+        // 使 app-debug.apk 与 app-debug-androidTest.apk 同签名，可直接对已装的正式包跑仪器测试，
+        // 不再 debug/正式签名来回卸装。keystore 缺失时回退 debug 签名保证可构建。
+        debug {
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

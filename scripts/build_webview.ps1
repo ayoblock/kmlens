@@ -209,6 +209,11 @@ $hook = @'
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
 window.__onKmlensFile = function(name, text){
   try {
+    if (/\.zip$/i.test(name)){
+      /* R6：zip 形态 shapefile，text 为 base64，shpjs 异步解析 */
+      loadZipShapefile(name, text);
+      return;
+    }
     const parsed = parseData(text, name);
     mount(parsed);
     toggleSide(true);
@@ -361,6 +366,31 @@ function startReplay(){
   const origRefresh = refreshAll;
   refreshAll = function(){ origRefresh(); const any = feats.some(f => f.kind === 'line' && f.shown); btn.hidden = !any; };
 })();
+
+/* ===================== 22. zip 形态 shapefile（R6，shpjs） ===================== */
+async function loadZipShapefile(name, base64){
+  try {
+    if (typeof shp === 'undefined') throw new Error('shpjs 未載入');
+    STATUS('解析 ' + name + ' …');
+    const bin = atob(base64);
+    const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    let gj = await shp(buf.buffer);
+    if (Array.isArray(gj)){
+      gj = { type:'FeatureCollection', name:name,
+             features: gj.reduce((a,c)=>a.concat(c.features||[]), []) };
+    }
+    if (!gj || !gj.features || !gj.features.length) throw new Error('無可解析要素');
+    mount(parseGeoJSON(gj, name));
+    toggleSide(true);
+    STATUS('已載入 ' + name);
+  } catch(e){
+    window.__zipErr = (e.stack || e.message || String(e)).slice(0, 400);
+    if (window.KmlensHost && window.KmlensHost.openExternalError)
+      window.KmlensHost.openExternalError('shapefile 解析失敗：' + e.message);
+    ERR('無法解析 ' + name + '：' + e.message);
+  }
+}
 '@
 $t = $t.Replace("</script>`n</body>", "$hook`n</script>`n</body>")
 
@@ -420,6 +450,17 @@ $t = $t.Replace(@"
     .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
 "@)
 
+# 5c) R6：shpjs 本地加载（turf 之后），zip 形态 shapefile
+$t = $t.Replace(@"
+  await loadScriptSeq(['./turf/turf.min.js'])
+    .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
+"@, @"
+  await loadScriptSeq(['./turf/turf.min.js'])
+    .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
+  await loadScriptSeq(['./shp/shp.min.js'])
+    .catch(()=> console.warn('shpjs 未載入，zip 形態 shapefile 停用'));
+"@)
+
 # 校验：产物不得残留 CDN 脚本引用
 $leftover = [regex]::Matches($t, "https://(unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'`"]*\.(js|css)")
 if ($leftover.Count -gt 0) {
@@ -432,7 +473,7 @@ if ($t -notmatch "__onKmlensFile" -or $t -notmatch "recentsbtn" -or $t -notmatch
   throw "R2 桥接补丁未生效"
 }
 $missing = @()
-foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','startReplay','playbtn') {
+foreach ($m in 'buildOpenFolders','placemarkKind','turf\.min\.js','shp\.min\.js','loadZipShapefile','startReplay','playbtn') {
   if ($t -notmatch $m) { $missing += $m }
 }
 if ($missing.Count -gt 0) {

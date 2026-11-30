@@ -1,11 +1,12 @@
 package com.kmlens.domain
 
 /**
- * D-打开白名单：按扩展名放行 kml/kmz/xml/txt。
+ * D-打开白名单：按扩展名放行 kml/kmz/xml/txt/geojson/json/gpkg/zip。
  * 无扩展名、语义名兜底一律拒绝——不信任 provider 传来的任何信息。
+ * zip 仅指打包 shapefile（shpjs 解析）；VIEW intent 不注册 zip MIME，只从 SAF 入口进入（D12）。
  */
 object DisplayNameWhitelist {
-    val ALLOWED_EXTENSIONS = setOf("kml", "kmz", "xml", "txt")
+    val ALLOWED_EXTENSIONS = setOf("kml", "kmz", "xml", "txt", "geojson", "json", "gpkg", "zip")
 
     /** 返回 true 表示允许打开。null/空名/无扩展名 → 拒绝。 */
     fun allow(name: String?): Boolean {

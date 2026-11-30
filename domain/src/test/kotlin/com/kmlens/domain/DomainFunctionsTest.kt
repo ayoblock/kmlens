@@ -7,13 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DisplayNameWhitelistTest {
-    @Test fun `放行四种白名单扩展名`() {
-        for (n in listOf("a.kml", "b.KMZ", "c.xml", "d.TXT", "多字节文件名.kml"))
+    @Test fun `放行白名单扩展名`() {
+        for (n in listOf("a.kml", "b.KMZ", "c.xml", "d.TXT", "多字节文件名.kml",
+                "e.geojson", "f.JSON", "g.gpkg", "h.ZIP"))
             assertTrue(n, DisplayNameWhitelist.allow(n))
     }
 
     @Test fun `拒绝非白名单扩展名`() {
-        for (n in listOf("a.exe", "b.json", "c.geojson", "d.kml.txt.bak", "x.html"))
+        for (n in listOf("a.exe", "b.shp", "c.tif", "d.kml.txt.bak", "x.html"))
             assertFalse(n, DisplayNameWhitelist.allow(n))
     }
 
@@ -92,6 +93,9 @@ class IntentMimeMatcherTest {
         assertTrue(IntentMimeMatcher.canHandle("*/*", "route.kml"))
         assertTrue(IntentMimeMatcher.canHandle("application/octet-stream", "route.kmz"))
         assertTrue(IntentMimeMatcher.canHandle(null, "route.KML"))
+        assertTrue(IntentMimeMatcher.canHandle("application/geo+json", "pts.geojson"))
+        assertTrue(IntentMimeMatcher.canHandle("*/*", "pts.GeoJSON"))
+        assertTrue(IntentMimeMatcher.canHandle(null, "layers.gpkg"))
         assertFalse(IntentMimeMatcher.canHandle("*/*", "photo.jpg"))
     }
 

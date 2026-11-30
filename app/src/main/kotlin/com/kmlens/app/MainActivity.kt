@@ -38,6 +38,8 @@ class MainActivity : AppCompatActivity() {
         private val SAF_MIMES = arrayOf(
             "application/vnd.google-earth.kml+xml",
             "application/vnd.google-earth.kmz",
+            "application/geo+json",
+            "application/geopackage+sqlite",
             "text/xml",
             "*/*"
         )
@@ -128,6 +130,8 @@ class MainActivity : AppCompatActivity() {
                     val ext = when (mime?.lowercase()) {
                         "application/vnd.google-earth.kmz" -> ".kmz"
                         "application/vnd.google-earth.kml+xml" -> ".kml"
+                        "application/geo+json" -> ".geojson"
+                        "application/geopackage+sqlite" -> ".gpkg"
                         "text/xml" -> ".xml"
                         else -> ""
                     }
@@ -137,16 +141,22 @@ class MainActivity : AppCompatActivity() {
                     toast("不支持的文件类型：$name")
                     return@launch
                 }
-                val text = withContext(Dispatchers.IO) {
+                // R6：kmz 原生解压（D6）/ gpkg 原生转 GeoJSON（D12）/ zip 交 shpjs（base64 通道），
+                // 其余按 UTF-8 文本直读
+                val payload = withContext(Dispatchers.IO) {
                     val bytes = readBytes(uri) ?: throw IOException("无法读取 $uri")
-                    if (name.endsWith(".kmz", ignoreCase = true)) {
-                        KmzExtractor.extract(bytes).text
-                    } else {
-                        String(bytes, Charsets.UTF_8)
+                    when {
+                        name.endsWith(".kmz", ignoreCase = true) ->
+                            KmzExtractor.extract(bytes).text
+                        name.endsWith(".gpkg", ignoreCase = true) ->
+                            GpkgConverter.convertToGeoJson(bytes)
+                        name.endsWith(".zip", ignoreCase = true) ->
+                            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        else -> String(bytes, Charsets.UTF_8)
                     }
                 }
                 if (persistRecents) saveRecent(uri, name)
-                pushJs("window.__onKmlensFile(${jsonQuote(name)}, ${jsonQuote(text)})")
+                pushJs("window.__onKmlensFile(${jsonQuote(name)}, ${jsonQuote(payload)})")
             } catch (e: Exception) {
                 Log.e(TAG, "打开失败: $uri", e)
                 toast("无法打开：${e.message}")

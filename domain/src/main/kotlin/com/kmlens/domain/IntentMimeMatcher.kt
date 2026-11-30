@@ -8,11 +8,16 @@ object IntentMimeMatcher {
     val MIME_WHITELIST = setOf(
         "application/vnd.google-earth.kml+xml",
         "application/vnd.google-earth.kmz",
+        "application/geo+json",
+        "application/geopackage+sqlite",
         "text/xml"
     )
     private val EXT_MIME = mapOf(
         "kml" to "application/vnd.google-earth.kml+xml",
-        "kmz" to "application/vnd.google-earth.kmz"
+        "kmz" to "application/vnd.google-earth.kmz",
+        "geojson" to "application/geo+json",
+        "json" to "application/geo+json",
+        "gpkg" to "application/geopackage+sqlite"
     )
 
     /**

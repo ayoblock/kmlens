@@ -68,7 +68,7 @@ class ViewIntentTest {
     }
 
     /** 拉起 VIEW intent 并轮询内核状态，返回 (ds, feats 概要, err, 全量诊断文本)。 */
-    private fun openAndProbe(intent: Intent): Quad {
+    private fun openAndProbe(intent: Intent, expectSuffix: String? = null, expectErr: Boolean = false): Quad {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val ds = AtomicReference("—")
         val feats = AtomicReference("")
@@ -90,6 +90,7 @@ class ViewIntentTest {
                                 "feats:(typeof feats!=='undefined'?feats.map(f=>f.name).join(';'):null)," +
                                 "err:(document.getElementById('err')||{}).textContent," +
                                 "errShown:(document.getElementById('err')||{}).style.display," +
+                                "zerr:(window.__zipErr||'')," +
                                 "recents:(window.KmlensHost?KmlensHost.getRecents():null)})",
                             { value ->
                                 // 还原 evaluateJavascript 的外层 JSON 编码（内层 recents 仍保留转义）
@@ -98,7 +99,10 @@ class ViewIntentTest {
                                 feats.set(Regex("\"feats\":\"([^\"]*)\"").find(text ?: "")?.groupValues?.get(1) ?: "")
                                 err.set(Regex("\"err\":\"([^\"]*)\"").find(text ?: "")?.groupValues?.get(1) ?: "")
                                 full.set(text ?: "")
-                                if (feats.get()!!.isNotEmpty()) latch.countDown()
+                                if ((expectSuffix != null && ds.get()!!.endsWith(expectSuffix)) ||
+                                    (expectErr && err.get()!!.isNotEmpty()) ||
+                                    (expectSuffix == null && !expectErr && feats.get()!!.isNotEmpty())
+                                ) latch.countDown()
                             }
                         )
                         if (++tries < 60 && latch.count > 0) handler.postDelayed(this, 500)
@@ -122,7 +126,7 @@ class ViewIntentTest {
             val intent = Intent(Intent.ACTION_VIEW, uri)
                 .setDataAndType(uri, "application/vnd.google-earth.kml+xml")
                 .setClassName(context, "com.kmlens.app.MainActivity")
-            val q = openAndProbe(intent)
+            val q = openAndProbe(intent, expectSuffix = ".kml")
             assertTrue("文件名不符: ${q.ds}", q.ds.endsWith(".kml"))
             assertTrue("要素未渲染: ${q.feats}", q.feats.contains("测试点A") && q.feats.contains("测试点B"))
             assertTrue("最近文件未记录: ${q.full}", q.full.contains(name))
@@ -138,7 +142,7 @@ class ViewIntentTest {
             val intent = Intent(Intent.ACTION_VIEW, uri)
                 .setDataAndType(uri, "application/vnd.google-earth.kmz")
                 .setClassName(context, "com.kmlens.app.MainActivity")
-            val (ds, feats, _, _) = openAndProbe(intent)
+            val (ds, feats, _, _) = openAndProbe(intent, expectSuffix = ".kmz")
             assertTrue("KMZ 文件名不符: $ds", ds.endsWith(".kmz"))
             assertTrue("KMZ 要素未渲染: $feats", feats.contains("测试点A") && feats.contains("测试点B"))
         } finally {
@@ -153,8 +157,136 @@ class ViewIntentTest {
             val intent = Intent(Intent.ACTION_VIEW, uri)
                 .setDataAndType(uri, "application/octet-stream")
                 .setClassName(context, "com.kmlens.app.MainActivity")
-            val (_, _, err, _) = openAndProbe(intent)
+            val (_, _, err, _) = openAndProbe(intent, expectErr = true)
             assertTrue("白名单拒绝提示未出现: err=$err", err.contains("不支持的文件类型"))
+        } finally {
+            cleanup(uri)
+        }
+    }
+
+    // ============ R6：GeoJSON / GeoPackage / zip shapefile ============
+
+    @Test fun opensGeoJsonViaViewIntent() {
+        val geojson = """
+            {"type":"FeatureCollection","name":"R6 测试",
+             "features":[
+               {"type":"Feature","properties":{"name":"GeoJson点A","layer":"标记"},
+                "geometry":{"type":"Point","coordinates":[113.7544,23.0207]}},
+               {"type":"Feature","properties":{"name":"GeoJson点B","layer":"标记"},
+                "geometry":{"type":"Point","coordinates":[113.3245,23.1066]}}
+             ]}
+        """.trimIndent()
+        val name = "r6smoke-${System.currentTimeMillis()}.geojson"
+        val uri = insertToMediaStore(name, "application/geo+json",
+            geojson.toByteArray(Charsets.UTF_8))
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .setDataAndType(uri, "application/geo+json")
+                .setClassName(context, "com.kmlens.app.MainActivity")
+            val (ds, feats, _, _) = openAndProbe(intent, expectSuffix = ".geojson")
+            assertTrue("GeoJSON 文件名不符: $ds", ds.endsWith(".geojson"))
+            assertTrue("GeoJSON 要素未渲染: $feats",
+                feats.contains("GeoJson点A") && feats.contains("GeoJson点B"))
+        } finally {
+            cleanup(uri)
+        }
+    }
+
+    private fun gpkgBytes(): ByteArray {
+        val f = java.io.File(context.cacheDir, "r6test.gpkg")
+        val db = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null)
+        db.execSQL("CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT, identifier TEXT," +
+            "description TEXT, last_change TEXT, min_x REAL, min_y REAL, max_x REAL, max_y REAL, srs_id INTEGER)")
+        db.execSQL("CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT," +
+            "geometry_type_name TEXT, srs_id INTEGER, z TINYINT, m TINYINT)")
+        db.execSQL("CREATE TABLE pts (fid INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, geom BLOB)")
+        db.execSQL("INSERT INTO gpkg_contents VALUES ('pts','features','pts','', '2026-01-01'," +
+            "113.0,22.0,114.0,24.0,4326)")
+        db.execSQL("INSERT INTO gpkg_geometry_columns VALUES ('pts','geom','Point',4326,0,0)")
+        // GPKG point blob：GP 头 + 4 double envelope + WKB point（全小端）
+        fun blob(x: Double, y: Double): ByteArray {
+            val b = java.nio.ByteBuffer.allocate(8 + 32 + 21).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put('G'.code.toByte()); b.put('P'.code.toByte()); b.put(0); b.put(0x01)
+            b.putInt(4326)
+            b.putDouble(x); b.putDouble(y); b.putDouble(x); b.putDouble(y) // envelope
+            b.put(0x01.toByte()); b.putInt(1); b.putDouble(x); b.putDouble(y) // WKB point LE
+            return b.array()
+        }
+        val st = db.compileStatement("INSERT INTO pts (name, geom) VALUES (?, ?)")
+        st.bindString(1, "GPKG点A"); st.bindBlob(2, blob(113.7544, 23.0207)); st.executeInsert()
+        st.bindString(1, "GPKG点B"); st.bindBlob(2, blob(113.3245, 23.1066)); st.executeInsert()
+        db.close()
+        return f.readBytes().also { f.delete() }
+    }
+
+    @Test fun opensGpkgViaViewIntent() {
+        val name = "r6smoke-${System.currentTimeMillis()}.gpkg"
+        val uri = insertToMediaStore(name, "application/geopackage+sqlite", gpkgBytes())
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .setDataAndType(uri, "application/geopackage+sqlite")
+                .setClassName(context, "com.kmlens.app.MainActivity")
+            val (ds, feats, _, _) = openAndProbe(intent, expectSuffix = ".gpkg")
+            assertTrue("GPKG 文件名不符: $ds", ds.endsWith(".gpkg"))
+            assertTrue("GPKG 要素未渲染: $feats",
+                feats.contains("GPKG点A") && feats.contains("GPKG点B"))
+        } finally {
+            cleanup(uri)
+        }
+    }
+
+    private fun zipBytesOf(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val bos = ByteArrayOutputStream()
+        ZipOutputStream(bos).use { zos ->
+            entries.forEach { (n, b) ->
+                // STORED + 显式 size/crc：Java 默认 DEFLATED 走 data descriptor（本地头无尺寸），
+                // shpjs 内置 zip 读取器不兼容该形态
+                val e = ZipEntry(n).apply {
+                    method = ZipEntry.STORED
+                    size = b.size.toLong(); compressedSize = b.size.toLong()
+                    crc = java.util.zip.CRC32().apply { update(b) }.value
+                }
+                zos.putNextEntry(e); zos.write(b); zos.closeEntry()
+            }
+        }
+        return bos.toByteArray()
+    }
+
+    /** 最小 Point .shp：100 字节头 + 1 条记录（shapefile 整数除长度字段外均为小端）。 */
+    private fun minimalPointShp(points: List<Pair<Double, Double>>): ByteArray {
+        val header = java.nio.ByteBuffer.allocate(100)
+        header.position(24)
+        header.putInt((100 + points.size * 28) / 2)          // 文件长度（word，大端）
+        header.order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.putInt(1000)                                   // 版本
+        header.putInt(1)                                      // shape type = Point
+        header.putDouble(points.minOf { it.first }); header.putDouble(points.minOf { it.second })
+        header.putDouble(points.maxOf { it.first }); header.putDouble(points.maxOf { it.second })
+        header.position(68); header.put(ByteArray(32))
+        val body = java.nio.ByteBuffer.allocate(points.size * 28)
+        points.forEachIndexed { i, (x, y) ->
+            body.putInt(i + 1)                                // 记录号（大端）
+            body.putInt(10)                                   // 内容长度 word（大端）
+            body.order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            body.putInt(1); body.putDouble(x); body.putDouble(y)
+            body.order(java.nio.ByteOrder.BIG_ENDIAN)
+        }
+        return header.array() + body.array()
+    }
+
+    @Test fun opensShapefileZipViaViewIntent() {
+        val shp = minimalPointShp(listOf(113.7544 to 23.0207, 113.3245 to 23.1066))
+        val zip = zipBytesOf("pts.shp" to shp)
+        val name = "r6smoke-${System.currentTimeMillis()}.zip"
+        val uri = insertToMediaStore(name, "application/octet-stream", zip)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .setDataAndType(uri, "application/octet-stream")
+                .setClassName(context, "com.kmlens.app.MainActivity")
+            val (ds, feats, err, full) = openAndProbe(intent, expectSuffix = ".zip")
+            val zerr = Regex("\"zerr\":\"([^\"]*)\"").find(full)?.groupValues?.get(1) ?: ""
+            assertTrue("zip 文件名不符: $ds, err=$err, zerr=$zerr, feats=$feats", ds.endsWith(".zip"))
+            assertTrue("shapefile 要素未渲染: $feats", feats.isNotEmpty())
         } finally {
             cleanup(uri)
         }

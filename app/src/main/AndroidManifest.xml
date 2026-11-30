@@ -28,6 +28,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:mimeType="application/vnd.google-earth.kml+xml" />
                 <data android:mimeType="application/vnd.google-earth.kmz" />
+                <data android:mimeType="application/geo+json" />
+                <data android:mimeType="application/geopackage+sqlite" />
                 <data android:mimeType="text/xml" />
             </intent-filter>
         </activity>

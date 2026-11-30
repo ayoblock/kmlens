@@ -12,6 +12,7 @@ object AssetFileMap {
         "kmlens/nouislider/nouislider.min.css" to "https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.css",
         "kmlens/nouislider/nouislider.min.js" to "https://cdn.jsdelivr.net/npm/nouislider@15.7.0/dist/nouislider.min.js",
         "kmlens/turf/turf.min.js" to "https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js（轨迹回放，R3）",
+        "kmlens/shp/shp.min.js" to "https://unpkg.com/shpjs@6.1.0/dist/shp.min.js（zip 打包 shapefile，R6）",
         "kmlens/data/sample.kml" to "内置示例数据"
     )
 

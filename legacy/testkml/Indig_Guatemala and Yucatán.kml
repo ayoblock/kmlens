@@ -1,0 +1,2550 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+    <Document>
+        <name>危地马拉宇革堂前殖民遗址_玛雅族群路线</name>
+        <description>按规则重整理：遗址标题优先采用前殖民时代原住民自称音译或该族群地貌语汇构拟音译，现代考古名/地名写入备注；无明确文献者标注“（构拟）”。坐标统一为 WGS-84“经度,纬度,0”。源文件未增删遗址或族群。研究截至2026年9月。</description>
+        <Style id="style_site_hist">
+            <IconStyle>
+                <scale>0.9</scale>
+                <color>ffb0b0b0</color>
+            </IconStyle>
+            <LabelStyle>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_site">
+            <IconStyle>
+                <scale>0.9</scale>
+            </IconStyle>
+        </Style>
+        <Style id="style_centroid">
+            <IconStyle>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_membership">
+            <LineStyle>
+                <color>ff7f7f7f</color>
+                <width>1</width>
+                <gx:labelVisibility>1</gx:labelVisibility>
+            </LineStyle>
+        </Style>
+        <Style id="style_known">
+            <LineStyle>
+                <color>ff2835d6</color>
+                <width>2</width>
+                <gx:labelVisibility>1</gx:labelVisibility>
+            </LineStyle>
+        </Style>
+        <Style id="style_inferred">
+            <LineStyle>
+                <color>ff0099ff</color>
+                <width>2</width>
+                <gx:labelVisibility>1</gx:labelVisibility>
+            </LineStyle>
+        </Style>
+        <Style id="style_polygon">
+            <LineStyle>
+                <color>ff000000</color>
+                <width>1</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33000000</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <!-- ===== 样式：按区域组配色 ===== -->
+        <!-- 危地马拉高地与太平洋组（棕/红系） -->
+        <Style id="style_centroid_highland">
+            <IconStyle>
+                <color>ff13458b</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff13458b</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_highland">
+            <LineStyle>
+                <color>ff13458b</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>3313458b</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_pacific">
+            <IconStyle>
+                <color>ff000080</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff000080</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_pacific">
+            <LineStyle>
+                <color>ff000080</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33000080</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_gvatemala">
+            <IconStyle>
+                <color>ff5c5ccd</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff5c5ccd</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_gvatemala">
+            <LineStyle>
+                <color>ff5c5ccd</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>335c5ccd</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_motagua">
+            <IconStyle>
+                <color>ff3c14dc</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff3c14dc</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_motagua">
+            <LineStyle>
+                <color>ff3c14dc</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>333c14dc</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <!-- 佩滕低地组（绿系） -->
+        <Style id="style_centroid_peten_central">
+            <IconStyle>
+                <color>ff006400</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff006400</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_peten_central">
+            <LineStyle>
+                <color>ff006400</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33006400</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_peten_east">
+            <IconStyle>
+                <color>ff228b22</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff228b22</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_peten_east">
+            <LineStyle>
+                <color>ff228b22</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33228b22</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_peten_south">
+            <IconStyle>
+                <color>ff32cd32</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff32cd32</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_peten_south">
+            <LineStyle>
+                <color>ff32cd32</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>3332cd32</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_peten_north">
+            <IconStyle>
+                <color>ff808000</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff808000</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_peten_north">
+            <LineStyle>
+                <color>ff808000</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33808000</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_lake_peten">
+            <IconStyle>
+                <color>ff90ee90</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff90ee90</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_lake_peten">
+            <LineStyle>
+                <color>ff90ee90</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>3390ee90</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_lake_salpeten">
+            <IconStyle>
+                <color>ff556b2f</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff556b2f</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_lake_salpeten">
+            <LineStyle>
+                <color>ff556b2f</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33556b2f</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <!-- 坎佩切与金塔纳罗奥组（蓝/青/紫系） -->
+        <Style id="style_centroid_campeche_sw">
+            <IconStyle>
+                <color>ff808000</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff808000</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_campeche_sw">
+            <LineStyle>
+                <color>ff808000</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33808000</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_campeche_w">
+            <IconStyle>
+                <color>ffb48246</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ffb48246</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_campeche_w">
+            <LineStyle>
+                <color>ffb48246</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33b48246</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_chenes">
+            <IconStyle>
+                <color>ffebce87</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ffebce87</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_chenes">
+            <LineStyle>
+                <color>ffebce87</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33ebce87</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_riobec">
+            <IconStyle>
+                <color>ff800080</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff800080</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_riobec">
+            <LineStyle>
+                <color>ff800080</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33800080</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_qroo_south">
+            <IconStyle>
+                <color>ff9370db</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff9370db</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_qroo_south">
+            <LineStyle>
+                <color>ff9370db</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>339370db</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_chetumal">
+            <IconStyle>
+                <color>ff82004b</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff82004b</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_chetumal">
+            <LineStyle>
+                <color>ff82004b</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>3382004b</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_qroo_ne">
+            <IconStyle>
+                <color>ffee82ee</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ffee82ee</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_qroo_ne">
+            <LineStyle>
+                <color>ffee82ee</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33ee82ee</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <!-- 宇革堂北部组（黄/橙系） -->
+        <Style id="style_centroid_yucatan_n">
+            <IconStyle>
+                <color>ff20a5da</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff20a5da</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_yucatan_n">
+            <LineStyle>
+                <color>ff20a5da</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>3320a5da</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_puuc">
+            <IconStyle>
+                <color>ff008cff</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff008cff</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_puuc">
+            <LineStyle>
+                <color>ff008cff</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33008cff</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_yucatan_nw">
+            <IconStyle>
+                <color>ff0045ff</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff0045ff</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_yucatan_nw">
+            <LineStyle>
+                <color>ff0045ff</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>330045ff</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_yucatan_coast">
+            <IconStyle>
+                <color>ff00d7ff</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff00d7ff</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_yucatan_coast">
+            <LineStyle>
+                <color>ff00d7ff</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>3300d7ff</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_yucatan_e">
+            <IconStyle>
+                <color>ff507fff</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff507fff</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_yucatan_e">
+            <LineStyle>
+                <color>ff507fff</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>33507fff</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Style id="style_centroid_yucatan_ecoast">
+            <IconStyle>
+                <color>ff4763ff</color>
+                <scale>1.0</scale>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff4763ff</color>
+                <scale>0.9</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="style_polygon_yucatan_ecoast">
+            <LineStyle>
+                <color>ff4763ff</color>
+                <width>2</width>
+            </LineStyle>
+            <PolyStyle>
+                <color>334763ff</color>
+                <fill>1</fill>
+            </PolyStyle>
+        </Style>
+        <Folder>
+            <name>主要聚落（点）</name>
+            <Folder>
+                <name>历史/消亡族群参考点</name>
+                <Placemark>
+                    <name>穆塔尔 Mutal</name>
+                    <description>
+                        <![CDATA[现代地名：Tikal；<br/>原编号：T001；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Central Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦与王朝宫廷；<br/>年代：600 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：UNESCO tracker Tikal National Park。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6167,17.2167,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>西亚安坎 Siaan Kʼaan</name>
+                    <description>
+                        <![CDATA[现代地名：Uaxactún；<br/>原编号：T002；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Central Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：蒂卡尔政治轨道内的古典玛雅城邦；<br/>年代：600 BC–AD 900；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6295,17.3913,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>纳库姆 Nakum</name>
+                    <description>
+                        <![CDATA[现代地名：Nakum；<br/>原编号：T003；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Eastern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦与区域中心；<br/>年代：800 BC–AD 950；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Nakum 为玛雅语地名，视为原住民自称音译。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6994,17.1553,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>萨阿尔 Saʼaal</name>
+                    <description>
+                        <![CDATA[现代地名：Naranjo；<br/>原编号：T004；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Eastern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦；<br/>年代：500 BC–AD 950；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6558,17.1336,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>亚什哈 Yaxhá</name>
+                    <description>
+                        <![CDATA[现代地名：Yaxhá；<br/>原编号：T005；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Eastern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦；<br/>年代：600 BC–AD 900；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。Yaxhá 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.4022,17.0722,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>瓦卡ʼ Wakaʼ</name>
+                    <description>
+                        <![CDATA[现代地名：El Peru；<br/>原编号：T006；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Central Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦；<br/>年代：500 BC–AD 800；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.434,17.0439,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥尔穆尔 Holmul</name>
+                    <description>
+                        <![CDATA[现代地名：Holmul；<br/>原编号：T007；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Eastern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦；<br/>年代：800 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Holmul 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6078,17.2119,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>伊什昆 Ixkun</name>
+                    <description>
+                        <![CDATA[现代地名：Ixkun；<br/>原编号：T008；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Southern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦；<br/>年代：300 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Ixkun 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.4164,16.8383,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>塞瓦尔 Ceibal</name>
+                    <description>
+                        <![CDATA[现代地名：Ceibal；<br/>原编号：T009；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Southern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦；<br/>年代：900 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Ceibal 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.1053,16.5167,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>阿瓜特卡 Aguateca</name>
+                    <description>
+                        <![CDATA[现代地名：Aguateca；<br/>原编号：T010；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Southern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦与后期双都之一；<br/>年代：500 BC–AD 900；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。Aguateca 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.2724,16.4513,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>卡哈（构拟） Kaʼ Ha</name>
+                    <description>
+                        <![CDATA[现代地名：Dos Pilas；<br/>原编号：T011；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Southern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：蒂卡尔王朝前哨与后独立王国；<br/>年代：AD 629–AD 760；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。标题按玛雅语“两水”构拟，非文献记载古名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.2724,16.4513,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>坎库恩 Cancuén</name>
+                    <description>
+                        <![CDATA[现代地名：Cancuén；<br/>原编号：T012；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Southern Petén Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅河流贸易都城；<br/>年代：AD 200–AD 800；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Cancuén 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.2133,16.2383,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>伊卢姆通（构拟） Ilumtun</name>
+                    <description>
+                        <![CDATA[现代地名：El Mirador；<br/>原编号：T013；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Northern Petén Lowlands；<br/>文化/族群：前古典玛雅政体；<br/>政治形态：前古典玛雅区域王国；<br/>年代：1000 BC–AD 150；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。标题按玛雅语“观石/瞭望台”构拟。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.0806,17.7278,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>纳克贝 Nakbe</name>
+                    <description>
+                        <![CDATA[现代地名：Nakbe；<br/>原编号：T014；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Northern Petén Lowlands；<br/>文化/族群：前古典玛雅政体；<br/>政治形态：前古典玛雅区域中心；<br/>年代：1400 BC–AD 100；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Nakbe 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.2689,17.1678,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥什特图恩 Ox Teʼ Tuun</name>
+                    <description>
+                        <![CDATA[现代地名：Calakmul；<br/>原编号：T015；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Southwest Campeche Lowlands；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅区域王国与蒂卡尔竞争者；<br/>年代：400 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：UNESCO Calakmul。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.8103,18.1056,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>基里瓜 Quiriguá</name>
+                    <description>
+                        <![CDATA[现代地名：Quiriguá；<br/>原编号：T016；<br/>国家：Guatemala；<br/>州：Izabal；<br/>区域文化组：Motagua Valley；<br/>文化/族群：乔尔蒂安玛雅；<br/>政治形态：古典玛雅城邦，原科潘附庸；<br/>年代：AD 200–AD 900；<br/>坐标状态：precise；<br/>来源：UNESCO Quiriguá heritage coordinate。Quiriguá 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.0403,15.2697,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>卡米纳尔胡尤 Kaminaljuyú</name>
+                    <description>
+                        <![CDATA[现代地名：Kaminaljuyú；<br/>原编号：T017；<br/>国家：Guatemala；<br/>州：Guatemala City；<br/>区域文化组：Guatemala Valley；<br/>文化/族群：玛雅高地政体，具体族属有争议；<br/>政治形态：长期高地仪式—行政中心；<br/>年代：1000 BC–AD 1200；<br/>坐标状态：precise；<br/>来源：Mayan Ruins Website coordinates。Kaminaljuyú 为玛雅语“死亡之丘”。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.3525,15.3211,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>乌塔特兰 Utatlán</name>
+                    <description>
+                        <![CDATA[现代地名：Qʼumarkaj；<br/>原编号：T018；<br/>国家：Guatemala；<br/>州：Quiché；<br/>区域文化组：Guatemalan Highlands；<br/>文化/族群：基切玛雅王国；<br/>政治形态：后古典基切王国都城；<br/>年代：AD 1200–AD 1524；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-91.1564,14.905,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>伊希姆切 Iximché</name>
+                    <description>
+                        <![CDATA[现代地名：Iximché；<br/>原编号：T019；<br/>国家：Guatemala；<br/>州：Chimaltenango；<br/>区域文化组：Guatemalan Highlands；<br/>文化/族群：基切分支玛雅，卡克奇克尔王国；<br/>政治形态：后古典卡克奇克尔都城，双王制；<br/>年代：AD 1470–AD 1521；<br/>坐标状态：precise；<br/>来源：FAMSI Iximché。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.9961,14.7358,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>希洛特佩克 Jilotepeque</name>
+                    <description>
+                        <![CDATA[现代地名：Mixco Viejo；<br/>原编号：T020；<br/>国家：Guatemala；<br/>州：Chimaltenango；<br/>区域文化组：Guatemalan Highlands；<br/>文化/族群：卡克奇克尔语查霍马玛雅；<br/>政治形态：后古典查霍马都城；<br/>年代：AD 900–AD 1524；<br/>坐标状态：precise；<br/>来源：Mayan Ruins Website coordinates。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.6625,14.874,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>波科曼误指参考点</name>
+                    <description>
+                        <![CDATA[现代地名：Mixco Viejo traditional misattribution；<br/>原编号：T021；<br/>国家：Guatemala；<br/>州：Chimaltenango；<br/>区域文化组：Guatemalan Highlands；<br/>文化/族群：殖民时期与波科曼混淆；<br/>政治形态：早期现代行政命名错误；<br/>年代：16世纪；<br/>坐标状态：approximate；<br/>来源：historic naming only。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.57,14.6333,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>萨克勒乌 Zaculeu</name>
+                    <description>
+                        <![CDATA[现代地名：Zaculeu；<br/>原编号：T022；<br/>国家：Guatemala；<br/>州：Huehuetenango；<br/>区域文化组：Guatemalan Highlands；<br/>文化/族群：马姆玛雅王国；<br/>政治形态：后古典马姆王国中心；<br/>年代：AD 1000–AD 1525；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-91.5431,15.1361,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>塔卡利克阿巴赫 Takʼalik Abʼaj</name>
+                    <description>
+                        <![CDATA[现代地名：Takʼalik Abʼaj；<br/>原编号：T023；<br/>国家：Guatemala；<br/>州：Retalhuleu；<br/>区域文化组：Pacific Piedmont；<br/>文化/族群：南部玛雅区早期政体；<br/>政治形态：前古典玛雅与非玛雅高地互动中心；<br/>年代：800 BC–AD 200；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-91.7225,14.6828,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奇琴伊察 Chichen Itza</name>
+                    <description>
+                        <![CDATA[现代地名：Chichen Itza；<br/>原编号：T024；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：伊察玛雅及后期伊察—托尔特克互动；<br/>政治形态：早期城邦，后期多族群区域中心；<br/>年代：AD 600–AD 1200；<br/>坐标状态：precise；<br/>来源：UNESCO Chichen Itza。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.5686,20.6827,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>乌什马尔 Uxmal</name>
+                    <description>
+                        <![CDATA[现代地名：Uxmal；<br/>原编号：T025；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Puuc Hills；<br/>文化/族群：宇革堂玛雅与普克区域政体；<br/>政治形态：终端古典普克都城；<br/>年代：AD 600–AD 1000；<br/>坐标状态：precise；<br/>来源：UNESCO Uxmal。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.7703,20.3617,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>卡巴赫 Kabah</name>
+                    <description>
+                        <![CDATA[现代地名：Kabah；<br/>原编号：T026；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Puuc Hills；<br/>文化/族群：宇革堂玛雅与普克区域政体；<br/>政治形态：终端古典普克城邦；<br/>年代：AD 400–AD 1100；<br/>坐标状态：approximate；<br/>来源：INAH Kabah guide。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6956,20.2778,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>萨伊尔 Sayil</name>
+                    <description>
+                        <![CDATA[现代地名：Sayil；<br/>原编号：T027；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Puuc Hills；<br/>文化/族群：宇革堂玛雅与普克区域政体；<br/>政治形态：终端古典普克城市中心；<br/>年代：AD 600–AD 1000；<br/>坐标状态：approximate；<br/>来源：UNESCO Uxmal region。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6328,20.1381,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>拉布纳 Labná</name>
+                    <description>
+                        <![CDATA[现代地名：Labná；<br/>原编号：T028；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Puuc Hills；<br/>文化/族群：宇革堂玛雅与普克区域政体；<br/>政治形态：终端古典普克礼仪—市政中心；<br/>年代：AD 700–AD 1000；<br/>坐标状态：approximate；<br/>来源：UNESCO Uxmal。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6383,20.1442,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>什拉帕克 Xlapak</name>
+                    <description>
+                        <![CDATA[现代地名：Xlapak；<br/>原编号：T029；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Puuc Hills；<br/>文化/族群：宇革堂玛雅与普克区域政体；<br/>政治形态：终端古典普克礼仪—市政中心；<br/>年代：AD 700–AD 1000；<br/>坐标状态：approximate；<br/>来源：UNESCO Puuc context。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.6311,20.1258,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>什坦帕克 Xtampak</name>
+                    <description>
+                        <![CDATA[现代地名：Xtampak；<br/>原编号：T030；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Chenes region；<br/>文化/族群：宇革堂玛雅与切内斯区域政体；<br/>政治形态：切内斯区域中心；<br/>年代：AD 600–AD 1000；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。源文件国家字段有误，应为 Mexico。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.02,19.78,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥乔布 Hochob</name>
+                    <description>
+                        <![CDATA[现代地名：Hochob；<br/>原编号：T031；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Chenes region；<br/>文化/族群：宇革堂玛雅与切内斯区域政体；<br/>政治形态：切内斯礼仪—市政中心；<br/>年代：AD 300–AD 1000；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.01,19.55,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>圣罗莎什坦帕克 Santa Rosa Xtampak</name>
+                    <description>
+                        <![CDATA[现代地名：Santa Rosa Xtampak；<br/>原编号：T032；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Chenes region；<br/>文化/族群：宇革堂玛雅与切内斯区域政体；<br/>政治形态：切内斯区域中心；<br/>年代：AD 600–AD 1000；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。Xtampak 为玛雅语，Santa Rosa 为现代附加名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.0581,19.7094,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>贝坎 Becán</name>
+                    <description>
+                        <![CDATA[现代地名：Becán；<br/>原编号：T033；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Río Bec region；<br/>文化/族群：宇革堂玛雅与里奥贝克区域政体；<br/>政治形态：里奥贝克区域中心；<br/>年代：300 BC–AD 1200；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。Becán 为玛雅语地名。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.4428,18.5192,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奇坎纳 Chicanná</name>
+                    <description>
+                        <![CDATA[现代地名：Chicanná；<br/>原编号：T034；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Río Bec region；<br/>文化/族群：宇革堂玛雅与里奥贝克区域政体；<br/>政治形态：里奥贝克礼仪—市政中心；<br/>年代：AD 300–AD 1000；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.435,18.5228,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>什普希尔 Xpuhil</name>
+                    <description>
+                        <![CDATA[现代地名：Xpuhil；<br/>原编号：T035；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Río Bec region；<br/>文化/族群：宇革堂玛雅与里奥贝克区域政体；<br/>政治形态：里奥贝克城市中心；<br/>年代：AD 400–AD 1000；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.4397,18.4956,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>桑纳赫（构拟） Sannaj</name>
+                    <description>
+                        <![CDATA[现代地名：Hormiguero；<br/>原编号：T036；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Río Bec region；<br/>文化/族群：宇革堂玛雅与里奥贝克区域政体；<br/>政治形态：里奥贝克中心；<br/>年代：AD 300–AD 950；<br/>坐标状态：approximate；<br/>来源：INAH media Río Bec context。标题按玛雅语“蚁屋”构拟，现代名 Hormiguero 为西班牙语“蚁巢”。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.5675,18.3986,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>科洪利奇 Kohunlich</name>
+                    <description>
+                        <![CDATA[现代地名：Kohunlich；<br/>原编号：T037；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Southern Quintana Roo Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：早期古典至晚期古典城市；<br/>年代：AD 200–AD 1200；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.8128,18.4256,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>齐班切 Dzibanché</name>
+                    <description>
+                        <![CDATA[现代地名：Dzibanché；<br/>原编号：T038；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Southern Quintana Roo Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：早期古典区域中心；<br/>年代：AD 200–AD 900；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.8033,18.3853,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>基尼奇纳 Kinichná</name>
+                    <description>
+                        <![CDATA[现代地名：Kinichná；<br/>原编号：T039；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Southern Quintana Roo Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：与齐班切相关的早期古典中心；<br/>年代：AD 300–AD 700；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.805,18.3781,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥什坦卡 Oxtankah</name>
+                    <description>
+                        <![CDATA[现代地名：Oxtankah；<br/>原编号：T040；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Bay of Chetumal；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：早期古典至后古典港口中心；<br/>年代：AD 200–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.6139,18.4189,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>卢姆卡布（构拟） Luum Kab</name>
+                    <description>
+                        <![CDATA[现代地名：El Resbalón；<br/>原编号：T041；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Bay of Chetumal；<br/>文化/族群：宇革堂玛雅与乔尔蒂安互动；<br/>政治形态：前古典至古典海岸中心；<br/>年代：300 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。标题按玛雅语“滑地”构拟。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.9,18.43,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>科巴 Coba</name>
+                    <description>
+                        <![CDATA[现代地名：Coba；<br/>原编号：T042；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Eastern Yucatán Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典至早期后古典城市，有堤道网络；<br/>年代：AD 100–AD 1300；<br/>坐标状态：precise；<br/>来源：peninsula curated dataset。源文件国家字段有误，应为 Mexico。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-87.7254,20.4888,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>图卢姆 Tulum</name>
+                    <description>
+                        <![CDATA[现代地名：Tulum；<br/>原编号：T043；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Eastern Yucatán Coast；<br/>文化/族群：宇革堂玛雅及伊察相关后古典政体；<br/>政治形态：后古典海岸城市与港口；<br/>年代：AD 1200–AD 1524；<br/>坐标状态：precise；<br/>来源：INAH Tulum page。源文件国家字段有误，应为 Mexico。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-87.4654,20.2114,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>穆伊尔 Muyil</name>
+                    <description>
+                        <![CDATA[现代地名：Muyil；<br/>原编号：T044；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Eastern Yucatán Coast；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：前古典至后古典海岸中心；<br/>年代：300 BC–AD 1500；<br/>坐标状态：approximate；<br/>来源：peninsula curated dataset。源文件国家字段有误，应为 Mexico。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-87.6111,20.0792,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>埃兹纳 Edzná</name>
+                    <description>
+                        <![CDATA[现代地名：Edzná；<br/>原编号：T045；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Western Campeche Lowlands；<br/>文化/族群：宇革堂玛雅与乔ontal 伊察世系传统；<br/>政治形态：中央集权区域都城；<br/>年代：600 BC–AD 1450；<br/>坐标状态：precise；<br/>来源：INAH Edzná guide。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.2241,19.5914,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥尔通 Holtún</name>
+                    <description>
+                        <![CDATA[现代地名：Holtún；<br/>原编号：T046；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Western Campeche Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：前古典至古典市政中心；<br/>年代：500 BC–AD 900；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.51,19.72,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>春胡胡布 Chunhuhub</name>
+                    <description>
+                        <![CDATA[现代地名：Chunhuhub；<br/>原编号：T047；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Western Campeche Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典至后古典区域中心；<br/>年代：AD 300–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.43,19.56,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>塔布卢姆（构拟） Tab Luum</name>
+                    <description>
+                        <![CDATA[现代地名：Tabasqueño；<br/>原编号：T048；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Chenes region；<br/>文化/族群：宇革堂玛雅与切内斯区域政体；<br/>政治形态：切内斯礼仪—市政中心；<br/>年代：AD 700–AD 1000；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。标题按玛雅语“盐地”构拟。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.13,19.7,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>伊奇帕通 Ichpaatún</name>
+                    <description>
+                        <![CDATA[现代地名：Ichpaatún；<br/>原编号：T049；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Bay of Chetumal；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：后古典海岸中心；<br/>年代：AD 800–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.39,18.37,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>埃克纳赫（构拟） Ek Naj</name>
+                    <description>
+                        <![CDATA[现代地名：El Meco；<br/>原编号：T050；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Northeastern Quintana Roo；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典至后古典海岸中心；<br/>年代：AD 200–AD 1500；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。标题按玛雅语“黑屋”构拟。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-86.8161,21.1608,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>诺霍卢姆（构拟） Nohol Luum</name>
+                    <description>
+                        <![CDATA[现代地名：Isla Cerritos；<br/>原编号：T051；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán Coast；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：与奇琴伊察相关的后古典港口；<br/>年代：AD 900–AD 1300；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。标题按玛雅语“南地”构拟。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.0581,21.2806,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>玛雅潘 Mayapán</name>
+                    <description>
+                        <![CDATA[现代地名：Mayapán；<br/>原编号：T052；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：宇革堂玛雅与科科姆世系政体；<br/>政治形态：后古典设墙都城与霸权中心；<br/>年代：AD 1200–AD 1450；<br/>坐标状态：precise；<br/>来源：peninsula curated dataset。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.4606,20.6296,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥什金托克 Oxkintok</name>
+                    <description>
+                        <![CDATA[现代地名：Oxkintok；<br/>原编号：T053；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northwestern Yucatán；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典至后古典城市；<br/>年代：AD 300–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.8706,20.5561,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>埃克巴拉姆 Ek Balam</name>
+                    <description>
+                        <![CDATA[现代地名：Ek Balam；<br/>原编号：T054；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：晚期古典至后古典城邦；<br/>年代：AD 300–AD 1500；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.1358,20.8917,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>伊萨马尔 Izamal</name>
+                    <description>
+                        <![CDATA[现代地名：Izamal；<br/>原编号：T055；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：前古典至后古典仪式中心；<br/>年代：300 BC–AD 1500；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.0181,20.935,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>阿克 Aké</name>
+                    <description>
+                        <![CDATA[现代地名：Aké；<br/>原编号：T056；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典至后古典中心；<br/>年代：AD 200–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.33,21.03,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>齐拉姆 Dzilam</name>
+                    <description>
+                        <![CDATA[现代地名：Dzilam；<br/>原编号：T057；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：后古典海岸中心；<br/>年代：AD 1000–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。源文件国家字段有误，应为 Mexico。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.65,21.15,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>什坎博 Xcambó</name>
+                    <description>
+                        <![CDATA[现代地名：Xcambó；<br/>原编号：T058；<br/>国家：Mexico；<br/>州：Yucatán；<br/>区域文化组：Northern Yucatán；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典至后古典盐业生产中心；<br/>年代：AD 200–AD 1500；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。源文件国家字段有误，应为 Mexico。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.78,21.02,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>查克乔本 Chacchoben</name>
+                    <description>
+                        <![CDATA[现代地名：Chacchoben；<br/>原编号：T059；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Southern Quintana Roo Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：早期古典至晚期古典中心；<br/>年代：AD 200–AD 1000；<br/>坐标状态：precise；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.6386,19.4228,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奥尔芬 Olphen</name>
+                    <description>
+                        <![CDATA[现代地名：Olphen；<br/>原编号：T060；<br/>国家：Mexico；<br/>州：Quintana Roo；<br/>区域文化组：Southern Quintana Roo Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：古典区域中心；<br/>年代：AD 300–AD 900；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-88.95,19.26,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>尼什通奇奇 Nixtun-Chʼichʼ</name>
+                    <description>
+                        <![CDATA[现代地名：Nixtun-Chʼichʼ；<br/>原编号：T061；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Lake Petén Itzá；<br/>文化/族群：宇革堂伊察相关后古典政体；<br/>政治形态：后古典伊察关联中心；<br/>年代：AD 800–AD 1525；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。该点邻近湖岸，坐标按源文件保留，待进一步核验是否落水。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.81,16.97,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>萨克佩滕 Zacpetén</name>
+                    <description>
+                        <![CDATA[现代地名：Zacpetén；<br/>原编号：T062；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Lake Salpetén；<br/>文化/族群：宇革堂伊察相关后古典政体；<br/>政治形态：后古典科沃赫玛雅中心；<br/>年代：AD 1000–AD 1525；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.73,16.89,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>查克帕克（构拟） Chak Pak</name>
+                    <description>
+                        <![CDATA[现代地名：Muralla de León；<br/>原编号：T063；<br/>国家：Mexico；<br/>州：Campeche；<br/>区域文化组：Western Campeche Lowlands；<br/>文化/族群：宇革堂玛雅区域政体；<br/>政治形态：终端古典至早期后古典中心；<br/>年代：AD 800–AD 1200；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。标题按玛雅语“红墙”构拟。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-90.46,19.69,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>托绍尔 Toxol</name>
+                    <description>
+                        <![CDATA[现代地名：Toxol；<br/>原编号：T064；<br/>国家：Guatemala；<br/>州：Petén；<br/>区域文化组：Lake Petén Itzá；<br/>文化/族群：宇革堂伊察相关后古典政体；<br/>政治形态：后古典伊察关联中心；<br/>年代：AD 1000–AD 1525；<br/>坐标状态：approximate；<br/>来源：open archaeological coordinate。]]>
+                    </description>
+                    <styleUrl>#style_site_hist</styleUrl>
+                    <Point>
+                        <coordinates>-89.85,16.94,0</coordinates>
+                    </Point>
+                </Placemark>
+            </Folder>
+        </Folder>
+        <Folder>
+            <name>连接路线（线）</name>
+            <description>连接路线（线）：包含归属关系线、已知历史联系实线与推测历史联系虚线。归属线仅表示文化、语言或政治归属，不代表真实道路；实线表示有铭文、史料、道路遗迹或较强考古关联，虚线表示依据地理连续性、水道、风格传播或区域互动作出的推测。</description>
+            <Folder>
+                <name>归属关系线（非真实路径）</name>
+                <Style>
+                    <styleUrl>#style_membership</styleUrl>
+                </Style>
+                <Placemark>
+                    <name>穆塔尔 至 楚穆克佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6167,17.2167,0 -89.8934,17.2173,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>西亚安坎 至 楚穆克佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6295,17.3913,0 -89.8934,17.2173,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>纳库姆 至 拉金佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6994,17.1553,0 -89.59129999999999,17.14325,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>萨阿尔 至 拉金佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6558,17.1336,0 -89.59129999999999,17.14325,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>亚什哈 至 拉金佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.4022,17.0722,0 -89.59129999999999,17.14325,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>瓦卡ʼ 至 楚穆克佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.434,17.0439,0 -89.8934,17.2173,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥尔穆尔 至 拉金佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6078,17.2119,0 -89.59129999999999,17.14325,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>伊什昆 至 诺霍尔佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.4164,16.8383,0 -90.05596,16.499180000000003,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>塞瓦尔 至 诺霍尔佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.1053,16.5167,0 -90.05596,16.499180000000003,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>阿瓜特卡 至 诺霍尔佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.2724,16.4513,0 -90.05596,16.499180000000003,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>卡哈（构拟） 至 诺霍尔佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：Dos Pilas。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.2724,16.4513,0 -90.05596,16.499180000000003,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>坎库恩 至 诺霍尔佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.2133,16.2383,0 -90.05596,16.499180000000003,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>伊卢姆通（构拟） 至 沙曼佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：El Mirador。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.0806,17.7278,0 -90.17475,17.4478,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>纳克贝 至 沙曼佩滕卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.2689,17.1678,0 -90.17475,17.4478,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥什特图恩 至 奇金坎佩切卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.8103,18.1056,0 -89.8103,18.1056,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>基里瓜 至 莫塔瓜卡什（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.0403,15.2697,0 -89.0403,15.2697,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>卡米纳尔胡尤 至 危地马拉卡什（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.3525,15.3211,0 -90.3525,15.3211,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>乌塔特兰 至 维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-91.1564,14.905,0 -90.98562,14.85684,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>伊希姆切 至 维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.9961,14.7358,0 -90.98562,14.85684,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>希洛特佩克 至 维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.6625,14.874,0 -90.98562,14.85684,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>波科曼误指参考点 至 维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.57,14.6333,0 -90.98562,14.85684,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>萨克勒乌 至 维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-91.5431,15.1361,0 -90.98562,14.85684,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>塔卡利克阿巴赫 至 纳布维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-91.7225,14.6828,0 -91.7225,14.6828,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奇琴伊察 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.5686,20.6827,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>乌什马尔 至 普克维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.7703,20.3617,0 -89.67362,20.20952,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>卡巴赫 至 普克维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6956,20.2778,0 -89.67362,20.20952,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>萨伊尔 至 普克维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6328,20.1381,0 -89.67362,20.20952,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>拉布纳 至 普克维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6383,20.1442,0 -89.67362,20.20952,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>什拉帕克 至 普克维茨（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6311,20.1258,0 -89.67362,20.20952,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>什坦帕克 至 奇恩（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.02,19.78,0 -90.054525,19.68485,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥乔布 至 奇恩（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.01,19.55,0 -90.054525,19.68485,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>圣罗莎什坦帕克 至 奇恩（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.0581,19.7094,0 -90.054525,19.68485,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>贝坎 至 贝克卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.4428,18.5192,0 -89.47125,18.48405,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奇坎纳 至 贝克卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.435,18.5228,0 -89.47125,18.48405,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>什普希尔 至 贝克卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.4397,18.4956,0 -89.47125,18.48405,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>桑纳赫（构拟） 至 贝克卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：Hormiguero。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.5675,18.3986,0 -89.47125,18.48405,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>科洪利奇 至 诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.8128,18.4256,0 -88.80194,18.77436,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>齐班切 至 诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.8033,18.3853,0 -88.80194,18.77436,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>基尼奇纳 至 诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.805,18.3781,0 -88.80194,18.77436,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥什坦卡 至 查克特马尔纳布（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.6139,18.4189,0 -88.63463333333334,18.4063,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>卢姆卡布（构拟） 至 查克特马尔纳布（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：El Resbalón。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.9,18.43,0 -88.63463333333334,18.4063,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>科巴 至 拉金宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-87.7254,20.4888,0 -87.7254,20.4888,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>图卢姆 至 拉金纳布（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-87.4654,20.2114,0 -87.53825,20.1453,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>穆伊尔 至 拉金纳布（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-87.6111,20.0792,0 -87.53825,20.1453,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>埃兹纳 至 奇金坎佩切卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.2241,19.5914,0 -90.406025,19.64035,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥尔通 至 奇金坎佩切卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.51,19.72,0 -90.406025,19.64035,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>春胡胡布 至 奇金坎佩切卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.43,19.56,0 -90.406025,19.64035,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>塔布卢姆（构拟） 至 奇恩（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：Tabasqueño。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.13,19.7,0 -90.054525,19.68485,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>伊奇帕通 至 查克特马尔纳布（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.39,18.37,0 -88.63463333333334,18.4063,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>埃克纳赫（构拟） 至 沙曼拉金金塔纳罗奥（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：El Meco。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-86.8161,21.1608,0 -86.8161,21.1608,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>诺霍卢姆（构拟） 至 沙曼纳布（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：Isla Cerritos。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.0581,21.2806,0 -88.0581,21.2806,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>玛雅潘 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.4606,20.6296,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥什金托克 至 沙曼奇金宇革堂（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.8706,20.5561,0 -89.8706,20.5561,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>埃克巴拉姆 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.1358,20.8917,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>伊萨马尔 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.0181,20.935,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>阿克 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.33,21.03,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>齐拉姆 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.65,21.15,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>什坎博 至 沙曼宇革堂卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.78,21.02,0 -88.99187142857143,20.905571428571427,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>查克乔本 至 诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.6386,19.4228,0 -88.80194,18.77436,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奥尔芬 至 诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.95,19.26,0 -88.80194,18.77436,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>尼什通奇奇 至 佩滕伊察拉卡姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.81,16.97,0 -89.83,16.955,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>萨克佩滕 至 萨尔佩滕拉卡姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.73,16.89,0 -89.73,16.89,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>查克帕克（构拟） 至 奇金坎佩切卢姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。原现代地名：Muralla de León。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-90.46,19.69,0 -90.406025,19.64035,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>托绍尔 至 佩滕伊察拉卡姆（构拟）</name>
+                    <description>归属关系线：连接遗址与其所属文化影响区质心。</description>
+                    <styleUrl>#style_membership</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.85,16.94,0 -89.83,16.955,0</coordinates>
+                    </LineString>
+                </Placemark>
+            </Folder>
+            <Folder>
+                <name>已知历史联系（实线）</name>
+                <Style>
+                    <styleUrl>#style_known</styleUrl>
+                </Style>
+                <Placemark>
+                    <name>卡巴赫 至 乌什马尔</name>
+                    <description>已知历史联系：基于铭文、历史文献、考古道路遗迹或持续直接关联。线仍按示意连线绘制，不自动生成最短路径。</description>
+                    <styleUrl>#style_known</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6956,20.2778,0 -89.7703,20.3617,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奇琴伊察 至 玛雅潘</name>
+                    <description>已知历史联系：基于铭文、历史文献、考古道路遗迹或持续直接关联。线仍按示意连线绘制，不自动生成最短路径。</description>
+                    <styleUrl>#style_known</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.5686,20.6827,0 -89.4606,20.6296,0</coordinates>
+                    </LineString>
+                </Placemark>
+            </Folder>
+            <Folder>
+                <name>推测历史联系（虚线）</name>
+                <Style>
+                    <styleUrl>#style_inferred</styleUrl>
+                </Style>
+                <Placemark>
+                    <name>穆塔尔 至 卡米纳尔胡尤</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6167,17.2167,0 -90.3525,15.3211,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>穆塔尔 至 西亚安坎</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.6167,17.2167,0 -89.6295,17.3913,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>亚什哈 至 萨阿尔</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.4022,17.0722,0 -89.6558,17.1336,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>乌什马尔 至 萨伊尔</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.7703,20.3617,0 -89.6328,20.1381,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>乌什马尔 至 拉布纳</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.7703,20.3617,0 -89.6383,20.1442,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>科巴 至 图卢姆</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-87.7254,20.4888,0 -87.4654,20.2114,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奇琴伊察 至 诺霍卢姆（构拟）</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。原现代地名：Isla Cerritos。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.5686,20.6827,0 -88.0581,21.2806,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>奇琴伊察 至 伊萨马尔</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-88.5686,20.6827,0 -89.0181,20.935,0</coordinates>
+                    </LineString>
+                </Placemark>
+                <Placemark>
+                    <name>基里瓜 至 穆塔尔</name>
+                    <description>推测历史联系：依据地理连续性、河谷或海岸走向、建筑互动、铭文与史料间接关联推导，不是实测路线。虚线不代表最低置信度，仅代表待进一步检验的假设。</description>
+                    <styleUrl>#style_inferred</styleUrl>
+                    <LineString>
+                        <tessellate>1</tessellate>
+                        <coordinates>-89.0403,15.2697,0 -89.6167,17.2167,0</coordinates>
+                    </LineString>
+                </Placemark>
+            </Folder>
+        </Folder>
+        <Folder>
+            <name>活动范围（片）</name>
+            <description>活动范围（片）：包含范围中心参考点与示意性文化影响区多边形。标题按玛雅语地貌语汇构拟音译，现代地名写入备注；多边形仅为示意，非考古实测疆界、族群国界或政治边界。按地理区域组采用不同颜色区分。</description>
+            <Folder>
+                <name>范围中心参考点</name>
+                <Placemark>
+                    <name>维茨纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：危地马拉高地及太平洋影响区；<br/>质心经度：-90.9；<br/>质心纬度：15.0；<br/>对应文化影响区：Guatemalan Highlands and Pacific piedmont。]]>
+                    </description>
+                    <styleUrl>#style_centroid_highland</styleUrl>
+                    <Point>
+                        <coordinates>-90.9,15.0,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：佩滕与莫塔瓜低地影响区；<br/>质心经度：-89.55；<br/>质心纬度：16.3；<br/>对应文化影响区：Petén and Motagua lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_peten_central</styleUrl>
+                    <Point>
+                        <coordinates>-89.55,16.3,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奇金卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：坎佩切西南与金塔纳罗奥南部低地影响区；<br/>质心经度：-89.25；<br/>质心纬度：18.7；<br/>对应文化影响区：Southwest Campeche and southern Quintana Roo lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_campeche_sw</styleUrl>
+                    <Point>
+                        <coordinates>-89.25,18.7,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：宇革堂半岛北部影响区；<br/>质心经度：-88.65；<br/>质心纬度：20.75；<br/>对应文化影响区：Northern Yucatán Peninsula。]]>
+                    </description>
+                    <styleUrl>#style_centroid_yucatan_n</styleUrl>
+                    <Point>
+                        <coordinates>-88.65,20.75,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>查克特马尔纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：切图马尔湾及金塔纳罗奥海岸影响区；<br/>质心经度：-88.15；<br/>质心纬度：19.65；<br/>对应文化影响区：Bay of Chetumal and Quintana Roo coast。]]>
+                    </description>
+                    <styleUrl>#style_centroid_chetumal</styleUrl>
+                    <Point>
+                        <coordinates>-88.15,19.65,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>楚穆克佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Central Petén Lowlands影响区；<br/>质心经度：-89.8934；<br/>质心纬度：17.2173；<br/>对应文化影响区：Central Petén Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_peten_central</styleUrl>
+                    <Point>
+                        <coordinates>-89.8934,17.2173,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>拉金佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Eastern Petén Lowlands影响区；<br/>质心经度：-89.59129999999999；<br/>质心纬度：17.14325；<br/>对应文化影响区：Eastern Petén Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_peten_east</styleUrl>
+                    <Point>
+                        <coordinates>-89.59129999999999,17.14325,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>诺霍尔佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Southern Petén Lowlands影响区；<br/>质心经度：-90.05596；<br/>质心纬度：16.499180000000003；<br/>对应文化影响区：Southern Petén Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_peten_south</styleUrl>
+                    <Point>
+                        <coordinates>-90.05596,16.499180000000003,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Northern Petén Lowlands影响区；<br/>质心经度：-90.17475；<br/>质心纬度：17.4478；<br/>对应文化影响区：Northern Petén Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_peten_north</styleUrl>
+                    <Point>
+                        <coordinates>-90.17475,17.4478,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奇金坎佩切卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Southwest Campeche Lowlands影响区；<br/>质心经度：-89.8103；<br/>质心纬度：18.1056；<br/>对应文化影响区：Southwest Campeche Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_campeche_sw</styleUrl>
+                    <Point>
+                        <coordinates>-89.8103,18.1056,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>莫塔瓜卡什（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Motagua Valley影响区；<br/>质心经度：-89.0403；<br/>质心纬度：15.2697；<br/>对应文化影响区：Motagua Valley。]]>
+                    </description>
+                    <styleUrl>#style_centroid_motagua</styleUrl>
+                    <Point>
+                        <coordinates>-89.0403,15.2697,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>危地马拉卡什（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Guatemala Valley影响区；<br/>质心经度：-90.3525；<br/>质心纬度：15.3211；<br/>对应文化影响区：Guatemala Valley。]]>
+                    </description>
+                    <styleUrl>#style_centroid_gvatemala</styleUrl>
+                    <Point>
+                        <coordinates>-90.3525,15.3211,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>维茨（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Guatemalan Highlands影响区；<br/>质心经度：-90.98562；<br/>质心纬度：14.85684；<br/>对应文化影响区：Guatemalan Highlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_highland</styleUrl>
+                    <Point>
+                        <coordinates>-90.98562,14.85684,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>纳布维茨（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Pacific Piedmont影响区；<br/>质心经度：-91.7225；<br/>质心纬度：14.6828；<br/>对应文化影响区：Pacific Piedmont。]]>
+                    </description>
+                    <styleUrl>#style_centroid_pacific</styleUrl>
+                    <Point>
+                        <coordinates>-91.7225,14.6828,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼宇革堂卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Northern Yucatán影响区；<br/>质心经度：-88.99187142857143；<br/>质心纬度：20.905571428571427；<br/>对应文化影响区：Northern Yucatán。]]>
+                    </description>
+                    <styleUrl>#style_centroid_yucatan_n</styleUrl>
+                    <Point>
+                        <coordinates>-88.99187142857143,20.905571428571427,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>普克维茨（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Puuc Hills影响区；<br/>质心经度：-89.67362；<br/>质心纬度：20.20952；<br/>对应文化影响区：Puuc Hills。]]>
+                    </description>
+                    <styleUrl>#style_centroid_puuc</styleUrl>
+                    <Point>
+                        <coordinates>-89.67362,20.20952,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奇恩（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Chenes region影响区；<br/>质心经度：-90.054525；<br/>质心纬度：19.68485；<br/>对应文化影响区：Chenes region。]]>
+                    </description>
+                    <styleUrl>#style_centroid_chenes</styleUrl>
+                    <Point>
+                        <coordinates>-90.054525,19.68485,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>贝克卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Río Bec region影响区；<br/>质心经度：-89.47125；<br/>质心纬度：18.48405；<br/>对应文化影响区：Río Bec region。]]>
+                    </description>
+                    <styleUrl>#style_centroid_riobec</styleUrl>
+                    <Point>
+                        <coordinates>-89.47125,18.48405,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Southern Quintana Roo Lowlands影响区；<br/>质心经度：-88.80194；<br/>质心纬度：18.77436；<br/>对应文化影响区：Southern Quintana Roo Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_qroo_south</styleUrl>
+                    <Point>
+                        <coordinates>-88.80194,18.77436,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>查克特马尔纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Bay of Chetumal影响区；<br/>质心经度：-88.63463333333334；<br/>质心纬度：18.4063；<br/>对应文化影响区：Bay of Chetumal。]]>
+                    </description>
+                    <styleUrl>#style_centroid_chetumal</styleUrl>
+                    <Point>
+                        <coordinates>-88.63463333333334,18.4063,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>拉金宇革堂卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Eastern Yucatán Lowlands影响区；<br/>质心经度：-87.7254；<br/>质心纬度：20.4888；<br/>对应文化影响区：Eastern Yucatán Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_yucatan_e</styleUrl>
+                    <Point>
+                        <coordinates>-87.7254,20.4888,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>拉金纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Eastern Yucatán Coast影响区；<br/>质心经度：-87.53825；<br/>质心纬度：20.1453；<br/>对应文化影响区：Eastern Yucatán Coast。]]>
+                    </description>
+                    <styleUrl>#style_centroid_yucatan_ecoast</styleUrl>
+                    <Point>
+                        <coordinates>-87.53825,20.1453,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>奇金坎佩切卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Western Campeche Lowlands影响区；<br/>质心经度：-90.406025；<br/>质心纬度：19.640349999999998；<br/>对应文化影响区：Western Campeche Lowlands。]]>
+                    </description>
+                    <styleUrl>#style_centroid_campeche_w</styleUrl>
+                    <Point>
+                        <coordinates>-90.406025,19.640349999999998,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼拉金金塔纳罗奥（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Northeastern Quintana Roo影响区；<br/>质心经度：-86.8161；<br/>质心纬度：21.1608；<br/>对应文化影响区：Northeastern Quintana Roo。]]>
+                    </description>
+                    <styleUrl>#style_centroid_qroo_ne</styleUrl>
+                    <Point>
+                        <coordinates>-86.8161,21.1608,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Northern Yucatán Coast影响区；<br/>质心经度：-88.0581；<br/>质心纬度：21.2806；<br/>对应文化影响区：Northern Yucatán Coast。]]>
+                    </description>
+                    <styleUrl>#style_centroid_yucatan_coast</styleUrl>
+                    <Point>
+                        <coordinates>-88.0581,21.2806,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼奇金宇革堂（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Northwestern Yucatán影响区；<br/>质心经度：-89.8706；<br/>质心纬度：20.5561；<br/>对应文化影响区：Northwestern Yucatán。]]>
+                    </description>
+                    <styleUrl>#style_centroid_yucatan_nw</styleUrl>
+                    <Point>
+                        <coordinates>-89.8706,20.5561,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>佩滕伊察拉卡姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Lake Petén Itzá影响区；<br/>质心经度：-89.83；<br/>质心纬度：16.955；<br/>对应文化影响区：Lake Petén Itzá。]]>
+                    </description>
+                    <styleUrl>#style_centroid_lake_peten</styleUrl>
+                    <Point>
+                        <coordinates>-89.83,16.955,0</coordinates>
+                    </Point>
+                </Placemark>
+                <Placemark>
+                    <name>萨尔佩滕拉卡姆（构拟）</name>
+                    <description>
+                        <![CDATA[原质心名：Lake Salpetén影响区；<br/>质心经度：-89.73；<br/>质心纬度：16.89；<br/>对应文化影响区：Lake Salpetén。]]>
+                    </description>
+                    <styleUrl>#style_centroid_lake_salpeten</styleUrl>
+                    <Point>
+                        <coordinates>-89.73,16.89,0</coordinates>
+                    </Point>
+                </Placemark>
+            </Folder>
+            <Folder>
+                <name>示意文化影响区</name>
+                <Placemark>
+                    <name>维茨纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：危地马拉高地及太平洋影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_highland</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-92.6,13.6,0 -90.6,13.6,0 -90.0,16.1,0 -91.8,16.2,0 -92.6,14.8,0 -92.6,13.6,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：佩滕与莫塔瓜低地影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_peten_central</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.6,13.6,0 -88.2,13.6,0 -88.2,17.9,0 -90.0,18.2,0 -91.0,16.4,0 -91.4,14.6,0 -90.6,13.6,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>奇金卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：坎佩切西南与金塔纳罗奥南部低地影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_campeche_sw</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-91.2,17.4,0 -87.7,17.4,0 -87.7,19.8,0 -89.3,20.4,0 -90.7,20.0,0 -91.4,18.7,0 -91.2,17.4,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：宇革堂半岛北部影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_yucatan_n</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.7,20.0,0 -86.6,20.0,0 -86.6,21.7,0 -89.0,21.7,0 -90.5,21.0,0 -90.7,20.0,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>查克特马尔纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：切图马尔湾及金塔纳罗奥海岸影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_chetumal</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-88.95,17.95,0 -87.35,17.95,0 -87.35,21.35,0 -88.95,21.35,0 -88.95,17.95,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>楚穆克佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Central Petén Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_peten_central</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.434,17.0439,0 -89.6167,17.0439,0 -89.6167,17.3913,0 -90.434,17.3913,0 -90.434,17.0439,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>拉金佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Eastern Petén Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_peten_east</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.6994,17.0722,0 -89.4022,17.0722,0 -89.4022,17.2119,0 -89.6994,17.2119,0 -89.6994,17.0722,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>诺霍尔佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Southern Petén Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_peten_south</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.2724,16.2383,0 -89.4164,16.2383,0 -89.4164,16.8383,0 -90.2724,16.8383,0 -90.2724,16.2383,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼佩滕卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Northern Petén Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_peten_north</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.2689,17.1678,0 -90.0806,17.1678,0 -90.0806,17.7278,0 -90.2689,17.7278,0 -90.2689,17.1678,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>奇金坎佩切卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Southwest Campeche Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_campeche_sw</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.8103,18.1056,0 -89.8103,18.1056,0 -89.8103,18.1056,0 -89.8103,18.1056,0 -89.8103,18.1056,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>莫塔瓜卡什（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Motagua Valley影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_motagua</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.0403,15.2697,0 -89.0403,15.2697,0 -89.0403,15.2697,0 -89.0403,15.2697,0 -89.0403,15.2697,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>危地马拉卡什（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Guatemala Valley影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_gvatemala</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.3525,15.3211,0 -90.3525,15.3211,0 -90.3525,15.3211,0 -90.3525,15.3211,0 -90.3525,15.3211,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>维茨（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Guatemalan Highlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_highland</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-91.5431,14.6333,0 -90.57,14.6333,0 -90.57,15.1361,0 -91.5431,15.1361,0 -91.5431,14.6333,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>纳布维茨（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Pacific Piedmont影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_pacific</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-91.7225,14.6828,0 -91.7225,14.6828,0 -91.7225,14.6828,0 -91.7225,14.6828,0 -91.7225,14.6828,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼宇革堂卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Northern Yucatán影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_yucatan_n</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.78,20.6296,0 -88.1358,20.6296,0 -88.1358,21.15,0 -89.78,21.15,0 -89.78,20.6296,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>普克维茨（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Puuc Hills影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_puuc</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.7703,20.1258,0 -89.6311,20.1258,0 -89.6311,20.3617,0 -89.7703,20.3617,0 -89.7703,20.1258,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>奇恩（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Chenes region影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_chenes</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.13,19.55,0 -90.01,19.55,0 -90.01,19.78,0 -90.13,19.78,0 -90.13,19.55,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>贝克卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Río Bec region影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_riobec</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.5675,18.3986,0 -89.435,18.3986,0 -89.435,18.5228,0 -89.5675,18.5228,0 -89.5675,18.3986,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>诺霍尔金塔纳罗奥卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Southern Quintana Roo Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_qroo_south</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-88.95,18.3781,0 -88.6386,18.3781,0 -88.6386,19.4228,0 -88.95,19.4228,0 -88.95,18.3781,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>查克特马尔纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Bay of Chetumal影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_chetumal</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-88.9,18.37,0 -88.39,18.37,0 -88.39,18.43,0 -88.9,18.43,0 -88.9,18.37,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>拉金宇革堂卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Eastern Yucatán Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_yucatan_e</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-87.7254,20.4888,0 -87.7254,20.4888,0 -87.7254,20.4888,0 -87.7254,20.4888,0 -87.7254,20.4888,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>拉金纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Eastern Yucatán Coast影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_yucatan_ecoast</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-87.6111,20.0792,0 -87.4654,20.0792,0 -87.4654,20.2114,0 -87.6111,20.2114,0 -87.6111,20.0792,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>奇金坎佩切卢姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Western Campeche Lowlands影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_campeche_w</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-90.51,19.56,0 -90.2241,19.56,0 -90.2241,19.72,0 -90.51,19.72,0 -90.51,19.56,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼拉金金塔纳罗奥（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Northeastern Quintana Roo影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_qroo_ne</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-86.8161,21.1608,0 -86.8161,21.1608,0 -86.8161,21.1608,0 -86.8161,21.1608,0 -86.8161,21.1608,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼纳布（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Northern Yucatán Coast影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_yucatan_coast</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-88.0581,21.2806,0 -88.0581,21.2806,0 -88.0581,21.2806,0 -88.0581,21.2806,0 -88.0581,21.2806,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>沙曼奇金宇革堂（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Northwestern Yucatán影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_yucatan_nw</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.8706,20.5561,0 -89.8706,20.5561,0 -89.8706,20.5561,0 -89.8706,20.5561,0 -89.8706,20.5561,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>佩滕伊察拉卡姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Lake Petén Itzá影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_lake_peten</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.85,16.94,0 -89.81,16.94,0 -89.81,16.97,0 -89.85,16.97,0 -89.85,16.94,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+                <Placemark>
+                    <name>萨尔佩滕拉卡姆（构拟）</name>
+                    <description>
+                        <![CDATA[原区域名：Lake Salpetén影响区。]]>
+                    </description>
+                    <styleUrl>#style_polygon_lake_salpeten</styleUrl>
+                    <Polygon>
+                        <outerBoundaryIs>
+                            <LinearRing>
+                                <coordinates>-89.73,16.89,0 -89.73,16.89,0 -89.73,16.89,0 -89.73,16.89,0 -89.73,16.89,0</coordinates>
+                            </LinearRing>
+                        </outerBoundaryIs>
+                    </Polygon>
+                </Placemark>
+            </Folder>
+        </Folder>
+    </Document>
+</kml>

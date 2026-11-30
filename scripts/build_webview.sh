@@ -274,7 +274,9 @@ rep("""  const is = K.first(el, 'IconStyle');
   if (is){
     const c = kmlColor(K.txt(is, 'color')); if (c) out.icon = c;
     const sc = parseFloat(K.txt(is, 'scale')); if (isFinite(sc)) out.scale = sc;
-    const href = K.txt(K.first(is, 'Icon'), 'href');
+    /* 修复：IconStyle 可能不含 <Icon>，K.txt(null,...) 会读 null.children 崩溃（真机堆栈实证） */
+    const ic = K.first(is, 'Icon');
+    const href = ic ? K.txt(ic, 'href') : '';
     if (href) out.iconHref = href;
   }""", '2s-5')
 

@@ -96,6 +96,17 @@ class R9FormatSmokeTest {
             assertTrue("R9 extendedData 缺失: $raw", raw.contains("\"xd\":\"function\""))
             assertTrue("R9 shapefile 散档桥缺失: $raw", raw.contains("\"shp\":\"function\""))
             assertTrue("R9 要素命名启发式缺失: $raw", raw.contains("\"fn\":\"function\""))
+            // R9 修复回归：IconStyle 不含 <Icon> 时 K.txt(null,...) 崩溃（真机堆栈实证）——
+            // 运行时行为断言：无 <Icon> 的 IconStyle 解析不抛异常且正常返回
+            val fixRaw = eval(
+                scenario,
+                "(function(){try{" +
+                    "var d=new DOMParser().parseFromString('<Style><IconStyle><scale>2</scale></IconStyle></Style>','application/xml');" +
+                    "var o=parseStyleEl(d.documentElement,{});" +
+                    "return JSON.stringify({ok:1,scale:o.scale||null});" +
+                    "}catch(e){return JSON.stringify({ok:0,err:e.message});}})()"
+            )
+            assertTrue("IconStyle 无 <Icon> 解析崩溃（判空修复缺失）: $fixRaw", fixRaw.contains("\"ok\":1"))
         }
     }
 

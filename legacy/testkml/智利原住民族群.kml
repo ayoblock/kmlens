@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+    <Document>
+        <name>智利原住民族群</name>
+        <description>智利原住民族群空间数据（KML 终版 v5）。依据智利《原民法》(Ley Indígena) 与 CONADI 认定之 9 个原住民族群整理。三个图层：① 主要聚落（点）② 活动范围（片）③ 连接路线（线）。命名规则：要素标题采用该族群在前殖民时代的自称音译；地名采用族群对地形/地貌的称呼音译，后附现代地名；无文献记载者按该族群地貌语汇构拟，标注「（构拟）」，不作伪精确。坐标 WGS-84 (EPSG:4326)，示意性概略，非法定边界。自查：T1 岸线内外（经度带×纬度带，7 段 + 复活节岛）、T2 安第斯分水岭（按纬度差异化）、T3 水体黑名单（盐沼盐壳/湖心/海峡）。结论：0 处落水 / 0 处越境。分类争议：Pehuenche、Huilliche、Pikunche、Lafquenche 为 Mapuche 内部分支；Selk'nam、Tehuelche、Chono 为历史族群；Chango 是否独立存争议，均未单列。来源：CONADI、CENSO 2017、BCN、UNESCO、ILO 169 及各族群语言地名词源资料。</description>
+        <Style id="pt">
+            <IconStyle>
+                <Icon>
+                    <href>https://maps.google.com/mapfiles/kml/paddle/red-circle.png</href>
+                </Icon>
+            </IconStyle>
+            <LabelStyle>
+                <color>ff0000ff</color>
+                <scale>0.8</scale>
+            </LabelStyle>
+        </Style>
+        <Style id="poly">
+            <PolyStyle>
+                <color>66ffaa33</color>
+                <outline>1</outline>
+            </PolyStyle>
+            <LineStyle>
+                <color>ff3366aa</color>
+                <width>2</width>
+            </LineStyle>
+        </Style>
+        <Style id="line">
+            <LineStyle>
+                <color>ff0000ff</color>
+                <width>3</width>
+            </LineStyle>
+        </Style>
+        <Folder>
+            <name>① 主要聚落（点）</name>
+            <description>各族群代表性聚落，地名按族群对地形/地貌的称呼音译，括注现代地名。</description>
+            <Placemark>
+                <name>普特雷 Putre</name>
+                <description>族群自称音译：普特雷 Putre。现代地名：Putre。地貌/语源：阿里卡帕里纳科塔大区，海拔 3500 m，Lluta 河谷上游。</description>
+                <Point>
+                    <coordinates>-69.5647,-18.1969,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>皮卡 Pica</name>
+                <description>族群自称音译：皮卡 Pica。现代地名：Pica。地貌/语源：Tarapacá 大区，Pampa del Tamarugal 绿洲。</description>
+                <Point>
+                    <coordinates>-69.3167,-20.4833,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>马尤 Mayu</name>
+                <description>族群自称音译：马尤 Mayu。现代地名：Camarones / 阿里卡以东安第斯河谷（构拟）。地貌/语源：克丘亚语「河流」；阿里卡以东内陆河谷台地，非海岸。</description>
+                <Point>
+                    <coordinates>-69.8500,-18.9000,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>鲁米鲁米 Rumirumi</name>
+                <description>族群自称音译：鲁米鲁米 Rumirumi。现代地名：Calama / Chuquicamata 一带（构拟）。地貌/语源：克丘亚语「石+石」，多石之地；Loa 河谷内陆，距海岸约 70 km。</description>
+                <Point>
+                    <coordinates>-69.0500,-22.4500,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>图库马尔 Tukumar</name>
+                <description>族群自称音译：图库马尔 Tukumar。现代地名：San Pedro de Atacama。地貌/语源：Kunza「有水的绿洲」；盐沼西南缘山前冲积扇，距盐壳中心约 17 km。</description>
+                <Point>
+                    <coordinates>-68.2364,-22.9083,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>托科瑙 Toconao</name>
+                <description>族群自称音译：托科瑙 Toconao。现代地名：Toconao。地貌/语源：Kunza「toco（灌木）+ nao（聚落）」；盐沼岸线外。</description>
+                <Point>
+                    <coordinates>-68.2667,-23.4333,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>佩内 Peine</name>
+                <description>族群自称音译：佩内 Peine。现代地名：Peine。地貌/语源：Kunza「盐沼边缘狭长绿洲」；盐沼岸线外。</description>
+                <Point>
+                    <coordinates>-68.2010,-23.7000,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>索凯雷 Socaire</name>
+                <description>族群自称音译：索凯雷 Socaire。现代地名：Socaire。地貌/语源：Kunza「蓄水/分水处」；盐沼岸线外。</description>
+                <Point>
+                    <coordinates>-68.3667,-23.6167,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>维库尼亚马尔卡 Wik'uña Marka</name>
+                <description>族群自称音译：维库尼亚马尔卡 Wik'uña Marka。现代地名：Copiapó 上游 / 阿塔卡马高地（构拟）。地貌/语源：对「骆马出没之地」的称呼音译；纯牧业，季节性垂直迁徙。</description>
+                <Point>
+                    <coordinates>-69.1500,-27.3667,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>科皮亚波 Kopiapó</name>
+                <description>族群自称音译：科皮亚波 Kopiapó。现代地名：Copiapó（构拟）。地貌/语源：Diaguita「kopi（铜）+ a（河）+ pó（地方）」= 铜河之地。</description>
+                <Point>
+                    <coordinates>-70.3167,-27.3667,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>科钦波 Cochinpo</name>
+                <description>族群自称音译：科钦波 Cochinpo。现代地名：Coquimbo。地貌/语源：Diaguita「cochi（水）+ in（进入）+ po（谷）」= 水入之谷。</description>
+                <Point>
+                    <coordinates>-71.3167,-29.9667,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>瓦尔帕莱索瓦帕乔 Valparaíso Wapacho</name>
+                <description>族群自称音译：瓦尔帕莱索瓦帕乔 Valparaíso Wapacho。现代地名：Valparaíso（构拟）。地貌/语源：Mapudungun「wapu（海湾）+ cho（地方）」。</description>
+                <Point>
+                    <coordinates>-71.6167,-33.0333,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>安达连 Andalién</name>
+                <description>族群自称音译：安达连 Andalién。现代地名：Penco / Concepción 一带。地貌/语源：Mapudungun「水之汇流处/河曲」；Biobío 河口。</description>
+                <Point>
+                    <coordinates>-72.9667,-36.8000,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>特木科 Temuko</name>
+                <description>族群自称音译：特木科 Temuko。现代地名：Temuco。地貌/语源：Mapudungun「temu（常绿树）+ ko（水）」；安第斯山前纵谷内陆。</description>
+                <Point>
+                    <coordinates>-72.6000,-38.7333,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>卡拉韦 Kara-hue</name>
+                <description>族群自称音译：卡拉韦 Kara-hue。现代地名：Carahue。地貌/语源：Mapudungun「kara（芦苇）+ hue（地方）」；Imperial 河畔。</description>
+                <Point>
+                    <coordinates>-73.0167,-38.7167,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>隆基迈 Lonquimay</name>
+                <description>族群自称音译：隆基迈 Lonquimay。现代地名：Lonquimay。地貌/语源：Mapudungun「lonqui（南洋杉）+ may（地方）」；安第斯山间谷地。</description>
+                <Point>
+                    <coordinates>-71.2333,-38.4167,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>维利切 Willi-che</name>
+                <description>族群自称音译：维利切 Willi-che。现代地名：Osorno / Rupanco 湖一带。地貌/语源：Mapudungun「南方之人」；安第斯山前湖盆区，不在湖心。</description>
+                <Point>
+                    <coordinates>-72.4833,-40.5500,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>兰科 Ranco</name>
+                <description>族群自称音译：兰科 Ranco。现代地名：La Unión / Ranco 湖西岸（构拟）。地貌/语源：Mapudungun「ran（开阔水面）+ ko（水）」；已移至湖西岸陆地。</description>
+                <Point>
+                    <coordinates>-72.5500,-40.3000,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>布迪 Budi</name>
+                <description>族群自称音译：布迪 Budi。现代地名：Budi 潟湖南端沙嘴（构拟）。地貌/语源：Mapudungun 对「与海相通的潟湖」的称呼；已移至潟湖南端沙嘴陆地侧。</description>
+                <Point>
+                    <coordinates>-73.3167,-38.8500,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>奇卢科 Chiluko</name>
+                <description>族群自称音译：奇卢科 Chiluko。现代地名：Chiloé 岛 / Castro（构拟）。地貌/语源：Mapudungun「chilu（海）+ ko（地方）」= 外海之岛；岛屿陆面。</description>
+                <Point>
+                    <coordinates>-73.7500,-42.4833,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>阿利亚马 Ayllama</name>
+                <description>族群自称音译：阿利亚马 Ayllama。现代地名：Puerto Montt / Reloncaví 湾（构拟）。地貌/语源：Mapudungun「ayll（家族）+ ma（土地）」。</description>
+                <Point>
+                    <coordinates>-72.9500,-41.4667,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>卡伊因卡伊 Kayinkay</name>
+                <description>族群自称音译：卡伊因卡伊 Kayinkay。现代地名：Coyhaique（构拟）。地貌/语源：卡韦斯卡语「峡湾转弯处的营地」；安第斯东侧谷地内陆。</description>
+                <Point>
+                    <coordinates>-72.0667,-45.5667,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>帕尔加 Palga</name>
+                <description>族群自称音译：帕尔加 Palga。现代地名：Puerto Natales / Señoret 海峡畔（构拟）。地貌/语源：卡韦斯卡语「狭长海峡/水道」；Brunswick 半岛根部陆侧。</description>
+                <Point>
+                    <coordinates>-72.5000,-51.7167,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>萨维德尔 Sawidel</name>
+                <description>族群自称音译：萨维德尔 Sawidel。现代地名：Punta Arenas（构拟）。地貌/语源：雅甘语「风之岬/海峡入口」；雅甘范围北界，半岛根部陆侧。</description>
+                <Point>
+                    <coordinates>-70.9167,-53.1500,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>哈伯格 Harberge</name>
+                <description>族群自称音译：哈伯格 Harberge。现代地名：Ushuaia 一带，Beagle 海峡北岸（构拟）。地貌/语源：雅甘语「向南开的湾」；火地岛陆面，避开 Lago Fagnano。</description>
+                <Point>
+                    <coordinates>-68.3167,-54.8000,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>基亚加 Kina</name>
+                <description>族群自称音译：基亚加 Kina。现代地名：Puerto Williams / Navarino 岛（构拟）。地貌/语源：雅甘语「背风的海湾」；岛陆。</description>
+                <Point>
+                    <coordinates>-67.6167,-54.9333,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>乌基卡 Ukika</name>
+                <description>族群自称音译：乌基卡 Ukika。现代地名：Villa Ukika。地貌/语源：雅甘语「海獭」；Navarino 岛陆面。</description>
+                <Point>
+                    <coordinates>-67.6167,-54.9333,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>杭加罗阿 Hanga Roa</name>
+                <description>族群自称音译：杭加罗阿 Hanga Roa。现代地名：Hanga Roa。地貌/语源：Rapa Nui「hanga（海湾）+ roa（长）」= 长海湾；岛屿岸线陆侧。</description>
+                <Point>
+                    <coordinates>-109.4167,-27.1500,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>阿纳克纳 Anakena</name>
+                <description>族群自称音译：阿纳克纳 Anakena。现代地名：Anakena。地貌/语源：Rapa Nui「白沙湾/登陆处」；沙滩岸线陆侧。</description>
+                <Point>
+                    <coordinates>-109.3167,-27.0833,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>奥龙戈 Orongo</name>
+                <description>族群自称音译：奥龙戈 Orongo。现代地名：Orongo。地貌/语源：Rapa Nui「鸟人岩/海崖」；Rano Kau 火山口缘陆地。</description>
+                <Point>
+                    <coordinates>-109.4333,-27.1833,0</coordinates>
+                </Point>
+            </Placemark>
+            <Placemark>
+                <name>拉诺拉拉库 Rano Raraku</name>
+                <description>族群自称音译：拉诺拉拉库 Rano Raraku。现代地名：Rano Raraku。地貌/语源：Rapa Nui「rano（火山湖）+ raraku（石坑）」；摩艾采石场。</description>
+                <Point>
+                    <coordinates>-109.4000,-27.1667,0</coordinates>
+                </Point>
+            </Placemark>
+        </Folder>
+        <Folder>
+            <name>② 活动范围（片）</name>
+            <description>各族群传统活动区域示意多边形（非法定边界）。顶点均收进安第斯分水岭以西、智利岸线以东的陆域，避开盐沼盐壳、湖心与海峡水面。</description>
+            <Placemark>
+                <name>阿亚鲁纳 Aymara 活动范围</name>
+                <description>族群：阿亚鲁纳 Aymara。区域：智利最北端（Arica y Parinacota、Tarapacá 大区），安第斯高原与河谷，并向北延伸至秘鲁南部与玻利维亚西部。地貌：Altiplano、Lluta/Azapa/Camarones 河谷、Pampa del Tamarugal 绿洲。文化：垂直生态利用、梯田灌渠、艾马拉语、骆马牧业、天主教与安第斯信仰混合。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-70.3500,-17.5500,0 -69.6000,-17.6000,0 -69.3000,-18.2000,0 -69.4000,-19.0000,0 -69.2000,-19.6000,0 -69.3000,-20.4000,0 -69.1000,-20.8000,0 -69.3000,-21.2000,0 -70.2000,-21.3000,0 -70.6000,-20.8000,0 -70.8000,-19.8000,0 -70.6000,-18.8000,0 -70.3500,-17.5500,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>鲁纳 Runa 活动范围（塔拉帕卡 Tarapacá 高地）</name>
+                <description>族群：鲁纳 Runa（克丘亚 Quechua，自称 runa = 人）。区域：智利北部安第斯高地与 Loa 河流域（Tarapacá、Antofagasta 大区东部），印加帝国 Kollasuyo 省的一部分。地貌：安第斯山间河谷、Puna、Loa 河上游。自查：顶点收进安第斯山脊以西的高地与 Loa 河谷，不越至海岸（西界约 -69.5）。文化：Qhapaq Ñan、梯田农业、克丘亚语、ayllu 土地制度、quipu、金属加工。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-69.5500,-19.0000,0 -69.2000,-19.2000,0 -68.9500,-20.0000,0 -68.8500,-21.0000,0 -69.0000,-22.0000,0 -69.3000,-22.8000,0 -69.6000,-22.6000,0 -69.7500,-21.8000,0 -69.7000,-20.8000,0 -69.5500,-19.0000,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>利卡纳塔伊 Lickanantay 活动范围（阿塔卡马绿洲）</name>
+                <description>族群：利卡纳塔伊 Lickanantay（Atacameño）。区域：Antofagasta 大区东部，Salar de Atacama 周边绿洲与安第斯山前冲积扇。地貌：盐沼边缘绿洲、Pukará 山丘、Loa 河上游。自查：多边形贴盐沼岸线外侧，不含盐壳、Laguna Verde、Laguna Blanca。文化：高原绿洲农业、骆马牧养、Pukará de Quitor、木乃伊崇拜、Liwa 银饰、Kunza 语残存。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-68.4500,-22.8000,0 -68.3000,-22.9500,0 -68.2395,-23.1500,0 -68.2220,-23.4000,0 -68.2200,-23.6500,0 -68.4000,-23.7500,0 -68.5500,-23.6500,0 -68.6200,-23.4500,0 -68.5800,-23.2000,0 -68.5000,-23.0000,0 -68.4500,-22.8000,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>科利亚 Colla 活动范围</name>
+                <description>族群：科利亚 Colla。区域：Atacama 与 Coquimbo 大区东部安第斯高地（Puna de Atacama）。地貌：普纳高原、盐沼边缘、安第斯山间谷地。文化：纯牧业、季节性垂直迁徙、aguayo 编织、chullpa 石墓。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-69.6000,-26.2000,0 -69.1000,-26.4000,0 -68.9000,-27.0000,0 -69.0000,-27.8000,0 -69.3000,-28.2000,0 -69.7000,-28.1000,0 -69.9000,-27.5000,0 -69.8000,-26.8000,0 -69.6000,-26.2000,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>迪亚吉塔 Diaguita 活动范围</name>
+                <description>族群：迪亚吉塔 Diaguita（自称推定音译 Chakuraka）。区域：Atacama 与 Coquimbo 大区纵向河谷（Copiapó、Huasco、Elqui、Limarí、Choapa）。地貌：横向河谷、海岸山脉、Pampa 边缘。文化：梯田灌渠、鸭形陶壶、pukará 石堡、铜金矿开采。注：Diaguita 语 17 世纪已亡，地名词形为构拟。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-71.6000,-29.0000,0 -71.2000,-29.2000,0 -70.8000,-29.6000,0 -70.4000,-30.2000,0 -70.3000,-31.0000,0 -70.5000,-31.8000,0 -71.0000,-32.2000,0 -71.5000,-32.0000,0 -71.8000,-31.4000,0 -71.7000,-30.4000,0 -71.6000,-29.0000,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>马普切 Mapuche 活动范围（Wallmapu）</name>
+                <description>族群：马普切 Mapuche（自称「mapu 的土地之人」）。区域：Biobío 至 Los Lagos 大区，安第斯山前纵谷与湖盆区，历史上称 Wallmapu，含 Pehuenche、Huilliche、Pikunche、Lafquenche 等分支。地貌：中央纵谷、安第斯山麓、湖泊区、Chiloé 群岛。自查：西界收进岸线陆侧；东界止于安第斯分水岭（约 -71.5 ~ -72.5），不含 Lago Laja、Lago General Carrera 湖心。文化：农耕、银饰、陶器、Machi 与 Ngillatun、阿劳科战争、Mapudungun。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-73.2000,-36.8000,0 -72.6000,-37.0000,0 -71.6000,-37.6000,0 -71.4000,-38.4000,0 -71.2000,-39.2000,0 -71.4000,-40.0000,0 -72.0000,-40.6000,0 -72.8000,-41.2000,0 -73.4000,-41.8000,0 -73.6000,-42.6000,0 -73.4000,-43.2000,0 -72.8000,-43.4000,0 -72.2000,-43.2000,0 -72.0100,-42.6000,0 -71.6000,-41.8000,0 -72.0000,-41.0000,0 -72.6000,-40.2000,0 -73.0000,-39.4000,0 -73.2000,-38.6000,0 -73.1000,-37.6000,0 -73.2000,-36.8000,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>拉帕努伊 Rapa Nui 活动范围</name>
+                <description>族群：拉帕努伊 Rapa Nui。区域：复活节岛全岛及专属经济区。地貌：火山岛（Terevaka、Poike、Rano Kau）、火山湖、白沙湾。自查：岛屿陆面，不在太平洋海面。文化：摩艾、阿胡、朗格朗格、鸟人崇拜、波利尼西亚航海。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-109.5500,-27.2500,0 -109.3500,-27.2800,0 -109.2000,-27.2200,0 -109.1800,-27.1000,0 -109.2800,-27.0500,0 -109.4500,-27.0200,0 -109.5500,-27.2500,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>卡韦斯卡 Kawésqar 活动范围</name>
+                <description>族群：卡韦斯卡 Kawésqar（Alacalufe）。区域：Aysén 与 Magallanes 大区峡湾、岛屿与半岛（Chonos、Guaitecas、Wellington、Madre de Dios、Brunswick 半岛西南）。地貌：峡湾、水道、岛屿、冰原边缘。自查：沿岛链陆面包络，不含 Lago Viedma、Lago Argentino 湖心与德雷克海峡；东界止于安第斯分水岭（约 -73.3）。文化：独木舟航海、采集渔猎、半地下茅屋、贝冢、无农业无陶器、语言濒危。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-73.6000,-45.0000,0 -73.2000,-45.6000,0 -73.0000,-46.4000,0 -73.1000,-47.2000,0 -73.4000,-48.0000,0 -73.7000,-48.8000,0 -73.9000,-49.6000,0 -73.8000,-50.4000,0 -73.4000,-51.0000,0 -72.8000,-51.6000,0 -72.2000,-52.0000,0 -72.0000,-52.6000,0 -72.3000,-53.0000,0 -73.0000,-53.2000,0 -73.6000,-53.0000,0 -74.0000,-52.4000,0 -74.2000,-51.6000,0 -74.0000,-50.8000,0 -73.6000,-50.0000,0 -73.4000,-49.2000,0 -73.2000,-48.4000,0 -73.0000,-47.6000,0 -72.8000,-46.8000,0 -72.9000,-46.0000,0 -73.2000,-45.4000,0 -73.6000,-45.0000,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+            <Placemark>
+                <name>雅甘 Yagán 活动范围</name>
+                <description>族群：雅甘 Yagán（Yámana）。区域：火地岛南岸、Beagle 海峡两岸、Navarino 岛、Hoste 岛、Gordon 岛、Wollaston 群岛及第一角（合恩角）一带。地貌：亚南极群岛、海峡、岩岸、海湾。自查（本轮修正）：① 北界 = Punta Arenas（Brunswick 半岛北岸，Strait of Magellan），不含海峡以北的 Patagonia 大陆；② 南界止于 Beagle 水道与 Hornos 岛北岸，不含火地岛最南端；③ 范围收紧至火地岛与 Navarino 岛的陆地，避开 Lago Fagnano、Lago Sarmiento、Lago Blanco 等内陆湖群。文化：独木舟航海、海洋采集渔猎、树皮与海豹皮衣、火塘、语言已灭绝（2022）。</description>
+                <Polygon>
+                    <outerBoundaryIs>
+                        <LinearRing>
+                            <coordinates>-70.9000,-53.1500,0 -70.6000,-53.6000,0 -70.2000,-54.0000,0 -69.6000,-54.4000,0 -69.0000,-54.7000,0 -68.4000,-54.9000,0 -67.8000,-55.0000,0 -67.2000,-54.9500,0 -66.8000,-54.8000,0 -66.5880,-54.6000,0 -66.6200,-54.3500,0 -67.0000,-54.1800,0 -67.6000,-54.0800,0 -68.2000,-54.0200,0 -68.8000,-54.1000,0 -69.4000,-54.2500,0 -70.0000,-54.4500,0 -70.5000,-54.6000,0 -70.9000,-54.5000,0 -71.2000,-54.3000,0 -71.3000,-54.0000,0 -71.1000,-53.7000,0 -70.9000,-53.1500,0</coordinates>
+                        </LinearRing>
+                    </outerBoundaryIs>
+                </Polygon>
+            </Placemark>
+        </Folder>
+        <Folder>
+            <name>③ 连接路线（线）</name>
+            <description>印加道路、安第斯越岭道、峡湾独木舟航道等连接性路线。路线贴陆 / 沿河谷与山脊走向，不入海。</description>
+            <Placemark>
+                <name>鲁纳塔拉帕 Runa Tarapacá（印加王室大道 Qhapaq Ñan · 塔拉帕卡段）</name>
+                <description>族群：鲁纳 Runa（克丘亚）。路线：印加 Qhapaq Ñan 在智利北部的走向，自 Putre/Lluta 河谷向南，沿安第斯山前绿洲与 Loa 河谷纵贯，经 Tukumar、Calama 至 Copiapó 上游。自查：改为沿 Loa 河上游与安第斯山前绿洲带内陆纵贯，西界止于 -69.5，不入海、不贴海岸。意义：Kollasuyo 省行政与军事动脉；2014 年 UNESCO 世界遗产。</description>
+                <LineString>
+                    <coordinates>-69.6000,-18.2000,0 -69.5000,-19.0000,0 -69.3500,-19.8000,0 -69.2000,-20.6000,0 -69.1000,-21.4000,0 -69.0000,-22.2000,0 -68.9500,-22.9000,0 -69.0000,-23.6000,0 -69.1000,-24.4000,0 -69.2000,-25.2000,0 -69.3000,-26.0000,0 -69.4500,-26.8000,0 -69.7000,-27.4000,0 -70.0000,-28.0000,0 -70.3000,-28.5000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>普卡拉帕塔 Pukará Pata（安第斯越岭道 · 阿亚鲁纳—科利亚牧道）</name>
+                <description>族群：阿亚鲁纳 Aymara / 科利亚 Colla。路线：安第斯山脊东西向越岭牧道（puna 高地—河谷—海岸 Pampa 的垂直生态通道）。地貌：安第斯山口（apacheta）、高原盐沼、河谷台地。意义：骆马/羊驼转场与「垂直生态」交换通道。</description>
+                <LineString>
+                    <coordinates>-69.8000,-18.0000,0 -69.6000,-18.2000,0 -69.4000,-18.6000,0 -69.2000,-19.0000,0 -69.0000,-19.4000,0 -68.8000,-19.8000,0 -68.6000,-20.2000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>迪亚吉塔普卡拉道 Diaguita Pukará（纵向河谷古道）</name>
+                <description>族群：迪亚吉塔 Diaguita。路线：沿 Copiapó—Huasco—Elqui—Limarí—Choapa 河谷的南北向古道。意义：梯田农业与铜金矿交换通道；沿线分布 pukará 石堡。</description>
+                <LineString>
+                    <coordinates>-70.3000,-27.3500,0 -70.5000,-28.0000,0 -70.7000,-28.6000,0 -70.9000,-29.2000,0 -71.1000,-29.9000,0 -71.3000,-30.6000,0 -71.4000,-31.3000,0 -71.4500,-32.0000,0 -71.4000,-32.6000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>马普切特莱伦 Treren（Biobío 河谷通道）</name>
+                <description>族群：马普切 Mapuche。路线：沿 Biobío 河及其支流的安第斯山前通道，为「阿劳科战争」的前线与文化分界。意义：西班牙殖民时期「Biobío 界线」；Mapuche 抵抗与贸易通道。</description>
+                <LineString>
+                    <coordinates>-72.0000,-37.5000,0 -71.8000,-37.8000,0 -71.6000,-38.2000,0 -71.5000,-38.6000,0 -71.6000,-39.0000,0 -71.8000,-39.4000,0 -72.0000,-39.8000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>佩文切佩文 Pehuenche Pewen（南洋杉林越岭道）</name>
+                <description>族群：马普切 Mapuche（Pehuenche 分支，pewen = 南洋杉 Araucaria araucana）。路线：穿越安第斯山口、连接阿根廷 Neuquén 的越岭道（Pino Hachado、Picomayo 等）。意义：采集 piñón 与季节性转场通道；Pehuenche 文化标识。</description>
+                <LineString>
+                    <coordinates>-71.2000,-38.4000,0 -71.0000,-38.7000,0 -70.8000,-39.0000,0 -70.6000,-39.3000,0 -70.5000,-39.6000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>威利切道 Williche（湖盆—峡湾通道）</name>
+                <description>族群：马普切 Mapuche（Huilliche / Cunco）。路线：沿 Llanquihue、Ranco、Puyehue 等湖盆与 Bueno 河、Valdivia 河的水路，自安第斯山前延伸至 Chiloé 岛与 Reloncaví 湾。意义：dalca 独木舟航海、土豆与贝类采集、木教堂文化。</description>
+                <LineString>
+                    <coordinates>-72.5000,-40.3000,0 -72.6000,-40.8000,0 -72.7000,-41.2000,0 -72.8000,-41.5000,0 -72.9500,-41.8000,0 -73.1000,-42.1000,0 -73.3000,-42.4000,0 -73.6000,-42.7000,0 -73.9000,-42.9000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>卡韦斯卡航道 Kawésqar（峡湾独木舟航道）</name>
+                <description>族群：卡韦斯卡 Kawésqar。路线：沿 Chonos 群岛与 Aysén 峡湾的独木舟航道，自 Reloncaví 湾向南延伸至 Magdalena 与 Beagle 海峡。自查：贴岛链西侧水道航行，不进入 Lago Viedma、Lago Argentino 与德雷克海峡；终点止于 Brunswick 半岛根部。意义：航海采集渔猎的季节性迁徙；南美最南端的海上文化。</description>
+                <LineString>
+                    <coordinates>-72.9000,-41.5000,0 -73.1000,-42.0000,0 -73.3000,-42.5000,0 -73.5000,-43.0000,0 -73.7000,-43.5000,0 -73.9000,-44.0000,0 -74.0000,-44.5000,0 -74.1000,-45.0000,0 -74.0500,-45.5000,0 -73.9000,-46.0000,0 -73.8000,-46.5000,0 -73.7000,-47.0000,0 -73.6000,-47.5000,0 -73.5500,-48.0000,0 -73.6000,-48.5000,0 -73.7000,-49.0000,0 -73.8000,-49.5000,0 -73.8500,-50.0000,0 -73.8000,-50.5000,0 -73.6500,-51.0000,0 -73.4000,-51.5000,0 -73.1000,-52.0000,0 -72.8000,-52.4000,0 -72.5000,-52.8000,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>雅甘航道 Yagán（Beagle 海峡独木舟航道）</name>
+                <description>族群：雅甘 Yagán。路线：沿 Beagle 海峡、Navarino 岛与 Hoste 岛南岸的独木舟航道，自 Punta Arenas 向东经 Ushuaia 至 Puerto Williams 与 Ukika。自查：沿火地岛与 Navarino 岛南岸陆缘贴行，不画入海峡水面；西端止于 Hornos 岛北岸（第一角）。意义：亚南极独木舟航海与海洋采集；人类最南端定居文化。</description>
+                <LineString>
+                    <coordinates>-70.9000,-53.1500,0 -70.4000,-53.4200,0 -69.9000,-53.7000,0 -69.4000,-54.0200,0 -68.9000,-54.3500,0 -68.4500,-54.6200,0 -68.0500,-54.8000,0 -67.7000,-54.9000,0 -67.4000,-54.9500,0 -67.2000,-54.9300,0 -67.0500,-54.8500,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>拉帕努伊越洋航路 Rapa Nui（波利尼西亚双壳独木舟航路）</name>
+                <description>族群：拉帕努伊 Rapa Nui。路线：示意性复原的波利尼西亚航路，自马克萨斯/社会群岛向东南，借东南信风与南赤道洋流抵达复活节岛。地貌：南太平洋开阔洋面（此线为唯一「跨海」线，属航海路线，非居住地）。意义：vaka 双壳独木舟与星象/洋流导航；红薯（kumara）跨洋传播。</description>
+                <LineString>
+                    <coordinates>-140.0000,-10.0000,0 -135.0000,-13.0000,0 -130.0000,-16.0000,0 -125.0000,-19.0000,0 -120.0000,-22.0000,0 -115.0000,-24.5000,0 -109.4200,-27.1500,0</coordinates>
+                </LineString>
+            </Placemark>
+            <Placemark>
+                <name>第一角 Cabo de Hornos（合恩角 · 雅甘航道西端）</name>
+                <description>族群：雅甘 Yagán。地名：第一角（Cabo de Hornos 直译；Hornos = 熔炉/火炉，荷兰航海家 Willem Schouten 1616 年以故乡 Hoorn 命名；雅甘语称此处为「风之尽头」）。现代地名：Cabo de Hornos / Hornos 岛（Navarino 岛以南，Wollaston 群岛西侧）。自查：改为 Hornos 岛北岸陆岬（-67.16, -55.98），不在德雷克海峡水面；雅甘传统活动范围西南端点。意义：雅甘独木舟航海南界；1881 年 Yagán 向导参与首次合恩角灯塔选址。</description>
+                <LineString>
+                    <coordinates>-67.2000,-55.9000,0 -67.1700,-55.9500,0 -67.1600,-55.9800,0</coordinates>
+                </LineString>
+            </Placemark>
+        </Folder>
+    </Document>
+</kml>

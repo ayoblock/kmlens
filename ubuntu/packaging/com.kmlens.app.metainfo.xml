@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream 元数据：软件中心「应用简介」（描述与截图） -->
+<component type="desktop-application">
+  <id>com.kmlens.app</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Kmlens</name>
+  <summary>KML/KMZ 及常见 GIS 数据快速查看器</summary>
+  <description>
+    <p>Kmlens 是面向 Linux 桌面的地图数据快速查看器：双击或拖入文件即看，
+    无需配置数据源。WebKitGTK 渲染 Leaflet 内核，天地图/暗色底图，
+    支持时间轴与轨迹回放动画。</p>
+    <p>矢量格式：KML/KMZ、GeoJSON/GeoJSONSeq、GPX、CSV 坐标表与 WKT、
+    shapefile（散件或 zip）、GeoPackage，以及 GML、TopoJSON、ESRIJSON、
+    SQLite/SpatiaLite、MapInfo TAB/MIF（GDAL 驱动自动识别）。</p>
+    <p>栅格：GeoTIFF/COG 与本地栅格 MBTiles 瓦片。工程：QGIS .qgs/.qgz
+    图层清单导入（矢量、本地栅格与 WMS 图层）。数据统一转换到 EPSG:4326
+    后渲染。</p>
+  </description>
+  <launchable type="desktop-id">com.kmlens.app.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source">file:///usr/share/kmlens/screenshots/vector.png</image>
+      <caption>矢量数据（GeoPackage 多图层）与图层树</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">file:///usr/share/kmlens/screenshots/raster.png</image>
+      <caption>GeoTIFF 栅格叠层</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">file:///usr/share/kmlens/screenshots/qgis.png</image>
+      <caption>QGIS 工程导入（矢量 + 栅格 + WMS）</caption>
+    </screenshot>
+  </screenshots>
+  <developer_name>Kmlens Dev</developer_name>
+  <update_contact>kmlens@local</update_contact>
+  <content_rating type="oars-1.1"/>
+</component>

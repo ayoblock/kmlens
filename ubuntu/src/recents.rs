@@ -3,7 +3,7 @@
 //! 测试可用 `KMLENS_STATE_DIR` 覆盖。
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const MAX_ENTRIES: usize = 10;
 
@@ -80,6 +80,16 @@ pub fn kernel_json() -> String {
     format!("[{}]", items.join(","))
 }
 
+/// 文件对话框的默认打开目录：最近一次打开文件的所在目录（跨会话持久）。
+pub fn last_dir() -> Option<PathBuf> {
+    load().first().and_then(|e| {
+        Path::new(&e.uri)
+            .parent()
+            .filter(|p| p.is_dir())
+            .map(|p| p.to_path_buf())
+    })
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -133,5 +143,22 @@ mod tests {
         assert!(json.contains("\"displayName\":\"「深圳」数据.kml\""));
         assert!(!json.contains("timestamp"));
         clear();
+    }
+
+    #[test]
+    fn last_dir_follows_latest_entry() {
+        let _g = state_lock().lock().unwrap();
+        temp_state("lastdir");
+        let base = std::env::temp_dir().join(format!("kmlens-ld-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        assert!(last_dir().is_none());
+        record(&base.join("x.gpkg").to_string_lossy(), "x");
+        assert_eq!(last_dir(), Some(base.clone()));
+        let other = std::env::temp_dir();
+        record(&other.join("y.kml").to_string_lossy(), "y");
+        assert_eq!(last_dir(), Some(other.clone()));
+        clear();
+        assert!(last_dir().is_none());
+        std::fs::remove_dir_all(&base).ok();
     }
 }

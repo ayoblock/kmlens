@@ -4,6 +4,15 @@ KML/KMZ 及常见 GIS 数据的桌面快速查看器。GTK4 + WebKitGTK 6.0 原�
 复用 Android 版的 WebView 内核（`index.html` 零改动），无 JDK/JVM 依赖，
 发行物为 deb 包。
 
+## 简介
+
+双击或拖入文件即看，无需配置数据源。WebKitGTK 渲染 Leaflet 内核，
+暗色底图，支持图层树、时间轴与轨迹回放动画。
+
+| 矢量数据（GPKG 多图层） | GeoTIFF 栅格叠层 | QGIS 工程导入 |
+|---|---|---|
+| ![矢量数据](screenshots/vector.png) | ![栅格](screenshots/raster.png) | ![QGIS 工程](screenshots/qgis.png) |
+
 ## 版本约定
 
 `x.y.z`：小修复递增 z；功能修复/增删递增 y；x/y ≤ 20。
@@ -45,8 +54,10 @@ Ubuntu 桌面（Wayland）
 bash scripts/build.sh            # 资产同步 → cargo build --release → dist/kmlens_<ver>_<arch>.deb
 bash scripts/build.sh --no-deb   # 只构建二进制（target/release/kmlens）
 bash scripts/smoke.sh            # L0–L3 全格式 --convert 冒烟（18 项）
-cargo test                       # 单元测试（22 项）
+cargo test                       # 单元测试（23 项）
 ```
+
+构建结束会打印**绝对路径安装命令**，直接复制执行即可。
 
 依赖：系统 GTK4 / WebKitGTK 6.0 / GDAL 开发包（本机已具备）；
 `pkgconfig/soup-3.0.pc` 是 Ubuntu 26.04 的 pc 文件改名包装（libsoup-3.0.pc → soup-3.0.pc）；
@@ -55,24 +66,29 @@ crates 走 rsproxy 镜像（`.cargo/config.toml`）。
 ## 安装（deb）
 
 ```bash
-sudo apt install ./dist/kmlens_0.2.0_amd64.deb
+sudo apt install /home/cng/WorkBuddy/Kmlens/ubuntu/dist/kmlens_0.3.0_amd64.deb
 # 依赖自动解析：libgtk-4-1、libwebkitgtk-6.0-4、gdal-bin
 ```
 
-安装后注册 `.desktop` 与 KML/KMZ/GeoJSON/GPKG/GPX/GML/TIFF/QGIS 工程 MIME，
-文件管理器「打开方式」可见 Kmlens。
+安装后注册：
+- `.desktop`（`com.kmlens.app.desktop`，与 Wayland app_id 同名）——Dock/启动器
+  显示图标，文件管理器「打开方式」可见 Kmlens；
+- AppStream 元数据（`/usr/share/metainfo/com.kmlens.app.metainfo.xml`）——
+  软件中心显示应用简介与截图（截图装于 `/usr/share/kmlens/screenshots/`）。
 
 ## 使用
 
 ```bash
-kmlens                       # 窗口，内核「打开」按钮 → 原生文件选择器
+kmlens                       # 窗口，「开启档案」默认定位到上一次打开的目录
 kmlens 数据.gpkg             # 命令行直开（文件管理器双击同路）
 kmlens --convert 数据.gpkg   # CLI 转换模式：矢量 stdout 输出内核载荷，
                              # 栅格/工程输出 JSON 摘要（冒烟/管道用）
 KMLENS_PROBE=1 kmlens f.qgz  # 探针：stderr 打印内核挂载状态与栅格叠层数
+KMLENS_SHOT=/abs/out.png kmlens f.gpkg   # 截图模式：渲染完成后截可视区存 PNG 退出
 ```
 
-最近文件存于 `~/.local/state/kmlens/recents.json`（上限 10 条，与 Android 端语义一致）。
+最近文件存于 `~/.local/state/kmlens/recents.json`（上限 10 条，与 Android 端
+语义一致）；文件对话框的默认目录即最近一次打开文件所在目录。
 
 ## 已知边界
 
@@ -87,3 +103,5 @@ KMLENS_PROBE=1 kmlens f.qgz  # 探针：stderr 打印内核挂载状态与栅格
 - L3 只做图层清单级导入：不解析 QGIS 符号系统/标注/布局；PostGIS、
   WMTS 独立文件、OGC API 等远端矢量源暂不支持；WMS 仅经 .qgs 进入。
 - 栅格叠层不进内核图层树（无节点管理），重复打开同名文件覆盖旧层。
+- 软件中心的截图以本地文件路径（file:///usr/share/kmlens/screenshots/）引用，
+  未托管远端 URL；如软件中心不显示截图，简介文字不受影响。

@@ -10,6 +10,8 @@
 //!   evaluate_javascript 直接调页面主世界的 `L.imageOverlay` / `L.tileLayer`。
 //! - 内核资产经自定义 `kmlens://app/` scheme 供相对路径 fetch 使用；
 //!   L2 栅格经 `kmlens://raster/`（PNG）与 `kmlens://mbtiles/`（瓦片）供给。
+//! - 文件对话框默认打开上次目录（最近文件推导）；`KMLENS_SHOT=<png>` 为
+//!   截图模式（渲染完成后截可视区存 PNG 退出）。
 //!
 //! 线程模型：文件读取/ogr2ogr 在工作线程；结果经 `MainContext::invoke` 回主线程。
 //! 主线程通过 `Application::default → active_window → child` 反查 WebView，
@@ -174,6 +176,18 @@ fn build_ui(app: &gtk::Application) {
             flush_pending();
         }
     });
+
+    // 截图模式（KMLENS_SHOT=<png 绝对路径>）：喂入渲染完成后截可视区存 PNG 再退出，
+    // 供 README/软件中心使用（本机无 xwd/grim，GNOME 截图 DBus 被会话安全层拒绝）
+    if let Ok(shot) = std::env::var("KMLENS_SHOT") {
+        if !shot.is_empty() {
+            let shot_path = PathBuf::from(shot);
+            glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
+                take_screenshot(&shot_path);
+                glib::ControlFlow::Break
+            });
+        }
+    }
 
     let win = gtk::ApplicationWindow::builder()
         .application(app)
@@ -373,6 +387,34 @@ fn probe_kernel_state() {
     });
 }
 
+/// 截图：Web 可视区 → PNG（KMLENS_SHOT 模式专用），完成后直接退出进程。
+fn take_screenshot(path: &Path) {
+    let path = path.to_path_buf();
+    with_webview(|wv| {
+        wv.snapshot(
+            webkit6::SnapshotRegion::Visible,
+            webkit6::SnapshotOptions::NONE,
+            None::<&gio::Cancellable>,
+            move |res| match res {
+                Ok(tex) => match tex.save_to_png(&path) {
+                    Ok(()) => {
+                        eprintln!("[kmlens] 截图已保存：{}", path.display());
+                        std::process::exit(0);
+                    }
+                    Err(e) => {
+                        eprintln!("[kmlens] PNG 写入失败：{e}");
+                        std::process::exit(1);
+                    }
+                },
+                Err(e) => {
+                    eprintln!("[kmlens] 截图失败：{e}");
+                    std::process::exit(1);
+                }
+            },
+        );
+    });
+}
+
 // ============ 消息桥处理 ============
 
 #[derive(serde::Deserialize)]
@@ -431,6 +473,10 @@ fn show_open_dialog() {
     all.set_name(Some("所有文件"));
     all.add_pattern("*");
     native.add_filter(&all);
+    // 默认打开目录：上一次打开文件的所在目录（最近文件推导，跨会话持久）
+    if let Some(dir) = recents::last_dir() {
+        native.set_current_folder(Some(&gio::File::for_path(dir)));
+    }
     native.connect_response(|native, resp| {
         if resp == gtk::ResponseType::Accept {
             if let Some(file) = native.file() {

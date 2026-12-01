@@ -31,12 +31,18 @@ python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" 
 mkdir -p "$STAGE/DEBIAN" \
          "$STAGE/usr/bin" \
          "$STAGE/usr/share/kmlens" \
+         "$STAGE/usr/share/kmlens/screenshots" \
          "$STAGE/usr/share/applications" \
+         "$STAGE/usr/share/metainfo" \
          "$STAGE/usr/share/icons/hicolor/512x512/apps"
 
 cp target/release/kmlens "$STAGE/usr/bin/kmlens"
 cp -r assets/kmlens/. "$STAGE/usr/share/kmlens/"
-cp packaging/kmlens.desktop "$STAGE/usr/share/applications/kmlens.desktop"
+cp packaging/com.kmlens.app.desktop "$STAGE/usr/share/applications/com.kmlens.app.desktop"
+cp packaging/com.kmlens.app.metainfo.xml "$STAGE/usr/share/metainfo/com.kmlens.app.metainfo.xml"
+for shot in screenshots/*.png; do
+    [[ -f "$shot" ]] && cp "$shot" "$STAGE/usr/share/kmlens/screenshots/"
+done
 cp packaging/logo.png "$STAGE/usr/share/icons/hicolor/512x512/apps/kmlens.png"
 
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@ARCH@/$ARCH/g" packaging/control > "$STAGE/DEBIAN/control"
@@ -48,4 +54,6 @@ dpkg-deb --root-owner-group --build "$STAGE" "$DEB"
 
 echo "== 完成 =="
 dpkg-deb --info "$DEB" | head -20
-echo "产物：$(pwd)/$DEB"
+DEB_ABS="$PWD/$DEB"
+echo "产物：$DEB_ABS"
+echo "安装：sudo apt install $DEB_ABS"

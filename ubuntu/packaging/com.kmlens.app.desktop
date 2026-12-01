@@ -9,4 +9,5 @@ Terminal=false
 Categories=Science;Geography;Viewer;
 MimeType=application/vnd.google-earth.kml+xml;application/vnd.google-earth.kmz;application/geo+json;application/geopackage+sqlite;application/gpx+xml;application/gml+xml;image/tiff;application/x-qgis-project;application/x-qgis;application/x-sqlite3;
 Icon=kmlens
+StartupWMClass=com.kmlens.app
 StartupNotify=true

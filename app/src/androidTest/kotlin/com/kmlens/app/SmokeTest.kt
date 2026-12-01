@@ -31,6 +31,9 @@ class SmokeTest {
                                 "built:(typeof feats!=='undefined'?feats.filter(f=>f.fg).length:-1)," +
                                 "ready:document.readyState," +
                                 "map:!!document.querySelector('.leaflet-container')," +
+                                "tdt:(typeof tdtLayer),grat:(typeof buildGraticule)," +
+                                "dlg:!!document.getElementById('tdtmask')," +
+                                "bmn:(typeof BASEMAPS!=='undefined'?BASEMAPS.length:-1)," +
                                 "ds:(document.getElementById('dsname')||{}).textContent||null," +
                                 "err:(document.getElementById('err')||{}).textContent||null," +
                                 "picker:(document.getElementById('picker')||{}).style.display||'none'," +
@@ -65,6 +68,11 @@ class SmokeTest {
                 raw.contains("深圳展览馆") && raw.contains("东莞国贸") && raw.contains("广州塔") &&
                 raw.contains("示例路线") && raw.contains("深圳福田行政区域"))
             assertTrue("诊断: $raw", !raw.contains("\"picker\":\"flex\""))
+            // R11：底图扩展——离线网格/天地图对话框存在，底图共 7 项
+            assertTrue("R11 离线网格函数缺失: $raw", raw.contains("\"grat\":\"function\""))
+            assertTrue("R11 天地图瓦片工厂缺失: $raw", raw.contains("\"tdt\":\"function\""))
+            assertTrue("R11 Key 对话框缺失: $raw", raw.contains("\"dlg\":true"))
+            assertTrue("R11 底图数量应为 7: $raw", raw.contains("\"bmn\":7"))
         }
     }
 

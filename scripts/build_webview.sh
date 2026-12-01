@@ -329,6 +329,178 @@ rep("""  if (b == null && e != null) b = e;
 rep("""    const nm = p.name || '(無名)';""",
 """    const nm = featName(p, i);""", '2s-9')
 
+# 2t-1) 底图扩展（R11）：離線經緯網格 + 天地图官方 WGS84（影像 img_w + 中文注记 cia_w）
+rep("""  {id:'street',  label:'街道', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'}
+];""",
+"""  {id:'street',   label:'街道', mnz:18,
+   url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'},
+  /* 2t（R11）：離線模式（零网络零资产，纯色底 + 经纬网格，无任何政区表达） */
+  {id:'offline', label:'離線', mnz:0, url:null},
+  /* 2t（R11）：天地图官方底图（WGS84 与资料坐标完全对齐），Key 经对话框填入后存 localStorage */
+  {id:'tdtimg',  label:'天地影像', mnz:18, tdt:['img_w','cia_w']}
+];""", '2t-1')
+
+# 2t-2) setBasemap 重构：offline 分支（网格）/ tdt 分支（双层瓦片 + Key 流程）/ Esri 分支（per-bm 归属行）
+rep("""function setBasemap(i){
+  const bm = BASEMAPS[i] || BASEMAPS[0];
+  bmIndex = BASEMAPS.indexOf(bm);
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = L.tileLayer(bm.url, {maxNativeZoom:bm.mnz, maxZoom:20, minZoom:2, attribution:ESRI_ATTR});
+  baseLayer.on('tileerror', onTileError);
+  baseLayer.addTo(map);
+  $('bmtxt').textContent = bm.label;
+  document.querySelectorAll('#bmm button[data-bm]').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.bm === bm.id)));
+}""",
+"""let baseAnno = null, grat = null, tdtPending = null;
+const TDT_KEY = 'kmlens_tdt_tk';
+const ESRI_ATTR_HTML = '底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+function buildGraticule(){
+  /* 自适应间隔：按当前视野经度跨度从 1-2-5 阶梯选步长（约 6~12 条线），zoomend 时重建 */
+  const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+  const span = Math.max(e - w, 0.0001);
+  const steps = [30,20,10,5,2,1,0.5,0.2,0.1,0.05,0.02,0.01,0.005,0.002,0.001,0.0005,0.0002,0.0001];
+  const step = steps.find(v => span / v >= 6) || 0.0001;
+  const seg = [];
+  for (let i = Math.ceil(s / step); i <= Math.floor(n / step); i++){
+    const lat = i * step;
+    if (lat < -85 || lat > 85) continue;
+    seg.push([[lat, w - span], [lat, e + span]]);
+  }
+  for (let j = Math.ceil(w / step); j <= Math.floor(e / step); j++){
+    const lon = j * step;
+    if (lon < -180 || lon > 180) continue;
+    seg.push([[-85, lon], [85, lon]]);
+  }
+  return L.polyline(seg, {color:'#30363d', weight:1, opacity:.9, dashArray:'5 5', interactive:false});
+}
+function refreshGraticule(){
+  if (grat){ map.removeLayer(grat); }
+  grat = buildGraticule(); grat.addTo(map);
+}
+function clearBaseExtras(){
+  if (map){
+    map.off('zoomend', refreshGraticule);
+    if (baseAnno){ map.removeLayer(baseAnno); baseAnno = null; }
+    if (grat){ map.removeLayer(grat); grat = null; }
+  }
+}
+function tdtLayer(t, tk, mnz){
+  return L.tileLayer('https://t{s}.tianditu.gov.cn/DataServer?T=' + t + '&x={x}&y={y}&l={z}&tk=' + tk,
+    {subdomains:'01234567', maxNativeZoom:mnz, maxZoom:20, minZoom:2, attribution:'© 天地圖'});
+}
+function setBasemap(i){
+  const bm = BASEMAPS[i] || BASEMAPS[0];
+  if (bm.tdt && !localStorage.getItem(TDT_KEY)){ showTdtKeyDialog(bm); return; }
+  bmIndex = BASEMAPS.indexOf(bm);
+  if (baseLayer){ map.removeLayer(baseLayer); baseLayer = null; }
+  clearBaseExtras();
+  if (!bm.url){
+    map.getContainer().style.background = '#0d1117';
+    grat = buildGraticule(); grat.addTo(map);
+    map.on('zoomend', refreshGraticule);
+    $('attr').innerHTML = '離線模式 · 經緯網格';
+  } else if (bm.tdt){
+    const tk = localStorage.getItem(TDT_KEY);
+    baseLayer = tdtLayer(bm.tdt[0], tk, bm.mnz);
+    baseLayer.on('tileerror', onTileError);
+    baseLayer.addTo(map);
+    baseAnno = tdtLayer(bm.tdt[1], tk, bm.mnz);
+    baseAnno.addTo(map);
+    $('attr').innerHTML = '底圖 © <a href="https://www.tianditu.gov.cn/" target="_blank" rel="noopener">天地圖</a>';
+  } else {
+    baseLayer = L.tileLayer(bm.url, {maxNativeZoom:bm.mnz, maxZoom:20, minZoom:2, attribution:ESRI_ATTR});
+    baseLayer.on('tileerror', onTileError);
+    baseLayer.addTo(map);
+    $('attr').innerHTML = ESRI_ATTR_HTML;
+  }
+  $('bmtxt').textContent = bm.label;
+  document.querySelectorAll('#bmm button[data-bm]').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.bm === bm.id)));
+}
+function showTdtKeyDialog(bm){
+  tdtPending = bm;
+  $('tdtin').value = localStorage.getItem(TDT_KEY) || '';
+  $('tdterr').hidden = true;
+  $('tdtmask').hidden = false;
+  setTimeout(() => { try { $('tdtin').focus(); } catch(e){} }, 60);
+}
+function tdtCancel(){
+  $('tdtmask').hidden = true; tdtPending = null;
+}
+function tdtConfirm(){
+  const v = $('tdtin').value.trim();
+  if (!/^[0-9a-fA-F]{32}$/.test(v)){
+    $('tdterr').textContent = 'Key 應為 32 位字母數字（天地圖「瀏覽器端」類型 Key）';
+    $('tdterr').hidden = false;
+    return;
+  }
+  localStorage.setItem(TDT_KEY, v);
+  $('tdtmask').hidden = true;
+  const bm = tdtPending; tdtPending = null;
+  if (bm) setBasemap(BASEMAPS.indexOf(bm));
+}
+$('tdtok').onclick = tdtConfirm;
+$('tdtno').onclick = tdtCancel;
+$('tdtin').addEventListener('keydown', e => {
+  if (e.key === 'Enter') tdtConfirm();
+  else if (e.key === 'Escape') tdtCancel();
+});
+$('tdtmask').addEventListener('click', e => { if (e.target === $('tdtmask')) tdtCancel(); });""", '2t-2')
+
+# 2t-3) 天地图 Key 对话框 HTML（选择天地图且无 Key 时弹出）
+rep("""<div id="tip"></div>""",
+"""<div id="tdtmask" hidden>
+  <div id="tdtdlg" role="dialog" aria-modal="true" aria-labelledby="tdttl">
+    <div class="badge">天地圖 TIAN DI TU</div>
+    <h3 id="tdttl">填入天地圖 Key</h3>
+    <p class="hint">天地圖為國家官方底圖（WGS84，與資料坐標完全對齊）。免費申請：
+      <a href="https://console.tianditu.gov.cn/api/key" target="_blank" rel="noopener">console.tianditu.gov.cn</a>
+      → 註冊 → 建立應用 → 類型選「瀏覽器端」。Key 僅保存在本機。</p>
+    <input id="tdtin" type="text" placeholder="貼上 32 位 Key" autocomplete="off" spellcheck="false">
+    <p id="tdterr" hidden></p>
+    <div class="btnrow">
+      <button id="tdtok" type="button">確認</button>
+      <button id="tdtno" type="button" class="ghost">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="tip"></div>""", '2t-3')
+
+# 2t-4) 对话框样式（暗色卡片 + 渐变确认键 + 输入聚焦环）
+rep("""  #bmm button[aria-selected="true"] .dot{opacity:1}""",
+"""  #bmm button[aria-selected="true"] .dot{opacity:1}
+  /* 2t（R11）：天地图 Key 对话框 */
+  #tdtmask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #tdtmask[hidden]{display:none}
+  #tdtdlg{width:min(340px,86vw);background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px 18px 16px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #tdtdlg .badge{display:inline-block;font-size:11px;letter-spacing:1px;color:#f2a63b;
+    border:1px solid rgba(242,166,59,.45);border-radius:99px;padding:2px 10px;margin-bottom:10px}
+  #tdtdlg h3{margin:0 0 8px;font-size:16px;color:#e6edf3}
+  #tdtdlg .hint{margin:0 0 12px;font-size:12px;line-height:1.6;color:#8b949e}
+  #tdtdlg .hint a{color:#7aa7ff;text-decoration:none}
+  #tdtin{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;border-radius:8px;
+    color:#e6edf3;font-size:14px;padding:10px 12px;outline:none;transition:border-color .15s, box-shadow .15s}
+  #tdtin:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #tdterr{margin:8px 0 0;font-size:12px;color:#f85149}
+  #tdtdlg .btnrow{display:flex;gap:10px;margin-top:14px}
+  #tdtok{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+    border:none;border-radius:8px;padding:10px 0;font-size:14px;cursor:pointer}
+  #tdtok:hover{filter:brightness(1.06)}
+  #tdtok:active{transform:translateY(1px)}
+  #tdtdlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:10px 0;font-size:14px;cursor:pointer}
+  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""", '2t-4')
+
+# 2t-5) mount 清图层时保留底图扩展层（注记/经纬网格），否则换文件后网格与天地图注记被误删
+rep("""    map.eachLayer(l => { if (l !== baseLayer) map.removeLayer(l); });""",
+"""    map.eachLayer(l => { if (l !== baseLayer && l !== baseAnno && l !== grat) map.removeLayer(l); });""", '2t-5')
+
 # hook 19-22
 hook = '''
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
@@ -740,6 +912,12 @@ if 'geojsonl|ndjson|jsonl' not in t or 'parseGeoJsonSeq(s, name)' not in t:
     raise SystemExit('R9 GeoJSONSeq 派发补丁未生效')
 if 'featName(p, i)' not in t or 'function featName(' not in t:
     raise SystemExit('R9 要素命名启发式补丁未生效')
+# R11：底图扩展补丁校验
+for pat in ['kmlens_tdt_tk', 'buildGraticule', 'tdtmask', 'tdtLayer',
+            "tdt:\\['img_w','cia_w'\\]", "id:'offline', label:'離線'"]:
+    if not re.search(pat, t): raise SystemExit('R11 底图扩展补丁缺失: ' + pat)
+if "label:'天地影像'" not in t or 'tianditu.gov.cn/DataServer' not in t:
+    raise SystemExit('R11 天地图条目/瓦片模板缺失')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

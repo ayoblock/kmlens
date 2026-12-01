@@ -21,6 +21,14 @@
 - Android 7.0（API 24）及以上
 - 在线底图需联网；不联网时仍可渲染无底图的 KML
 
+## 安装
+
+从 GitHub Releases 下载 `kmlens-universal-release-<版本>.apk`（通用 ABI，正式签名），或：
+
+```bash
+adb install -r kmlens-universal-release-<版本>.apk
+```
+
 ## 构建
 
 在 Ubuntu / Linux 环境（macOS 同理，替换 env.sh 中的本机路径即可）：
@@ -39,6 +47,17 @@ Linux 主机的构建须走 `scripts/host_build.sh`（SSH 通道）：本机安�
 ## 技术栈
 
 原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [docs/KANBAN.md](docs/KANBAN.md) | **权威看板**：逐轮变更流水账（版本对、门禁数据、验证边界、产物哈希） |
+| [docs/00-立项书.md](docs/00-立项书.md) | 立项背景与可行性评估（已归档） |
+| [docs/01-工程文档.md](docs/01-工程文档.md) | 模块划分、门禁体系、产物表 |
+| [docs/02-实现文档.md](docs/02-实现文档.md) | 内核与桥接实现要点 |
+| [docs/03-决策文档.md](docs/03-决策文档.md) | D1–D15 决策登记 |
+| [docs/04-R9格式扩展方案.md](docs/04-R9格式扩展方案.md) | R9 格式扩展设计依据与实施偏差 |
 
 ## License
 

@@ -3,7 +3,7 @@
 # 发行物（sha256 记录于 docs/KANBAN.md）
 dist/
 
-# WorkBuddy 工作台数据（禁止删除，仅不入库）
+# AI 工作台数据（禁止删除，仅不入库）
 .workbuddy/
 
 # Android 工程（R1 起生效）

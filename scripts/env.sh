@@ -33,7 +33,9 @@ else
     export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 fi
 
-export ANDROID_SERIAL=192.168.159.245:5555
+# 真机序列号：设置 KMLENS_DEVICE 环境变量（如 export KMLENS_DEVICE=<设备IP>:5555，无线 adb）
+# 未设置时不限定单设备，connectedDebugAndroidTest 会跑所有连接的设备
+export ANDROID_SERIAL="${KMLENS_DEVICE:-}"
 
 # Gradle 9 在受限环境写 problems-report.html 会因 Files.move 被拦截而失败；
 # 关闭报告生成不影响构建产物（实测 Gradle 9.9.1 / AGP 9.0.0）

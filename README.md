@@ -1,6 +1,10 @@
 # Kmlens: KML KMZ Viewer
 
-轻量 Android 应用，用于在手机上**点开即看**本地地图数据文件：从文件管理器经"打开方式"直达，无 CDN 等待，图层树 + 全要素渲染 + 时间轴 + 轨迹回放动画。
+轻量 Android 应用，在手机上**点开即看**本地地图数据文件：从文件管理器经"打开方式"直达，无 CDN 等待；支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile 等多格式，内置图层树、时间轴筛选与轨迹回放动画。
+
+| 主界面 | 图层树 | 要素弹窗 | 轨迹回放 |
+|---|---|---|---|
+| ![主界面](docs/screenshots/screenshot-map.webp) | ![图层树](docs/screenshots/screenshot-layers.webp) | ![要素弹窗](docs/screenshots/screenshot-popup.webp) | ![轨迹回放](docs/screenshots/screenshot-playback.webp) |
 
 ## 功能
 
@@ -23,10 +27,10 @@
 
 ## 安装
 
-从 GitHub Releases 下载 `kmlens-universal-release-<版本>.apk`（通用 ABI，正式签名），或：
+从 GitHub Releases 下载 `kmlens-release-<版本>.apk`（全量包，正式签名），或：
 
 ```bash
-adb install -r kmlens-universal-release-<版本>.apk
+adb install -r kmlens-release-<版本>.apk
 ```
 
 ## 构建

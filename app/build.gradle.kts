@@ -106,12 +106,12 @@ val stageRelease = tasks.register<Copy>("stageRelease") {
     description = "assemble + 预算校验 + 规范命名 → dist/，并清理旧包"
     dependsOn(verifyReleaseBudget)
     from(releaseApk)
-    rename { "kmlens-universal-release-$appVersionName.apk" }
+    rename { "kmlens-release-$appVersionName.apk" }
     into(rootProject.layout.projectDirectory.dir("dist"))
     doLast {
         val dist = rootProject.layout.projectDirectory.dir("dist").asFile
         dist.listFiles { f: java.io.File -> f.isFile && f.name.endsWith(".apk") }
-            ?.filter { it.name != "kmlens-universal-release-$appVersionName.apk" }
+            ?.filter { it.name != "kmlens-release-$appVersionName.apk" }
             ?.forEach { it.delete() }
     }
 }

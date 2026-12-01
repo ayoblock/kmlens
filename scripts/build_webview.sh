@@ -1050,12 +1050,13 @@ rep("""    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
 # 2x-3) 截图按钮 CSS（右下角，与缩放列同右对齐；宿主桥存在才显示）
 rep("""  #zoombox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}""",
 """  #zoombox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
-  /* 2x（R21）：应用内截图按钮（地图区右下角，缩放列下方同列） */
-  #shotbox{position:absolute;right:12px;bottom:12px;z-index:900;display:none}
+  /* 2x（R21）/2y（R22）：右下角按钮列（📷 截图在上 + ⚙ 设置在下；📷 随宿主桥显隐） */
+  #shotbox{position:absolute;right:12px;bottom:12px;z-index:900;display:flex;flex-direction:column;gap:5px}
   #shotbox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:13px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
-  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}""", '2x-3')
+  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+  #shotbtn{display:none}""", '2x-3')
 
 # 2x-4) 截图按钮 HTML（zoombox 之后、bmwrap 之前）
 rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
@@ -1065,7 +1066,7 @@ rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</bu
 """    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
   </div>
 
-  <div id="shotbox"><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button></div>
+  <div id="shotbox"><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
 
   <div id="bmwrap">""", '2x-4')
 
@@ -1078,9 +1079,9 @@ rep("""  $('bmwrap').style.display = 'block';
   $('zoombox').style.display = 'flex';
   /* 2u（R18）/2v（R19）：底图形态由设置决定（平铺常驻 / 下拉收起） */
   applyBmMode();
-  /* 2x（R21）：应用内截图——宿主桥支持才显示；stopPropagation 避免被当成地图点击收起要素详情 */
+  /* 2x（R21）/2y（R22）：应用内截图——宿主桥支持才显示 📷（⚙ 常驻，接线见 2w-8）；stopPropagation 避免被当成地图点击收起要素详情 */
   if (window.KmlensHost && typeof window.KmlensHost.exportSnapshot === 'function') {
-    $('shotbox').style.display = 'block';
+    $('shotbtn').style.display = 'flex';
     $('shotbtn').onclick = e => {
       e.stopPropagation();
       try { window.KmlensHost.exportSnapshot(); } catch(err) { STATUS('截圖失敗'); return; }
@@ -1104,12 +1105,7 @@ rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</bu
 """    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
   </div>""", '2w-1')
 
-# 2w-2)（R20）设置按钮置于底图行最左
-rep("""  <div id="bmwrap">
-    <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">""",
-"""  <div id="bmwrap">
-    <button id="setbtn" title="設置" style="font-size:12px">⚙</button>
-    <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">""", '2w-2')
+# 2w-2)（R20）设置按钮原置于底图行最左 —— R22 已移至右下角截图列（见 2x-4），不再注入 bmwrap
 
 # 2v-2) 设置对话框样式（复用 tdt 对话框模式）+ 下拉形态 CSS
 rep("""  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
@@ -1385,7 +1381,7 @@ function delCustomBm(id){
   STATUS('已刪除自訂底圖');
 }
 function wireSettings(){
-  $('setbtn').onclick = openSettings;
+  /* 2y（R22）：setbtn 改在 2w-8 接 openSetMenu（右下角），此处不再赋 onclick */
   $('setno').onclick = closeSettings;
   $('setmask').addEventListener('click', e => { if (e.target === $('setmask')) closeSettings(); });
   document.querySelectorAll('#setdlg button[data-bmmode]').forEach(b => {
@@ -1450,7 +1446,7 @@ function openSetMenu(){
   const mask = document.createElement('div');
   mask.style.cssText = 'position:fixed;inset:0;z-index:9000;background:transparent';
   const menu = document.createElement('div');
-  menu.style.cssText = 'position:fixed;left:12px;top:52px;z-index:9100;background:#161b22;border:1px solid #30363d;'+
+  menu.style.cssText = 'position:fixed;right:12px;bottom:52px;z-index:9100;background:#161b22;border:1px solid #30363d;'+
     'border-radius:10px;padding:6px;min-width:210px;box-shadow:0 12px 32px rgba(0,0,0,.55)';
   items.forEach(it => {
     const row = document.createElement('button');
@@ -1494,7 +1490,8 @@ function saveProxy(){
   closeProxy();
   STATUS(on ? ('代理已啟用：' + host + ':' + port) : '代理已停用');
 }
-$('setbtn').onclick = openSetMenu;
+/* 2y（R22）：⚙ 移至右下角截图列——stopPropagation 防触发地图点击（不收 popup/详情框） */
+$('setbtn').onclick = e => { e.stopPropagation(); openSetMenu(); };
 $('proxysave').onclick = saveProxy;
 $('proxyno').onclick = closeProxy;
 $('proxymask').addEventListener('click', e => { if (e.target === $('proxymask')) closeProxy(); });
@@ -1604,8 +1601,6 @@ for pat in [r'function openSetMenu', r'function setBmMode', r'function saveProxy
             r'#sidepin\{opacity:\.45\}', r"sp\.title = sidePinned", r"<button id=\"setbtn\"",
             r"style\.display = 'flex'"]:
     if not re.search(pat, t): raise SystemExit('R20 设置菜单/代理补丁缺失: ' + pat)
-if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t) is None:
-    raise SystemExit('R20：setbtn 未置于底图行最左')
 if re.search(r'<button id="sidetoggle"[^>]*>☰</button>\s*\n\s*<button id="setbtn"', t):
     raise SystemExit('R20：setbtn 仍残留在缩放列')
 if re.search(r'data-bmmode="tile"', t):
@@ -1615,6 +1610,19 @@ for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;righ
             r"typeof window\.KmlensHost\.exportSnapshot === 'function'",
             r'shotbtn\'\)\.onclick', r'e\.stopPropagation\(\);\n      try \{ window\.KmlensHost\.exportSnapshot\(\)']:
     if not re.search(pat, t): raise SystemExit('R21 截图补丁缺失: ' + pat)
+# R22：⚙ 移右下角截图列校验（原"setbtn 紧邻 bmbtn"断言作废）
+if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t):
+    raise SystemExit('R22：setbtn 仍残留在底图行')
+if re.search(r'<div id="shotbox"><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
+    raise SystemExit('R22：右下角按钮列（📷+⚙）缺失')
+if re.search(r'position:fixed;right:12px;bottom:52px', t) is None:
+    raise SystemExit('R22：设置菜单锚点未改为右下角向上展开')
+if re.search(r"left:12px;top:52px", t):
+    raise SystemExit('R22：设置菜单仍残留左上角锚点')
+if re.search(r"\$\('setbtn'\)\.onclick = openSettings;", t):
+    raise SystemExit('R22：wireSettings 仍重复接线 setbtn')
+if re.search(r"#shotbtn\{display:none\}", t) is None or re.search(r"\$\('shotbtn'\)\.style\.display = 'flex'", t) is None:
+    raise SystemExit('R22：📷 显隐逻辑未改为按钮级')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

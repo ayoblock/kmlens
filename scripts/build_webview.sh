@@ -337,8 +337,8 @@ rep("""  {id:'street',  label:'街道', mnz:18,
    url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'},
   /* 2t（R11）：離線模式（零网络零资产，纯色底 + 经纬网格，无任何政区表达） */
   {id:'offline', label:'離線', mnz:0, url:null},
-  /* 2t（R11）：天地图官方底图（WGS84 与资料坐标完全对齐），Key 经对话框填入后存 localStorage */
-  {id:'tdtimg',  label:'天地影像', mnz:18, tdt:['img_w','cia_w']}
+  /* 2t（R11）：天地图官方底图（WGS84 与资料坐标完全对齐），Key 经对话框填入后存 localStorage；R12 标签由「天地影像」改「天地图」 */
+  {id:'tdtimg',  label:'天地图', mnz:18, tdt:['img_w','cia_w']}
 ];""", '2t-1')
 
 # 2t-2) setBasemap 重构：offline 分支（网格）/ tdt 分支（双层瓦片 + Key 流程）/ Esri 分支（per-bm 归属行）
@@ -353,8 +353,17 @@ rep("""function setBasemap(i){
   document.querySelectorAll('#bmm button[data-bm]').forEach(b =>
     b.setAttribute('aria-selected', String(b.dataset.bm === bm.id)));
 }""",
-"""let baseAnno = null, grat = null, tdtPending = null;
+"""let baseAnno = null, grat = null, tdtPending = null, world = null;
 const TDT_KEY = 'kmlens_tdt_tk';
+/* 2t-6（R12）：離線世界陆块——Natural Earth 110m land（纯大陆轮廓，无任何国界政区，202KB 离线资产） */
+function loadWorld(cb){
+  if (world){ cb(); return; }
+  fetch('./geo/ne110m_land.json').then(r => r.json()).then(gj => {
+    world = L.geoJSON(gj, {interactive:false, pane:'worldpane',
+      style: () => ({color:'#3d4653', weight:1, fillColor:'#1a222c', fillOpacity:1})});
+    cb();
+  }).catch(() => cb());
+}
 const ESRI_ATTR_HTML = '底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
 function buildGraticule(){
   /* 自适应间隔：按当前视野经度跨度从 1-2-5 阶梯选步长（约 6~12 条线），zoomend 时重建 */
@@ -373,7 +382,7 @@ function buildGraticule(){
     if (lon < -180 || lon > 180) continue;
     seg.push([[-85, lon], [85, lon]]);
   }
-  return L.polyline(seg, {color:'#30363d', weight:1, opacity:.9, dashArray:'5 5', interactive:false});
+  return L.polyline(seg, {color:'#30363d', weight:1, opacity:.9, dashArray:'5 5', interactive:false, pane:'worldpane'});
 }
 function refreshGraticule(){
   if (grat){ map.removeLayer(grat); }
@@ -384,6 +393,7 @@ function clearBaseExtras(){
     map.off('zoomend', refreshGraticule);
     if (baseAnno){ map.removeLayer(baseAnno); baseAnno = null; }
     if (grat){ map.removeLayer(grat); grat = null; }
+    if (world && map.hasLayer(world)) map.removeLayer(world);
   }
 }
 function tdtLayer(t, tk, mnz){
@@ -398,9 +408,18 @@ function setBasemap(i){
   clearBaseExtras();
   if (!bm.url){
     map.getContainer().style.background = '#0d1117';
+    /* 世界陆块与网格专用低层 pane（zIndex 350）：瓦片之上、要素 overlayPane(400) 之下，避免盖住已挂载要素 */
+    if (!map.getPane('worldpane')){ map.createPane('worldpane').style.zIndex = 350; }
+    loadWorld(() => {
+      if (grat && world){
+        world.addTo(map);
+        /* 网格重加在世界层之上，保持经纬线可见 */
+        if (map.hasLayer(grat)){ map.removeLayer(grat); grat.addTo(map); }
+      }
+    });
     grat = buildGraticule(); grat.addTo(map);
     map.on('zoomend', refreshGraticule);
-    $('attr').innerHTML = '離線模式 · 經緯網格';
+    $('attr').innerHTML = '離線模式 · 世界陸塊 + 經緯網格';
   } else if (bm.tdt){
     const tk = localStorage.getItem(TDT_KEY);
     baseLayer = tdtLayer(bm.tdt[0], tk, bm.mnz);
@@ -913,11 +932,11 @@ if 'geojsonl|ndjson|jsonl' not in t or 'parseGeoJsonSeq(s, name)' not in t:
 if 'featName(p, i)' not in t or 'function featName(' not in t:
     raise SystemExit('R9 要素命名启发式补丁未生效')
 # R11：底图扩展补丁校验
-for pat in ['kmlens_tdt_tk', 'buildGraticule', 'tdtmask', 'tdtLayer',
+for pat in ['kmlens_tdt_tk', 'buildGraticule', 'tdtmask', 'tdtLayer', 'ne110m_land',
             "tdt:\\['img_w','cia_w'\\]", "id:'offline', label:'離線'"]:
-    if not re.search(pat, t): raise SystemExit('R11 底图扩展补丁缺失: ' + pat)
-if "label:'天地影像'" not in t or 'tianditu.gov.cn/DataServer' not in t:
-    raise SystemExit('R11 天地图条目/瓦片模板缺失')
+    if not re.search(pat, t): raise SystemExit('R11/R12 底图扩展补丁缺失: ' + pat)
+if "label:'天地图'" not in t or 'tianditu.gov.cn/DataServer' not in t:
+    raise SystemExit('R11/R12 天地图条目/瓦片模板缺失')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

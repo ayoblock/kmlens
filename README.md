@@ -9,12 +9,12 @@
 ## 功能
 
 - **秒开本地文件**：系统"打开方式"接管 `.kml` / `.kmz`（标准 MIME 注册），应用内也可经 SAF 选择文件；KMZ 由原生解压（优先 `doc.kml`，否则取最大 `.kml` 条目）
-- **多格式支持**：KML/KMZ、GeoJSON、GeoJSONSeq（`.geojsonl`/`.ndjson`/`.jsonl`）、GeoPackage（WGS84/Web Mercator/CGCS2000）、GPX（ waypoints/路线/轨迹，含 gx:Track）、CSV 坐标表（表头自动嗅探，UTF-8/GBK 自动判别）、shapefile（zip 打包或散文件 `.shp`+`.dbf`+`.prj`，多选/绑定文件夹配对）；中文属性自动编码探测
+- **多格式支持**：KML/KMZ、GeoJSON、GeoJSONSeq（`.geojsonl`/`.ndjson`/`.jsonl`）、GeoPackage（WGS84/Web Mercator/CGCS2000）、GPX（waypoints/路线/轨迹，含 gx:Track）、CSV 坐标表（表头自动嗅探，UTF-8/GBK 自动判别）、CSV-WKT 几何列（QGIS 导出形态）与 `.wkt` 文件、shapefile（zip 打包或散文件 `.shp`+`.dbf`+`.prj`，多选/绑定文件夹配对）；中文属性自动编码探测
 - **要素属性**：KML ExtendedData 与 shapefile/CSV 属性表随弹窗展示；shapefile 要素名从常见名称栏位（NAME/TITLE/*_LABEL 等）智能取名
 - **全要素渲染**：Point / LineString / Polygon / MultiGeometry，Style / StyleMap 解析，Leaflet 渲染
 - **图层树**：Folder 层级勾选、全开/全关/反选、名称筛选、点选缩放
 - **要素列表**：名称/描述搜索、按当前年份过滤、点选定位并弹窗
-- **时间轴**：TimeSpan / TimeStamp / ExtendedData 回退，拖动 + 跳转 + 预设区间
+- **时间轴**：TimeSpan / TimeStamp / ExtendedData 回退，另支持 CHGIS 等历史数据的数值年代字段（BEG_YR/END_YR 等自动识别，负数年=公元前），拖动 + 跳转 + 预设区间
 - **轨迹回放**：底栏「▶ 回放」，橙色动点沿原轨迹推进（turf 沿线插值）
 - **底图**：Esri 深灰/影像/地形/浅灰/街道、天地图（国家官方 WGS84，与数据坐标完全对齐，首次选择时填入免费 Key，仅存本机）、离线模式（世界陆块轮廓 + 自适应经纬网格，无网络可用，无任何政区表达）
 - **最近文件**：持久化授权，上限 10 条，底栏「最近」直达

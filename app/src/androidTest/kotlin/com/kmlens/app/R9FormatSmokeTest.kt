@@ -167,6 +167,36 @@ class R9FormatSmokeTest {
         }
     }
 
+    /**
+     * R13：CSV-WKT 几何列 + CHGIS 年代字段 → 时间轴全链路。
+     * QGIS「导出 CSV（WKT）」+ CHGIS BEG_YR/END_YR 是同一工作流的两个关键形态，
+     * 断言锁定：WKT 几何解析、年代启发式（featTime）映射 tb/te、负数年（公元前）保留。
+     */
+    @Test fun r13CsvWktWithYearsMapsToTimeline() {
+        val geo = CsvConverter.convert(
+            "name,geom,BEG_YR,END_YR\n" +
+                "A城,POINT (114.05 22.55),-221,1911\n" +
+                "B城,POINT (113.3 23.1),1912,1949\n"
+        ).geoJson
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            awaitKernel(scenario)
+            val raw = eval(
+                scenario,
+                "(function(){try{" +
+                    "window.__onKmlensFile('chgis.csv', " + JSONObject.quote(geo) + ");" +
+                    "return JSON.stringify({n:(typeof feats!=='undefined'?feats.length:-1)," +
+                    "times:(typeof feats!=='undefined'?feats.map(f=>f.name+':'+f.tb+'-'+f.te).join(';'):'')," +
+                    "hasTime:(typeof feats!=='undefined'&&feats.length?feats.some(f=>f.tb!=null):null)," +
+                    "err:(document.getElementById('err')||{}).textContent||null});" +
+                    "}catch(e){return JSON.stringify({err:e.message});}})()"
+            )
+            assertTrue("CSV-WKT 未渲染: $raw", raw.contains("\"n\":2"))
+            assertTrue("负数年丢失: $raw", raw.contains("A城:-221-1911"))
+            assertTrue("年代区间丢失: $raw", raw.contains("B城:1912-1949"))
+            assertTrue("时间轴未激活: $raw", raw.contains("\"hasTime\":true"))
+        }
+    }
+
     @Test fun r9GxTrackRendersAsLineWithTime() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             awaitKernel(scenario)

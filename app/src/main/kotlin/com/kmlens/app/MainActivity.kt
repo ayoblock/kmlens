@@ -28,6 +28,7 @@ import com.kmlens.domain.RecentEntry
 import com.kmlens.domain.ShpSidecar
 import com.kmlens.domain.ShpZipExtractor
 import com.kmlens.domain.TextCodec
+import com.kmlens.domain.WktParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -242,6 +243,12 @@ class MainActivity : AppCompatActivity() {
                         name.endsWith(".csv", ignoreCase = true) -> {
                             val r = CsvConverter.convert(TextCodec.decode(bytes).text)
                             note = "已載入 ${r.loaded} 點" + if (r.skipped > 0) "，跳過 ${r.skipped} 行" else ""
+                            r.geoJson
+                        }
+                        // R13：.wkt 文本文件（QGIS/CHGIS 生态，逐行 WKT → 任意类型几何）
+                        name.endsWith(".wkt", ignoreCase = true) -> {
+                            val r = WktParser.convertFile(TextCodec.decode(bytes).text)
+                            note = "已載入 ${r.loaded} 幾何" + if (r.skipped > 0) "，跳過 ${r.skipped} 行" else ""
                             r.geoJson
                         }
                         GeoJsonSeq.isSeqExt(name) ->

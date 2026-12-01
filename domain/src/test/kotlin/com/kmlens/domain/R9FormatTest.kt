@@ -1,6 +1,7 @@
 package com.kmlens.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -186,6 +187,45 @@ class CsvConverterTest {
         val r = CsvConverter.convert("lat,lon\n999,114\n22.5,114\n")
         assertEquals(1, r.loaded)
         assertEquals(1, r.skipped)
+    }
+
+    // ===== R13：WKT 几何列（QGIS 导出形态）=====
+
+    @Test fun `WKT 几何列嗅探并解析点`() {
+        val r = CsvConverter.convert("name,geom,BEG_YR,END_YR\nA城,POINT (114.05 22.55),-221,1911\n")
+        assertEquals(1, r.loaded)
+        assertTrue(r.geoJson.contains("\"type\":\"Point\""))
+        assertTrue(r.geoJson.contains("[114.05,22.55]"))
+        assertTrue(r.geoJson.contains("A城"))
+        // 几何列本身不入属性
+        assertFalse(r.geoJson.contains("POINT (114.05"))
+    }
+
+    @Test fun `WKT 多边形列与坏行计数`() {
+        // 含逗号的 WKT 必须带引号（RFC4180 / QGIS 导出形态）；未引号的逗号会破坏行结构按坏行跳过
+        val r = CsvConverter.convert(
+            "name,geom\n甲,\"POLYGON ((114 22, 115 22, 115 23, 114 22))\"\n乙,NOT WKT\n丙,\"LINESTRING (114 22, 115 23)\"\n"
+        )
+        assertEquals(2, r.loaded)
+        assertEquals(1, r.skipped)
+        assertTrue(r.geoJson.contains("\"type\":\"Polygon\""))
+        assertTrue(r.geoJson.contains("\"type\":\"LineString\""))
+    }
+
+    @Test fun `WKT 列与 BEG_YR 属性共存`() {
+        val r = CsvConverter.convert(
+            "name,the_geom,END_YR\n甲,POINT (114 22),1911\n"
+        )
+        assertEquals(1, r.loaded)
+        assertTrue(r.geoJson.contains("1911"))
+        assertFalse(r.geoJson.contains("the_geom\":"))
+    }
+
+    @Test fun `经纬列优先于 WKT 列（并存时不走 WKT）`() {
+        val r = CsvConverter.convert("name,lat,lon,geom\n甲,22.5,114.0,POINT (999 999)\n")
+        assertEquals(1, r.loaded)
+        assertTrue(r.geoJson.contains("[114,22.5]"))
+        assertFalse(r.geoJson.contains("[999,999]"))
     }
 }
 

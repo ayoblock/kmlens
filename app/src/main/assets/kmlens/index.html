@@ -925,6 +925,31 @@ function geoJsonLayers(g){
   return out;
 }
 
+/* 2t-7（R13）：要素年代启发式——属性缺 timespan_* 时扫描常见年代栏位（CHGIS BEG_YR/END_YR、START/END、YEAR 等） */
+function featTime(p){
+  const num = v => (typeof v === 'number') ? (Number.isFinite(v) ? v : null)
+                 : (v == null || v === '' ? null
+                 : (/^(-?\d{1,4})(\.\d+)?$/.test(String(v).trim()) ? parseFloat(String(v)) : null));
+  let b = decimalYear(p.timespan_begin), e = decimalYear(p.timespan_end);
+  if (b == null || e == null){
+    const BEG = ['beg_yr','begin_yr','begyr','yr_beg','year_beg','start','begin','from','起始年','開始年','开始年','始年'];
+    const END = ['end_yr','yr_end','year_end','endyr','stop','end','迄年','末年','结束年','結束年'];
+    const ONE = ['year','yr','年份','年代','纪年','紀年'];
+    const hit = (k, keys) => keys.some(x => k === x || k.startsWith(x));
+    for (const k of Object.keys(p)){
+      const nk = String(k).trim().toLowerCase();
+      const y = num(p[k]);
+      if (y == null) continue;
+      if (b == null && hit(nk, BEG)) b = y;
+      else if (e == null && hit(nk, END)) e = y;
+      else if (b == null && hit(nk, ONE)){ b = y; if (e == null) e = y; }
+    }
+  }
+  if (b != null && e != null && b > e){ const t = b; b = e; e = t; }
+  if (b != null && e == null) e = b;
+  if (e != null && b == null) b = e;
+  return {b, e};
+}
 function parseGeoJSON(j, fname){
   if (j.type !== 'FeatureCollection' || !Array.isArray(j.features))
     throw new Error('不是 FeatureCollection');
@@ -950,10 +975,11 @@ function parseGeoJSON(j, fname){
 
     const kind = /Polygon/.test(f.geometry.type) ? 'polygon'
                : (/Line/.test(f.geometry.type) ? 'line' : 'point');
+    const ft = featTime(p);   /* 2t-7（R13）：年代栏位启发式 */
     feats.push({
       key: 'g' + i, name: nm,
       desc: [p.desc, p.polity, p.region, p.note].filter(Boolean).join(' · '),
-      tb: decimalYear(p.timespan_begin), te: decimalYear(p.timespan_end),
+      tb: ft.b, te: ft.e,
       fg, folder: node, shown: true, kind,
       meta: p
     });

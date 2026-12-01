@@ -520,6 +520,45 @@ rep("""  #bmm button[aria-selected="true"] .dot{opacity:1}""",
 rep("""    map.eachLayer(l => { if (l !== baseLayer) map.removeLayer(l); });""",
 """    map.eachLayer(l => { if (l !== baseLayer && l !== baseAnno && l !== grat) map.removeLayer(l); });""", '2t-5')
 
+# 2t-7) featTime：要素年代启发式（R13）——属性中找数值年份列（CHGIS BEG_YR/END_YR 等）映射时间轴
+rep("""function parseGeoJSON(j, fname){""",
+"""/* 2t-7（R13）：要素年代启发式——属性缺 timespan_* 时扫描常见年代栏位（CHGIS BEG_YR/END_YR、START/END、YEAR 等） */
+function featTime(p){
+  const num = v => (typeof v === 'number') ? (Number.isFinite(v) ? v : null)
+                 : (v == null || v === '' ? null
+                 : (/^(-?\\d{1,4})(\\.\\d+)?$/.test(String(v).trim()) ? parseFloat(String(v)) : null));
+  let b = decimalYear(p.timespan_begin), e = decimalYear(p.timespan_end);
+  if (b == null || e == null){
+    const BEG = ['beg_yr','begin_yr','begyr','yr_beg','year_beg','start','begin','from','起始年','開始年','开始年','始年'];
+    const END = ['end_yr','yr_end','year_end','endyr','stop','end','迄年','末年','结束年','結束年'];
+    const ONE = ['year','yr','年份','年代','纪年','紀年'];
+    const hit = (k, keys) => keys.some(x => k === x || k.startsWith(x));
+    for (const k of Object.keys(p)){
+      const nk = String(k).trim().toLowerCase();
+      const y = num(p[k]);
+      if (y == null) continue;
+      if (b == null && hit(nk, BEG)) b = y;
+      else if (e == null && hit(nk, END)) e = y;
+      else if (b == null && hit(nk, ONE)){ b = y; if (e == null) e = y; }
+    }
+  }
+  if (b != null && e != null && b > e){ const t = b; b = e; e = t; }
+  if (b != null && e == null) e = b;
+  if (e != null && b == null) b = e;
+  return {b, e};
+}
+function parseGeoJSON(j, fname){""", '2t-7a')
+
+rep("""    feats.push({
+      key: 'g' + i, name: nm,
+      desc: [p.desc, p.polity, p.region, p.note].filter(Boolean).join(' · '),
+      tb: decimalYear(p.timespan_begin), te: decimalYear(p.timespan_end),""",
+"""    const ft = featTime(p);   /* 2t-7（R13）：年代栏位启发式 */
+    feats.push({
+      key: 'g' + i, name: nm,
+      desc: [p.desc, p.polity, p.region, p.note].filter(Boolean).join(' · '),
+      tb: ft.b, te: ft.e,""", '2t-7b')
+
 # hook 19-22
 hook = '''
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
@@ -937,6 +976,9 @@ for pat in ['kmlens_tdt_tk', 'buildGraticule', 'tdtmask', 'tdtLayer', 'ne110m_la
     if not re.search(pat, t): raise SystemExit('R11/R12 底图扩展补丁缺失: ' + pat)
 if "label:'天地图'" not in t or 'tianditu.gov.cn/DataServer' not in t:
     raise SystemExit('R11/R12 天地图条目/瓦片模板缺失')
+# R13：WKT/年代启发式补丁校验
+for pat in [r'function featTime\(', r'featTime\(p\)', r'tb: ft\.b, te: ft\.e']:
+    if not re.search(pat, t): raise SystemExit('R13 featTime 补丁缺失: ' + pat)
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

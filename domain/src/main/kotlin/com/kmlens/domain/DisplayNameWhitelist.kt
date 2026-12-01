@@ -10,7 +10,7 @@ package com.kmlens.domain
 object DisplayNameWhitelist {
     val ALLOWED_EXTENSIONS = setOf(
         "kml", "kmz", "xml", "txt", "geojson", "json", "gpkg", "zip",
-        "gpx", "csv", "geojsonl", "ndjson", "jsonl", "shp"
+        "gpx", "csv", "geojsonl", "ndjson", "jsonl", "shp", "wkt"
     )
 
     /** 返回 true 表示允许打开。null/空名/无扩展名 → 拒绝。 */

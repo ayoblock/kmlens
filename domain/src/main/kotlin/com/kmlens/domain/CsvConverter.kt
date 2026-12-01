@@ -27,6 +27,11 @@ object CsvConverter {
         "time", "timestamp", "datetime", "date", "日期", "时间", "時間", "日期时间", "日期時間"
     )
 
+    /** R13：WKT 几何列候选名（QGIS 导出默认常为 wkt/geom/geometry） */
+    private val WKT_NAMES = setOf(
+        "wkt", "wkt_geometry", "geom", "geometry", "the_geom", "shape"
+    )
+
     /** 表頭最多向前找的行數 */
     private const val HEADER_SCAN = 5
 
@@ -36,7 +41,8 @@ object CsvConverter {
         val combined: Boolean,
         val nameCol: Int?,
         val descCol: Int?,
-        val timeCol: Int?
+        val timeCol: Int?,
+        val wktCol: Int? = null
     )
 
     data class Result(val geoJson: String, val loaded: Int, val skipped: Int)
@@ -60,7 +66,20 @@ object CsvConverter {
             if (latIdx < 0) latIdx = norm.indexOfFirst { it in setOf("y", "ycoord", "y_coord") }
             if (lonIdx < 0) lonIdx = norm.indexOfFirst { it in setOf("x", "xcoord", "x_coord") }
         }
-        if (latIdx < 0 || lonIdx < 0) return null
+        if (latIdx < 0 || lonIdx < 0) {
+            // R13：无经纬列时退回 WKT 几何列（QGIS 导出 CSV 默认形态）
+            val wktIdx = norm.indexOfFirst { it in WKT_NAMES }
+            if (wktIdx >= 0) {
+                return Layout(
+                    latCol = -1, lonCol = -1, combined = false,
+                    nameCol = norm.indexOfFirst { it in NAME_NAMES }.takeIf { it >= 0 },
+                    descCol = norm.indexOfFirst { it in DESC_NAMES }.takeIf { it >= 0 },
+                    timeCol = norm.indexOfFirst { it in TIME_NAMES }.takeIf { it >= 0 },
+                    wktCol = wktIdx
+                )
+            }
+            return null
+        }
         return Layout(
             latCol = latIdx, lonCol = lonIdx, combined = false,
             nameCol = norm.indexOfFirst { it in NAME_NAMES }.takeIf { it >= 0 },
@@ -85,7 +104,7 @@ object CsvConverter {
             }
         }
         if (headerIdx < 0 || layout == null)
-            throw IllegalArgumentException("未找到經緯度列（支援 lat/lon、緯度/經度、y/x 或單列經緯度）")
+            throw IllegalArgumentException("未找到几何列（支援 lat/lon、y/x、單列經緯度或 WKT/geom 列）")
 
         val header = rows[headerIdx]
         val feats = ArrayList<String>()
@@ -95,14 +114,10 @@ object CsvConverter {
             val row = rows[i]
             if (row.all { it.isBlank() }) continue
             seq++
-            val pair = extractPair(row, layout)
-            if (pair == null) {
-                skipped++
-                continue
-            }
             val props = linkedMapOf<String, Any?>()
             for ((ci, cv) in row.withIndex()) {
                 if (ci >= header.size) continue
+                if (layout.wktCol != null && ci == layout.wktCol) continue   // R13：几何列不入属性弹窗
                 val key = header[ci].trim()
                 if (key.isEmpty()) continue
                 props[key] = cv.trim()
@@ -124,6 +139,21 @@ object CsvConverter {
                         props["timespan_end"] = y
                     }
                 }
+            }
+            if (layout.wktCol != null) {
+                // R13：WKT 几何列 → 任意类型几何
+                val wkt = row.getOrNull(layout.wktCol)?.trim().orEmpty()
+                val g = WktParser.parse(wkt)
+                if (g == null) {
+                    skipped++
+                    continue
+                }
+                feats.add(GeoJson.feature(g, props))
+                continue
+            }
+            val pair = extractPair(row, layout) ?: run {
+                skipped++
+                continue
             }
             feats.add(GeoJson.feature(GeoJson.point(pair[0], pair[1]), props))
         }

@@ -990,8 +990,8 @@ rep("""  $('bmwrap').style.display = 'block';
 """,
 """  $('bmwrap').style.display = 'block';
   $('zoombox').style.display = 'flex';
-  /* 2u（R18）：底图横排常驻，原下拉开合停用 */
-  $('bmm').hidden = false;
+  /* 2u（R18）/2v（R19）：底图形态由设置决定（平铺常驻 / 下拉收起） */
+  applyBmMode();
 """, '2u-6')
 
 # 2u-7) 钉住状态与 toggleSide 联动（body.side-open 驱动 zoombox 让位）
@@ -1041,6 +1041,246 @@ rep("""    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
 """    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
     /* 2u-9（R18b）：横排常驻，切换后不再收起（原下拉遗留 closeBasemapMenu 会隐藏 chip 栏） */
   });""", '2u-9')
+
+# ===== R19：设置与自定义底图（2v）=====
+
+# 2v-1) 缩放列尾加设置按钮
+rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+  </div>""",
+"""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+    <button id="setbtn" title="設置" style="font-size:13px">⚙</button>
+  </div>""", '2v-1')
+
+# 2v-2) 设置对话框样式（复用 tdt 对话框模式）+ 下拉形态 CSS
+rep("""  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
+"""  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 2v（R19）：设置对话框 */
+  #setmask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #setmask[hidden]{display:none}
+  #setdlg{width:min(440px,92vw);max-height:86vh;overflow:auto;background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #setdlg h3{margin:0 0 14px;font-size:16px;color:#e6edf3}
+  .setsec{margin-bottom:14px}
+  .setlab{font-size:12px;color:#8b949e;margin-bottom:8px;letter-spacing:.02em}
+  .setrow{display:flex;gap:8px}
+  .setrow button{flex:1;background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:8px;
+                 padding:8px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  .setrow button:hover{border-color:#3d7ef0;color:#fff}
+  .setrow button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .setdlg input{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;border-radius:8px;
+    color:#e6edf3;font-size:13px;padding:8px 10px;outline:none;margin-bottom:8px;font-family:inherit}
+  .setdlg input:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #setbmlist{margin-bottom:8px}
+  .bmrow{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #30363d;
+         border-radius:7px;margin-bottom:5px;font-size:12px;color:#c9d1d9}
+  .bmrow .bmrn{flex:0 0 auto;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bmrow .bmrh{flex:1 1 auto;color:#6e7681;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bmrow button{background:none;border:0;color:#f85149;cursor:pointer;font-size:12px;padding:0 2px;flex:0 0 auto}
+  .bmrow button:hover{color:#ff7b72}
+  #seterr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #seterr[hidden]{display:none}
+  #setdlg .btnrow{display:flex;gap:10px}
+  #bmadd{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+         border:none;border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  #bmadd:hover{filter:brightness(1.06)}
+  #setdlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
+  #setdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+
+  /* 2v（R19）：底图下拉形态（设置切换，默认平铺） */
+  body.bm-dropdown #bmbtn{display:flex;background:rgba(22,27,34,.92);color:#c9d1d9;border:1px solid #30363d;
+    border-radius:7px;padding:6px 10px;cursor:pointer;backdrop-filter:blur(6px);min-width:88px;text-align:left;
+    font-size:11.5px;align-items:center;justify-content:space-between;gap:6px}
+  body.bm-dropdown #bmbtn:hover{border-color:#3d7ef0;color:#fff}
+  body.bm-dropdown #bmm{position:absolute;left:0;top:calc(100% + 5px);flex-direction:column;flex-wrap:nowrap;
+    min-width:136px;box-shadow:0 10px 26px rgba(0,0,0,.5);background:rgba(22,27,34,.98)}
+  body.bm-dropdown #bmm button{width:100%;background:none;border:0;padding:5px 7px;border-radius:5px;font-size:12px}
+  body.bm-dropdown #bmm button:hover{background:#21262d;border-color:transparent;color:#fff}
+  body.bm-dropdown #bmm button[aria-selected="true"]{background:none;border-color:transparent;color:#7aa7ff}""", '2v-2')
+
+# 2v-3) 设置对话框 HTML（插在 tip 之前，tdt 对话框之后）
+rep("""<div id="tip"></div>""",
+"""<div id="setmask" hidden>
+  <div id="setdlg" role="dialog" aria-modal="true" aria-labelledby="setttl">
+    <h3 id="setttl">設置</h3>
+    <div class="setsec">
+      <div class="setlab">底圖切換形態</div>
+      <div class="setrow">
+        <button type="button" data-bmmode="tile">平鋪</button>
+        <button type="button" data-bmmode="dropdown">下拉</button>
+      </div>
+    </div>
+    <div class="setsec">
+      <div class="setlab">自訂 XYZ 底圖</div>
+      <div id="setbmlist"></div>
+      <input id="bmnmin" type="text" placeholder="名稱" maxlength="16" autocomplete="off">
+      <input id="bmurlin" type="text" placeholder="URL 模板（需含 {z}/{x}/{y}，可含 {s}）" autocomplete="off" spellcheck="false">
+      <input id="bmnzin" type="number" min="2" max="22" placeholder="最大層級（預設 18）">
+      <p id="seterr" hidden></p>
+      <div class="btnrow">
+        <button id="bmadd" type="button">新增底圖</button>
+        <button id="setno" type="button" class="ghost">關閉</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tip"></div>""", '2v-3')
+
+# 2v-4) setBasemap 通用分支：{s} 子域 + 自定义归属行
+rep("""  } else {
+    baseLayer = L.tileLayer(bm.url, {maxNativeZoom:bm.mnz, maxZoom:20, minZoom:2, attribution:ESRI_ATTR});
+    baseLayer.on('tileerror', onTileError);
+    baseLayer.addTo(map);
+    $('attr').innerHTML = ESRI_ATTR_HTML;
+  }""",
+"""  } else {
+    /* 2v（R19）：自訂 XYZ 支援 {s} 子域與自訂歸屬行 */
+    const lopts = {maxNativeZoom:bm.mnz, maxZoom:20, minZoom:2, attribution:ESRI_ATTR};
+    if (/\\{s\\}/i.test(bm.url)) lopts.subdomains = 'abc';
+    baseLayer = L.tileLayer(bm.url, lopts);
+    baseLayer.on('tileerror', onTileError);
+    baseLayer.addTo(map);
+    $('attr').innerHTML = bm.attr || ESRI_ATTR_HTML;
+  }""", '2v-4')
+
+# 2v-5) buildBasemapMenu：覆盖式绑定（增删重渲染不叠加监听）+ 下拉模式选完即收
+rep("""  m.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-bm]');
+    if (!btn) return;
+    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
+    /* 2u-9（R18b）：横排常驻，切换后不再收起（原下拉遗留 closeBasemapMenu 会隐藏 chip 栏） */
+  });""",
+"""  /* 2v（R19）：onclick 覆蓋式綁定——自訂底圖增刪重渲染不疊加監聽；下拉模式選完即收 */
+  m.onclick = e => {
+    const btn = e.target.closest('button[data-bm]');
+    if (!btn) return;
+    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
+    if (bmMode === 'dropdown') $('bmm').hidden = true;
+  };""", '2v-5')
+
+# 2v-6) 设置与自定义底图 JS（hook 末尾追加，顶层同步执行：loadCustomBms 先于 init 的 buildBasemapMenu）
+rep('</script>\n</body>',
+"""/* ===================== 24. 設置與自訂底圖（R19，2v） ===================== */
+let bmMode = 'tile';
+try { if (localStorage.getItem('kmlens_bmmode') === 'dropdown') bmMode = 'dropdown'; } catch(e){}
+
+function loadCustomBms(){
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem('kmlens_custom_bms') || '[]'); } catch(e){}
+  if (!Array.isArray(list)) list = [];
+  for (const c of list){
+    if (!c || !c.label || !c.url) continue;
+    if (!/^https?:\\/\\//i.test(c.url)) continue;
+    if (!/\\{z\\}/i.test(c.url) || !/\\{x\\}/i.test(c.url) || !/\\{y\\}/i.test(c.url)) continue;
+    let host = String(c.label);
+    try { host = new URL(c.url).host; } catch(e){}
+    BASEMAPS.push({ id:String(c.id || ('c' + Date.now() + Math.floor(Math.random()*1e6))),
+                    label:String(c.label).slice(0, 16), url:String(c.url),
+                    mnz:isFinite(+c.mnz) ? Math.max(2, Math.min(22, +c.mnz)) : 18,
+                    custom:true, attr:'自訂底圖 · ' + host });
+  }
+}
+function saveCustomBms(){
+  try {
+    localStorage.setItem('kmlens_custom_bms',
+      JSON.stringify(BASEMAPS.filter(b => b.custom).map(b => ({id:b.id, label:b.label, url:b.url, mnz:b.mnz}))));
+  } catch(e){}
+}
+function applyBmMode(){
+  const dd = bmMode === 'dropdown';
+  document.body.classList.toggle('bm-dropdown', dd);
+  $('bmm').hidden = dd;   /* 平鋪常駐；下拉收起待點開 */
+}
+function renderBmModeBtns(){
+  document.querySelectorAll('#setdlg button[data-bmmode]').forEach(b =>
+    b.classList.toggle('on', b.dataset.bmmode === bmMode));
+}
+function renderSettingsBms(){
+  $('setbmlist').innerHTML = BASEMAPS.filter(b => b.custom).map(b =>
+    '<div class="bmrow"><span class="bmrn">' + esc(b.label) + '</span>' +
+    '<span class="bmrh">' + esc(b.attr || '') + '</span>' +
+    '<button type="button" data-del="' + esc(b.id) + '" title="刪除">✕</button></div>').join('');
+}
+function openSettings(){ $('setmask').hidden = false; renderBmModeBtns(); renderSettingsBms(); }
+function closeSettings(){ $('setmask').hidden = true; }
+function addCustomBm(){
+  const err = $('seterr');
+  const fail = msg => { err.textContent = msg; err.hidden = false; };
+  const label = $('bmnmin').value.trim();
+  const url = $('bmurlin').value.trim();
+  const mnzin = parseInt($('bmnzin').value, 10);
+  err.hidden = true;
+  if (!label){ fail('請填名稱'); return; }
+  if (!/^https?:\\/\\//i.test(url)){ fail('URL 需以 http(s):// 開頭'); return; }
+  if (!/\\{z\\}/i.test(url) || !/\\{x\\}/i.test(url) || !/\\{y\\}/i.test(url)){
+    fail('URL 模板需同時含 {z}、{x}、{y}'); return;
+  }
+  const mnz = isFinite(mnzin) ? Math.max(2, Math.min(22, mnzin)) : 18;
+  let host = label;
+  try { host = new URL(url).host; } catch(e){}
+  BASEMAPS.push({ id:'c' + Date.now() + Math.floor(Math.random()*1e6), label, url, mnz, custom:true, attr:'自訂底圖 · ' + host });
+  saveCustomBms();
+  buildBasemapMenu();
+  $('bmnmin').value = ''; $('bmurlin').value = ''; $('bmnzin').value = '';
+  renderSettingsBms();
+  STATUS('已新增自訂底圖：' + label);
+}
+function delCustomBm(id){
+  const idx = BASEMAPS.findIndex(b => b.id === id);
+  if (idx < 0) return;
+  const curId = BASEMAPS[bmIndex] ? BASEMAPS[bmIndex].id : null;
+  BASEMAPS.splice(idx, 1);
+  saveCustomBms();
+  buildBasemapMenu();
+  if (curId === id){
+    setBasemap(0);
+  } else {
+    const ni = BASEMAPS.findIndex(b => b.id === curId);
+    if (ni >= 0) bmIndex = ni;
+  }
+  renderSettingsBms();
+  STATUS('已刪除自訂底圖');
+}
+function wireSettings(){
+  $('setbtn').onclick = openSettings;
+  $('setno').onclick = closeSettings;
+  $('setmask').addEventListener('click', e => { if (e.target === $('setmask')) closeSettings(); });
+  document.querySelectorAll('#setdlg button[data-bmmode]').forEach(b => {
+    b.onclick = () => {
+      bmMode = b.dataset.bmmode;
+      try { localStorage.setItem('kmlens_bmmode', bmMode); } catch(e){}
+      applyBmMode();
+      renderBmModeBtns();
+      STATUS(bmMode === 'dropdown' ? '底圖切換：下拉式' : '底圖切換：平鋪式');
+    };
+  });
+  $('bmadd').onclick = addCustomBm;
+  $('setbmlist').addEventListener('click', e => {
+    const d = e.target.closest('button[data-del]');
+    if (d) delCustomBm(d.dataset.del);
+  });
+  $('setdlg').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && document.activeElement && document.activeElement.tagName === 'INPUT') addCustomBm();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setmask').hidden) closeSettings(); });
+  /* 下拉模式开合（平铺模式 bmbtn 隐藏，无副作用）；点击外部关闭仅下拉模式生效 */
+  $('bmbtn').onclick = e => {
+    e.stopPropagation();
+    if (bmMode !== 'dropdown') return;
+    $('bmm').hidden = !$('bmm').hidden;
+  };
+  document.addEventListener('click', e => {
+    if (bmMode === 'dropdown' && !$('bmm').hidden && !$('bmwrap').contains(e.target)) $('bmm').hidden = true;
+  });
+  loadCustomBms();
+  applyBmMode();
+}
+wireSettings();
+</script>
+</body>""", '2v-6')
 
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
@@ -1113,6 +1353,16 @@ for pat in [r'body\.side-open #zoombox\{right:312px\}', r'kmlens_sidepin', r'let
     if not re.search(pat, t): raise SystemExit('R18 UI 重排补丁缺失: ' + pat)
 if re.search(r'setBasemap\(BASEMAPS\.findIndex[^)]*\)\);\s*closeBasemapMenu\(\)', t):
     raise SystemExit('R18b：底图切换后 closeBasemapMenu 遗留调用未清除')
+# R19：设置与自定义底图补丁校验
+for pat in [r'id="setbtn"', r'id="setmask"', r'kmlens_bmmode', r'kmlens_custom_bms',
+            r'function applyBmMode', r'function loadCustomBms', r'function delCustomBm',
+            r'body\.bm-dropdown #bmm\{position:absolute', r"lopts\.subdomains = 'abc'",
+            r"bm\.attr \|\| ESRI_ATTR_HTML", r'wireSettings\(\);']:
+    if not re.search(pat, t): raise SystemExit('R19 设置/自订底图补丁缺失: ' + pat)
+if "m.addEventListener('click'" in t.split('function buildBasemapMenu')[1].split('function ')[0]:
+    raise SystemExit('R19：buildBasemapMenu 仍用 addEventListener（重渲染会叠加监听）')
+if re.search(r"applyBmMode\(\);\s*$", t, re.M) is None:
+    raise SystemExit('R19：applyBmMode 未接线')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

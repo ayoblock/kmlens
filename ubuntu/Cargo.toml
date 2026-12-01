@@ -1,0 +1,22 @@
+[package]
+name = "kmlens"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Kmlens desktop viewer: WebKitGTK kernel + GDAL format adapter"
+license = "MIT"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }
+webkit6 = "0.6.1"
+javascriptcore6 = "0.6"
+glib = "0.22"
+gio = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+encoding_rs = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+strip = true

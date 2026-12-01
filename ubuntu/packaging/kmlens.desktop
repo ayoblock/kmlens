@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Kmlens
+GenericName=地图数据查看器
+Comment=KML/KMZ/GeoJSON/GPKG/GPX/CSV/shp/GML 快速查看
+Exec=kmlens %F
+TryExec=kmlens
+Terminal=false
+Categories=Science;Geography;Viewer;
+MimeType=application/vnd.google-earth.kml+xml;application/vnd.google-earth.kmz;application/geo+json;application/geopackage+sqlite;application/gpx+xml;application/gml+xml;
+Icon=kmlens
+StartupNotify=true

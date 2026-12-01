@@ -1,0 +1,511 @@
+//! 格式分发与转换层（L0 + L1）。
+//!
+//! 路由规则：
+//! - 直接喂内核文本：kml / xml / txt / geojson / json / geojsonl / ndjson / jsonl
+//!   （内核 `parseData` 按 `<` 前缀判 KML，按扩展名判 GeoJSONSeq，其余按 JSON）
+//! - KMZ：zip 内按 KmzEntrySelector 语义选 doc.kml / 最大 .kml 条目，喂 KML 文本
+//! - 其余（gpkg / gpx / gml / topojson / esrijson / mif / mid / tab / sqlite / db /
+//!   vrt / shp / zip / csv / wkt）：经系统 ogr2ogr 统一转 EPSG:4326 GeoJSON 后喂内核。
+//!   GDAL 版本无关地覆盖 L1 全部格式，无需自写解析器。
+
+use crate::codec::decode_text;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// KMZ 解压护栏（对齐 Android KmzExtractor）。
+const MAX_ENTRY_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_ENTRIES: usize = 512;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    Direct,
+    Kmz,
+    Gdal { csv_opts: bool },
+    WktWrap,
+}
+
+/// 桌面端放行扩展名（Android 白名单 + L1 扩展）。
+pub const DESKTOP_EXTENSIONS: &[&str] = &[
+    "kml", "kmz", "xml", "txt", "geojson", "json", "gpkg", "zip",
+    "gpx", "csv", "geojsonl", "ndjson", "jsonl", "shp", "wkt",
+    // L1（GDAL 适配）
+    "gml", "topojson", "esrijson", "mif", "mid", "tab", "sqlite", "db", "vrt",
+];
+
+/// 按扩展名定路由。`x.shp.zip` 的扩展名是 `zip`，归 Gdal。
+pub fn route(name: &str) -> Option<Route> {
+    let ext = extension(name)?;
+    Some(match ext.as_str() {
+        "kml" | "xml" | "txt" | "geojson" | "json" | "geojsonl" | "ndjson" | "jsonl" => Route::Direct,
+        "kmz" => Route::Kmz,
+        "wkt" => Route::WktWrap,
+        "csv" => Route::Gdal { csv_opts: true },
+        "gpkg" | "gpx" | "gml" | "topojson" | "esrijson" | "mif" | "mid" | "tab"
+        | "sqlite" | "db" | "vrt" | "shp" | "zip" => Route::Gdal { csv_opts: false },
+        _ => return None,
+    })
+}
+
+fn extension(name: &str) -> Option<String> {
+    let dot = name.rfind('.')?;
+    if dot == 0 || dot == name.len() - 1 {
+        return None;
+    }
+    Some(name[dot + 1..].to_ascii_lowercase())
+}
+
+pub fn allow(name: &str) -> bool {
+    match extension(name) {
+        Some(ext) => DESKTOP_EXTENSIONS.contains(&ext.as_str()),
+        None => false,
+    }
+}
+
+/// 一次打开的产出：喂给内核的文件名、载荷文本、原始路径（最近文件用）、可选提示。
+pub struct Loaded {
+    pub name: String,
+    pub payload: String,
+    pub path: String,
+    pub note: Option<String>,
+}
+
+fn file_stem(name: &str) -> String {
+    let dot = name.rfind('.').unwrap_or(name.len());
+    name[..dot].to_string()
+}
+
+/// 总入口：路径 → Loaded。错误消息面向用户（经内核 ERR 显示）。
+pub fn load_file(path: &Path) -> Result<Loaded, String> {
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .ok_or_else(|| "无效路径".to_string())?;
+    if !allow(&name) {
+        return Err(format!("不支持的文件类型：{name}"));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
+    let path_str = path.to_string_lossy().into_owned();
+    match route(&name).expect("allow 已过滤") {
+        Route::Direct => {
+            let (text, charset) = decode_text(&bytes);
+            let note = note_charset(&name, charset);
+            Ok(Loaded { name, payload: text, path: path_str, note })
+        }
+        Route::Kmz => {
+            let (entry, text) = extract_kmz(&bytes)?;
+            let _ = entry;
+            Ok(Loaded { name, payload: text, path: path_str, note: None })
+        }
+        Route::WktWrap => {
+            let (text, _) = decode_text(&bytes);
+            let r = convert_wkt(&name, &text)?;
+            let note = combine_notes(&[r.note, count_note(&r.payload)]);
+            Ok(Loaded {
+                name: feed_name(&name),
+                payload: r.payload,
+                path: path_str,
+                note,
+            })
+        }
+        Route::Gdal { csv_opts } => {
+            let r = convert_gdal(path, csv_opts)?;
+            let note = combine_notes(&[r.note, count_note(&r.payload)]);
+            Ok(Loaded {
+                name: feed_name(&name),
+                payload: r.payload,
+                path: path_str,
+                note,
+            })
+        }
+    }
+}
+
+fn count_note(payload: &str) -> Option<String> {
+    count_features(payload).map(|n| format!("已載入 {n} 要素"))
+}
+
+fn combine_notes(notes: &[Option<String>]) -> Option<String> {
+    let joined: Vec<&str> = notes.iter().flatten().map(|s| s.as_str()).collect();
+    if joined.is_empty() { None } else { Some(joined.join("，")) }
+}
+
+/// GDAL 路线的产物名：保留原名主体 + `.geojson`（内核按 JSON 解析）。
+fn feed_name(name: &str) -> String {
+    format!("{}.geojson", file_stem(name))
+}
+
+fn note_charset(name: &str, charset: &str) -> Option<String> {
+    if charset == "UTF-8" { None } else { Some(format!("{name}：{charset} 解碼")) }
+}
+
+// ============ KMZ ============
+
+/// 返回 (条目名, KML 文本)。选择逻辑对齐 KmzEntrySelector：
+/// 优先 basename 恰为 doc.kml，否则 .kml 条目中取最大。
+pub fn extract_kmz(bytes: &[u8]) -> Result<(String, String), String> {
+    let reader = std::io::Cursor::new(bytes);
+    let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("KMZ 打開失敗：{e}"))?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(format!("KMZ 條目數超過 {MAX_ENTRIES}"));
+    }
+    let mut best: Option<(String, u64)> = None;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i).map_err(|e| format!("KMZ 條目讀取失敗：{e}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().to_string();
+        let base = name.rsplit('/').next().unwrap_or(&name).to_ascii_lowercase();
+        if !base.ends_with(".kml") {
+            continue;
+        }
+        let size = entry.size();
+        if size > MAX_ENTRY_BYTES {
+            return Err(format!("KMZ 條目過大：{name}"));
+        }
+        let better = match &best {
+            None => true,
+            Some((cur, cur_size)) => {
+                let cur_base = cur.rsplit('/').next().unwrap_or(cur).to_ascii_lowercase();
+                if cur_base == "doc.kml" {
+                    false
+                } else if base == "doc.kml" {
+                    true
+                } else {
+                    size > *cur_size
+                }
+            }
+        };
+        if better {
+            best = Some((name, size));
+        }
+    }
+    let (sel, _) = best.ok_or_else(|| "KMZ 內沒有可用的 .kml 條目".to_string())?;
+    let mut entry = zip.by_name(&sel).map_err(|e| format!("KMZ 條目讀取失敗：{e}"))?;
+    let mut data = Vec::with_capacity(entry.size() as usize);
+    entry.read_to_end(&mut data).map_err(|e| format!("KMZ 解壓失敗：{e}"))?;
+    let (text, _) = decode_text(&data);
+    Ok((sel, text))
+}
+
+// ============ GDAL（ogr2ogr 子进程）============
+
+/// CSV 驱动 open options（对齐 Android CsvConverter 的列名嗅探语义）。
+/// 注意：GDAL 3.10+ 已把 WKT 列探测选项更名为 `GEOM_POSSIBLE_NAMES`。
+pub const CSV_OPEN_OPTIONS: &[&str] = &[
+    "X_POSSIBLE_NAMES=lon,LON,long,longitude,Longitude,x,X,east,easting",
+    "Y_POSSIBLE_NAMES=lat,LAT,latitude,Latitude,y,Y,north,northing",
+    "GEOM_POSSIBLE_NAMES=wkt,WKT,geom,geometry,the_geom,shape,GEOMETRY",
+    "KEEP_GEOM_COLUMNS=NO",
+];
+
+/// GDAL 转换结果：载荷 + 可选提示（无 CRS 降级等）。
+pub struct GdalResult {
+    pub payload: String,
+    pub note: Option<String>,
+}
+
+/// ogr2ogr → EPSG:4326 GeoJSON。多图层源（如 GPKG 的点+线）逐层转换后合并为
+/// 单个 FeatureCollection，并给每个要素注入 `layer` 属性（供内核命名启发式使用）。
+/// 图层未声明坐标系时不做重投影（对齐 Android ShpSidecar「默认 4326 + 提示」纪律）。
+/// zip 直开失败时回退 /vsizip/ 包内首个 .shp（generic zip 形态 shapefile）。
+pub fn convert_gdal(input: &Path, csv_opts: bool) -> Result<GdalResult, String> {
+    let (target, layers) = match list_layers(input) {
+        Ok(r) => (input.to_path_buf(), r),
+        Err(e) => {
+            let is_zip = input
+                .extension()
+                .map(|x| x.eq_ignore_ascii_case("zip"))
+                .unwrap_or(false);
+            if !is_zip {
+                return Err(e);
+            }
+            let inner = first_shp_in_zip(input)?;
+            let vsi = PathBuf::from(format!("/vsizip/{}{}", input.display(), inner));
+            let layers = list_layers(&vsi)?;
+            (vsi, layers)
+        }
+    };
+    let mut features: Vec<serde_json::Value> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    let mut no_crs = false;
+    for (layer, has_crs) in &layers {
+        if !has_crs {
+            no_crs = true;
+        }
+        match ogr2ogr_layer(&target, Some(layer), *has_crs, csv_opts) {
+            Ok(text) => {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                    if let Some(feats) = v.get("features").and_then(|f| f.as_array()) {
+                        for mut feat in feats.clone() {
+                            inject_layer(&mut feat, layer);
+                            features.push(feat);
+                        }
+                    }
+                }
+            }
+            Err(e) => errors.push(format!("[{layer}] {e}")),
+        }
+    }
+    if features.is_empty() {
+        return Err(format!(
+            "GDAL 轉換失敗（{} 層均無輸出）：{}",
+            layers.len(),
+            first_lines(&errors.join("；"), 3)
+        ));
+    }
+    let note = if no_crs {
+        Some("部分圖層未聲明座標系，已按原始座標處理".to_string())
+    } else {
+        None
+    };
+    let fc = serde_json::json!({ "type": "FeatureCollection", "features": features });
+    Ok(GdalResult { payload: fc.to_string(), note })
+}
+
+/// zip 包内首个 .shp 条目（以 '/' 开头的归档内路径）。
+fn first_shp_in_zip(zip_path: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(zip_path).map_err(|e| format!("無法讀取 zip：{e}"))?;
+    let reader = std::io::Cursor::new(&bytes);
+    let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("zip 打開失敗：{e}"))?;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i).map_err(|e| format!("zip 條目讀取失敗：{e}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().to_string();
+        let base = name.rsplit('/').next().unwrap_or(&name).to_ascii_lowercase();
+        if base.ends_with(".shp") {
+            return Ok(format!("/{name}"));
+        }
+    }
+    Err("壓縮包內未找到 shapefile（.shp）".to_string())
+}
+
+/// 列出数据源图层名与是否声明了坐标系（GDAL 3.7+ 的 `ogrinfo -json`）。
+fn list_layers(input: &Path) -> Result<Vec<(String, bool)>, String> {
+    let out = Command::new("ogrinfo")
+        .arg("-json")
+        .arg(input)
+        .output()
+        .map_err(|e| format!("無法調用 ogrinfo：{e}（請安裝 gdal-bin）"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("GDAL 打開失敗：{}", first_lines(err.trim(), 3)));
+    }
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .map_err(|e| format!("ogrinfo 輸出解析失敗：{e}"))?;
+    let layers = v
+        .get("layers")
+        .and_then(|l| l.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|l| {
+                    let name = l.get("name")?.as_str()?.to_string();
+                    let has_crs = l
+                        .get("geometryFields")
+                        .and_then(|g| g.as_array())
+                        .and_then(|g| g.first())
+                        .map(|g| {
+                            g.get("coordinateSystem")
+                                .map(|c| !c.is_null())
+                                .unwrap_or(false)
+                        })
+                        .unwrap_or(false);
+                    Some((name, has_crs))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(layers)
+}
+
+/// 单层（或未列层）转换：ogr2ogr → stdout GeoJSON 文本。
+/// `has_crs` 为假时不传 -t_srs（无声明坐标系，避免 GDAL 硬失败）。
+fn ogr2ogr_layer(
+    input: &Path,
+    layer: Option<&str>,
+    has_crs: bool,
+    csv_opts: bool,
+) -> Result<String, String> {
+    let mut cmd = Command::new("ogr2ogr");
+    cmd.arg("-f").arg("GeoJSON")
+        .arg("/vsistdout/")
+        .arg(input);
+    if let Some(l) = layer {
+        cmd.arg(l);
+    }
+    if has_crs {
+        cmd.arg("-t_srs").arg("EPSG:4326");
+    }
+    cmd.arg("-q");
+    if csv_opts {
+        for oo in CSV_OPEN_OPTIONS {
+            cmd.arg("-oo").arg(oo);
+        }
+    }
+    let out = cmd.output().map_err(|e| format!("無法調用 ogr2ogr：{e}（請安裝 gdal-bin）"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(first_lines(err.trim(), 3));
+    }
+    String::from_utf8(out.stdout)
+        .map(|s| s.trim().to_string())
+        .map_err(|_| "GDAL 輸出不是合法 UTF-8".to_string())
+}
+
+/// 给要素属性注入 layer 名（无 properties 或非对象时跳过）。
+fn inject_layer(feat: &mut serde_json::Value, layer: &str) {
+    if let Some(props) = feat.get_mut("properties").and_then(|p| p.as_object_mut()) {
+        props.entry("layer".to_string()).or_insert(serde_json::Value::String(layer.to_string()));
+    }
+}
+
+fn first_lines(s: &str, n: usize) -> String {
+    s.lines().take(n).collect::<Vec<_>>().join("；")
+}
+
+/// GeoJSON 要素计数；解析失败或超大载荷返回 None（不影响喂入）。
+pub fn count_features(geojson: &str) -> Option<usize> {
+    let v: serde_json::Value = serde_json::from_str(geojson).ok()?;
+    v.get("features")?.as_array().map(|a| a.len())
+}
+
+// ============ .wkt → CSV 包装 ============
+
+/// WKT 关键字（对齐 WktParser 的「无关键字行忽略」纪律）。
+const WKT_KEYWORDS: &[&str] = &[
+    "POINT", "LINESTRING", "POLYGON", "MULTIPOINT", "MULTILINESTRING", "MULTIPOLYGON", "GEOMETRYCOLLECTION",
+];
+
+fn line_wkt_body(line: &str) -> Option<&str> {
+    let t = line.trim();
+    if t.is_empty() {
+        return None;
+    }
+    // 容忍「id<TAB>WKT」前缀形态（WktParser.convertFile 语义）
+    let body = match t.split_once('\t') {
+        Some((_, after)) => after.trim(),
+        None => t,
+    };
+    let head = body.split(['(', ' ']).next().unwrap_or("").to_ascii_uppercase();
+    if WKT_KEYWORDS.iter().any(|k| head == *k) {
+        Some(body)
+    } else {
+        None
+    }
+}
+
+/// 把逐行 WKT 文本包装成单列 WKT 的 CSV 临时文件，交给 GDAL CSV 驱动转换。
+pub fn convert_wkt(name: &str, text: &str) -> Result<GdalResult, String> {
+    let rows: Vec<&str> = text.lines().filter_map(line_wkt_body).collect();
+    if rows.is_empty() {
+        return Err(format!("{name}：沒有可解析的 WKT 幾何行"));
+    }
+    let mut csv = String::from("wkt\n");
+    for body in &rows {
+        // RFC4180：含逗号的 WKT 必须带引号；内部引号翻倍
+        csv.push('"');
+        csv.push_str(&body.replace('"', "\"\""));
+        csv.push_str("\"\n");
+    }
+    let mut tmp = std::env::temp_dir();
+    tmp.push(format!("kmlens-wkt-{}-{}.csv", std::process::id(), file_stem(name)));
+    std::fs::write(&tmp, csv).map_err(|e| format!("WKT 臨時檔寫入失敗：{e}"))?;
+    let result = convert_gdal(&tmp, true);
+    let _ = std::fs::remove_file(&tmp);
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn route_mapping() {
+        assert_eq!(route("a.KML"), Some(Route::Direct));
+        assert_eq!(route("a.geojsonl"), Some(Route::Direct));
+        assert_eq!(route("a.kmz"), Some(Route::Kmz));
+        assert_eq!(route("a.wkt"), Some(Route::WktWrap));
+        assert_eq!(route("a.csv"), Some(Route::Gdal { csv_opts: true }));
+        assert_eq!(route("a.gpkg"), Some(Route::Gdal { csv_opts: false }));
+        assert_eq!(route("x.shp.zip"), Some(Route::Gdal { csv_opts: false }));
+        assert_eq!(route("a.exe"), None);
+        assert_eq!(route("noext"), None);
+        assert_eq!(route(".hidden"), None);
+    }
+
+    #[test]
+    fn allow_list() {
+        assert!(allow("a.tab"));
+        assert!(allow("a.sqlite"));
+        assert!(allow("a.mif"));
+        assert!(!allow("a.exe"));
+        assert!(!allow("a"));
+    }
+
+    #[test]
+    fn feed_name_keeps_stem() {
+        assert_eq!(feed_name("深圳.gpkg"), "深圳.geojson");
+        assert_eq!(feed_name("x.shp.zip"), "x.shp.geojson");
+    }
+
+    #[test]
+    fn wkt_body_detects_keywords() {
+        assert_eq!(line_wkt_body("POINT (1 2)"), Some("POINT (1 2)"));
+        assert_eq!(line_wkt_body("1\tPOINT (1 2)"), Some("POINT (1 2)"));
+        assert_eq!(line_wkt_body("multipolygon EMPTY"), Some("multipolygon EMPTY"));
+        assert_eq!(line_wkt_body("hello world"), None);
+        assert_eq!(line_wkt_body(""), None);
+    }
+
+    #[test]
+    fn kmz_picks_doc_kml() {
+        // 用 zip crate 现造一个 KMZ：doc.kml 与另一个更大的 .kml
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+            w.start_file("layers/other.kml", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"<kml></kml>").unwrap();
+            w.start_file("doc.kml", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"<kml><name>doc</name></kml>").unwrap();
+            w.finish().unwrap();
+        }
+        let bytes = buf.into_inner();
+        let (sel, text) = extract_kmz(&bytes).unwrap();
+        assert!(sel.ends_with("doc.kml"));
+        assert!(text.contains("doc"));
+    }
+
+    #[test]
+    fn kmz_falls_back_to_largest() {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+            w.start_file("small.kml", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"<kml>a</kml>").unwrap();
+            w.start_file("big.kml", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"<kml>bbbbbbbbbbbbbbbbbbbb</kml>").unwrap();
+            w.finish().unwrap();
+        }
+        let (sel, _) = extract_kmz(&buf.into_inner()).unwrap();
+        assert!(sel.ends_with("big.kml"));
+    }
+
+    #[test]
+    fn kmz_rejects_no_kml() {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+            w.start_file("readme.txt", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"nope").unwrap();
+            w.finish().unwrap();
+        }
+        assert!(extract_kmz(&buf.into_inner()).is_err());
+    }
+}
+

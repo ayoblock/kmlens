@@ -462,5 +462,11 @@ class MainActivity : AppCompatActivity() {
         fun openRecent(uri: String) {
             runOnUiThread { openByUri(Uri.parse(uri), persistRecents = false) }
         }
+
+        /** R14：清空最近檔案列表 */
+        @JavascriptInterface
+        fun clearRecents() {
+            prefs.edit().remove(KEY_RECENTS).apply()
+        }
     }
 }

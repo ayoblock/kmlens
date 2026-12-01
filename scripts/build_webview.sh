@@ -604,6 +604,18 @@ window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };
       row.addEventListener('click', () => { box.remove(); KmlensHost.openRecent(it.uri); });
       menu.appendChild(row);
     });
+    /* R14：清除全部最近檔案 */
+    const clr = document.createElement('button');
+    clr.textContent = '清除全部';
+    clr.style.cssText = 'display:block;width:100%;margin-top:6px;background:none;border:1px solid #30363d;color:#f85149;padding:6px;border-radius:6px;cursor:pointer';
+    clr.addEventListener('mouseenter', () => clr.style.background = '#21262d');
+    clr.addEventListener('mouseleave', () => clr.style.background = 'none');
+    clr.addEventListener('click', () => {
+      if (window.KmlensHost && window.KmlensHost.clearRecents) KmlensHost.clearRecents();
+      box.remove();
+      STATUS('已清空最近檔案');
+    });
+    menu.appendChild(clr);
     const close = document.createElement('button');
     close.textContent = '關閉';
     close.style.cssText = 'display:block;width:100%;margin-top:6px;background:#21262d;border:1px solid #30363d;color:#9aa4b2;padding:6px;border-radius:6px;cursor:pointer';
@@ -833,8 +845,8 @@ function xdPlain(pm){
 }
 
 /* ---------- 23.4b 要素命名启发式（R9：shapefile 的 DBF 欄位名多樣） ---------- */
-/* 優先順序：p.name → 常见名称欄位（大小寫不敏感）→ 第一個非空文字欄位 → 編號 */
-const NAME_KEYS = ['name', 'title', 'label', 'nam', 'nname', 'name_chn', 'name_chinese',
+/* 優先順序：p.name → NAME_CH 等常见名称欄位（大小寫不敏感；R14 起中文欄位列首位）→ 第一個非空文字欄位 → 編號 */
+const NAME_KEYS = ['name_ch', 'name', 'title', 'label', 'nam', 'nname', 'name_chn', 'name_chinese',
                    '名稱', '名稱繁體', '名', '標題', '标题', 'objname', 'objectname',
                    'alias', 'text', 'caption', 'station', 'place', 'locname', 'geoname'];
 function featName(p, i){
@@ -950,7 +962,8 @@ leftover = re.findall(r"https://(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudfla
 if leftover:
     raise SystemExit('仍有 %d 处 CDN js/css 引用未替换' % len(leftover))
 for pat in [r'\./leaflet/leaflet\.js', r'data/sample\.kml', r'__onKmlensFile',
-            r'recentsbtn', r'KmlensHost\.pickFile']:
+            r'recentsbtn', r'KmlensHost\.pickFile', r'KmlensHost\.clearRecents',
+            r"'name_ch'"]:
     if not re.search(pat, t): raise SystemExit('替换未生效或桥接补丁缺失: ' + pat)
 missing = [m for m in ['buildOpenFolders','placemarkKind','turf\\.min\\.js','shp\\.min\\.js',
                        'loadZipShapefile','startReplay','playbtn','getCenter\\(\\), z,']

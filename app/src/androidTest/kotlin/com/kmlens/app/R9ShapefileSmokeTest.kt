@@ -93,7 +93,9 @@ class R9ShapefileSmokeTest {
                         "b:featName({YZ_LABEL:'雲南府'},1)," +
                         "c:featName({STATION_NAME:'驛站'},2)," +
                         "d:featName({SRC:'PA_1903',YZ_ID:1},3)," +
-                        "e:featName({},4)})"
+                        "e:featName({},4)," +
+                        "f:featName({NAME_PY:'Baode Zhou',NAME_CH:'保德州'},5)," +
+                        "g:featName({name:'Eng',NAME_CH:'中文'},6)})"
                 ) { v ->
                     result.set(v)
                     latch.countDown()
@@ -107,6 +109,9 @@ class R9ShapefileSmokeTest {
             assertTrue("*_NAME 欄位未採用: $raw", raw.contains("\"c\":\"驛站\""))
             assertTrue("首個文字欄位未採用: $raw", raw.contains("\"d\":\"PA_1903\""))
             assertTrue("空屬性應回退序號: $raw", raw.contains("\"e\":\"要素 5\""))
+            // R14：NAME_CH 优先于拼音 NAME_PY 与後綴欄位（p.name 直接名仍為最高優先，R9 既有設計）
+            assertTrue("NAME_CH 未優先於 NAME_PY: $raw", raw.contains("\"f\":\"保德州\""))
+            assertTrue("直接 name 應保持最高優先: $raw", raw.contains("\"g\":\"Eng\""))
         }
     }
 

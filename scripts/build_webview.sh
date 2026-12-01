@@ -166,7 +166,7 @@ rep("""  syncFolders();
   fitAll();
 """, '2n')
 
-# 2o) pickItem 收回侧栏
+# 2o) pickItem 收回侧栏（R18 起受钉住守卫）
 rep("""function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
@@ -175,7 +175,7 @@ rep("""function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
   buildFeature(f);
-  toggleSide(false);
+  if (!sidePinned) toggleSide(false);
 """, '2o')
 
 # 2q) R7 保持缩放层级
@@ -204,8 +204,8 @@ rep("""  map = L.map('map', {
     center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
     zoomControl:false, attributionControl:false, preferCanvas:true
   });
-  /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理） */
-  map.on('click', () => { if (typeof toggleSide === 'function') toggleSide(false); });
+  /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理）；R18 钉住时不停用 */
+  map.on('click', () => { if (typeof toggleSide === 'function' && !sidePinned) toggleSide(false); });
 """, '2r')
 
 # ===== R9：格式扩展内核补丁（2s）=====
@@ -651,7 +651,7 @@ function buildFeature(f){
   if (!parts.length) return null;               /* 無幾何，如純表格 */
   const fg = L.featureGroup(parts);
   fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});
-  fg.on('click', () => toggleSide(false));
+  fg.on('click', () => { if (!sidePinned) toggleSide(false); });   /* R18：钉住时要素点击不收起 */
   f.fg = fg;
   if (f.shown && f.folder.checked) f.folder.group.addLayer(fg);
   return fg;
@@ -912,6 +912,127 @@ window.__onKmlensShapefile = function(name, shpB64, dbfB64, cpg, prj){
 '''
 rep('</script>\n</body>', hook + '\n</script>\n</body>', 'hook')
 
+# ===== R18：UI 重排（2u）——缩放/侧栏列右移、底图横排平铺、图层列钉住 =====
+
+# 2u-1) zoombox 移右上；侧栏开启时向左让位（288+12+12=312），随开合动画平移
+rep("""  #zoombox{position:absolute;top:12px;left:12px;z-index:900;display:none;flex-direction:column;gap:5px}""",
+"""  /* 2u（R18）：缩放/侧栏按钮列移至右上，侧栏开启时让位 */
+  #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px;
+           transition:right .22s cubic-bezier(.2,.7,.3,1)}
+  body.side-open #zoombox{right:312px}""", '2u-1')
+
+# 2u-2) bmwrap/bmm 横排化：下拉按钮隐藏，bmm 改常驻 chip 行（可换行）
+rep("""  #bmwrap{position:absolute;top:12px;left:52px;z-index:900;font-size:11.5px;display:none}
+  #bmbtn{background:rgba(22,27,34,.92);color:#c9d1d9;border:1px solid #30363d;border-radius:7px;
+         padding:6px 10px;cursor:pointer;backdrop-filter:blur(6px);min-width:88px;text-align:left;
+         font-size:11.5px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #bmbtn:hover{border-color:#3d7ef0;color:#fff}
+  #bmm{position:absolute;left:0;top:calc(100% + 5px);min-width:136px;padding:5px;
+       background:rgba(22,27,34,.98);border:1px solid #30363d;border-radius:8px;
+       box-shadow:0 10px 26px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
+  #bmm[hidden]{display:none}
+  #bmm button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;
+              background:none;border:0;color:#c9d1d9;padding:5px 7px;border-radius:5px;
+              cursor:pointer;font-size:12px;font-family:inherit}
+  #bmm button:hover{background:#21262d;color:#fff}
+  #bmm button[aria-selected="true"]{color:#7aa7ff}
+  #bmm .dot{width:6px;height:6px;border-radius:50%;background:#3d7ef0;opacity:0;flex:0 0 auto}
+  #bmm button[aria-selected="true"] .dot{opacity:1}""",
+"""  /* 2u（R18）：底图切换改左上角横向平铺 chips（原下拉改常驻横排，窄窗自动换行） */
+  #bmwrap{position:absolute;top:12px;left:12px;z-index:900;font-size:11.5px;display:none;
+          max-width:calc(100% - 60px)}
+  #bmbtn{display:none}
+  #bmm{position:static;display:flex;flex-wrap:wrap;gap:4px;padding:4px;
+       background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:8px;
+       backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #bmm[hidden]{display:none}
+  #bmm button{display:flex;align-items:center;gap:5px;width:auto;text-align:left;
+              background:rgba(255,255,255,.04);border:1px solid #30363d;color:#c9d1d9;
+              padding:3px 9px;border-radius:6px;cursor:pointer;font-size:11.5px;
+              font-family:inherit;white-space:nowrap}
+  #bmm button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+  #bmm button[aria-selected="true"]{color:#fff;background:#1f6feb;border-color:#1f6feb}
+  #bmm .dot{width:6px;height:6px;border-radius:50%;background:#fff;opacity:0;flex:0 0 auto}
+  #bmm button[aria-selected="true"] .dot{opacity:1}""", '2u-2')
+
+# 2u-3) 窄窗媒体查询：侧栏宽度变化时 zoombox 让位量同步
+rep("""  @media (max-width:820px){ #side{width:82vw;max-width:320px} }""",
+"""  @media (max-width:820px){
+    #side{width:82vw;max-width:320px}
+    body.side-open #zoombox{right:calc(min(82vw,320px) + 24px)}
+  }""", '2u-3')
+
+# 2u-4) 钉住按钮高亮样式
+rep("""  .sidehd button:hover{color:#e6edf7}""",
+"""  .sidehd button:hover{color:#e6edf7}
+  /* 2u（R18）：钉住态高亮 */
+  #sidepin.on{color:#7aa7ff}""", '2u-4')
+
+# 2u-5) 侧栏头部加钉住按钮（✕ 保留：手动收起不受钉住限制）
+rep("""      <button id="sideclose" title="收起">✕</button>""",
+"""      <span style="display:flex;gap:2px;align-items:center">
+        <button id="sidepin" title="釘住圖層列：開啟後點擊地圖/要素不再自動收起">📌</button>
+        <button id="sideclose" title="收起">✕</button>
+      </span>""", '2u-5')
+
+# 2u-6) 底图横排常驻：原下拉开合逻辑停用（bmbtn 已 display:none）
+rep("""  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';
+
+  $('bmbtn').onclick = e => {
+    e.stopPropagation();
+    $('bmm').hidden ? openBasemapMenu() : closeBasemapMenu();
+  };
+  document.addEventListener('click', e => {
+    if (!$('bmwrap').contains(e.target)) closeBasemapMenu();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBasemapMenu(); });
+""",
+"""  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';
+  /* 2u（R18）：底图横排常驻，原下拉开合停用 */
+  $('bmm').hidden = false;
+""", '2u-6')
+
+# 2u-7) 钉住状态与 toggleSide 联动（body.side-open 驱动 zoombox 让位）
+rep("""function toggleSide(open){
+  const s = $('side');
+  if (typeof open === 'boolean') s.classList.toggle('hide', !open);
+  else s.classList.toggle('hide');
+  setTimeout(() => { sparkDirty = true; sparkDraw(); }, 240);
+}""",
+"""/* 2u（R18）：侧栏钉住——钉住时地图空白点击/要素点击/列表跳转不再自动收起（✕ 手动收起不受限） */
+let sidePinned = false;
+try { sidePinned = localStorage.getItem('kmlens_sidepin') === '1'; } catch(e){}
+function applySideOpen(){
+  document.body.classList.toggle('side-open', !$('side').classList.contains('hide'));
+}
+function toggleSide(open){
+  const s = $('side');
+  if (typeof open === 'boolean') s.classList.toggle('hide', !open);
+  else s.classList.toggle('hide');
+  applySideOpen();
+  setTimeout(() => { sparkDirty = true; sparkDraw(); }, 240);
+}""", '2u-7')
+
+# 2u-8) 钉住按钮接线 + 启动时恢复钉住态与让位布局
+rep("""  $('sidetoggle').onclick = () => toggleSide(true);
+  $('sideclose').onclick  = () => toggleSide(false);
+""",
+"""  $('sidetoggle').onclick = () => toggleSide(true);
+  $('sideclose').onclick  = () => toggleSide(false);
+  /* 2u（R18）：钉住切换（状态持久化 localStorage） */
+  const sp = $('sidepin');
+  sp.classList.toggle('on', sidePinned);
+  sp.onclick = () => {
+    sidePinned = !sidePinned;
+    try { localStorage.setItem('kmlens_sidepin', sidePinned ? '1' : '0'); } catch(e){}
+    sp.classList.toggle('on', sidePinned);
+    STATUS(sidePinned ? '圖層列已釘住' : '圖層列已取消釘住');
+  };
+  applySideOpen();
+""", '2u-8')
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -969,12 +1090,18 @@ missing = [m for m in ['buildOpenFolders','placemarkKind','turf\\.min\\.js','shp
                        'loadZipShapefile','startReplay','playbtn','getCenter\\(\\), z,']
            if not re.search(m, t)]
 if missing: raise SystemExit('R3 懒渲染/回放补丁缺失: ' + ', '.join(missing))
-if not re.search(r'buildFeature\(f\);\s*toggleSide\(false\);', t):
-    raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效')
-if not re.search(r"fg\.on\('click', \(\) => toggleSide\(false\)\);", t):
-    raise SystemExit('R5 buildFeature 点击收回补丁未生效')
-if not re.search(r"map\.on\('click', \(\) => \{ if \(typeof toggleSide === 'function'\) toggleSide\(false\); \}\);", t):
-    raise SystemExit('R8 空白点击关闭侧栏补丁未生效')
+if not re.search(r'buildFeature\(f\);\s*if \(!sidePinned\) toggleSide\(false\);', t):
+    raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效（R18 钉住守卫）')
+if not re.search(r"fg\.on\('click', \(\) => \{ if \(!sidePinned\) toggleSide\(false\); \}\);", t):
+    raise SystemExit('R5 buildFeature 点击收回补丁未生效（R18 钉住守卫）')
+if not re.search(r"map\.on\('click', \(\) => \{ if \(typeof toggleSide === 'function' && !sidePinned\) toggleSide\(false\); \}\);", t):
+    raise SystemExit('R8 空白点击关闭侧栏补丁未生效（R18 钉住守卫）')
+# R18：UI 重排补丁校验（缩放列右移 / 底图横排 / 侧栏钉住）
+for pat in [r'body\.side-open #zoombox\{right:312px\}', r'kmlens_sidepin', r'let sidePinned',
+            r'function applySideOpen', r'id="sidepin"', r'#bmbtn\{display:none\}',
+            r"sp\.classList\.toggle\('on', sidePinned\)", r"\$\('bmm'\)\.hidden = false",
+            r'min\(82vw,320px\) \+ 24px']:
+    if not re.search(pat, t): raise SystemExit('R18 UI 重排补丁缺失: ' + pat)
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

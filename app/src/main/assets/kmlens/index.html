@@ -51,6 +51,8 @@
   .sidehd button{background:none;border:0;color:#6e7681;cursor:pointer;font-size:13px;
                  padding:2px 4px;flex:0 0 auto;line-height:1}
   .sidehd button:hover{color:#e6edf7}
+  /* 2u（R18）：钉住态高亮 */
+  #sidepin.on{color:#7aa7ff}
 
   #sparkwrap{flex:0 0 auto;padding:7px 12px 2px;cursor:ew-resize;position:relative}
   #spark{display:block;width:100%;height:30px}
@@ -151,21 +153,21 @@
   #attr a{color:#6e7681}
 
   /* ===== 浮動控件 ===== */
-  #bmwrap{position:absolute;top:12px;left:52px;z-index:900;font-size:11.5px;display:none}
-  #bmbtn{background:rgba(22,27,34,.92);color:#c9d1d9;border:1px solid #30363d;border-radius:7px;
-         padding:6px 10px;cursor:pointer;backdrop-filter:blur(6px);min-width:88px;text-align:left;
-         font-size:11.5px;display:flex;align-items:center;justify-content:space-between;gap:6px}
-  #bmbtn:hover{border-color:#3d7ef0;color:#fff}
-  #bmm{position:absolute;left:0;top:calc(100% + 5px);min-width:136px;padding:5px;
-       background:rgba(22,27,34,.98);border:1px solid #30363d;border-radius:8px;
-       box-shadow:0 10px 26px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
+  /* 2u（R18）：底图切换改左上角横向平铺 chips（原下拉改常驻横排，窄窗自动换行） */
+  #bmwrap{position:absolute;top:12px;left:12px;z-index:900;font-size:11.5px;display:none;
+          max-width:calc(100% - 60px)}
+  #bmbtn{display:none}
+  #bmm{position:static;display:flex;flex-wrap:wrap;gap:4px;padding:4px;
+       background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:8px;
+       backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
   #bmm[hidden]{display:none}
-  #bmm button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;
-              background:none;border:0;color:#c9d1d9;padding:5px 7px;border-radius:5px;
-              cursor:pointer;font-size:12px;font-family:inherit}
-  #bmm button:hover{background:#21262d;color:#fff}
-  #bmm button[aria-selected="true"]{color:#7aa7ff}
-  #bmm .dot{width:6px;height:6px;border-radius:50%;background:#3d7ef0;opacity:0;flex:0 0 auto}
+  #bmm button{display:flex;align-items:center;gap:5px;width:auto;text-align:left;
+              background:rgba(255,255,255,.04);border:1px solid #30363d;color:#c9d1d9;
+              padding:3px 9px;border-radius:6px;cursor:pointer;font-size:11.5px;
+              font-family:inherit;white-space:nowrap}
+  #bmm button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+  #bmm button[aria-selected="true"]{color:#fff;background:#1f6feb;border-color:#1f6feb}
+  #bmm .dot{width:6px;height:6px;border-radius:50%;background:#fff;opacity:0;flex:0 0 auto}
   #bmm button[aria-selected="true"] .dot{opacity:1}
   /* 2t（R11）：天地图 Key 对话框 */
   #tdtmask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
@@ -192,7 +194,10 @@
     border-radius:8px;padding:10px 0;font-size:14px;cursor:pointer}
   #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
 
-  #zoombox{position:absolute;top:12px;left:12px;z-index:900;display:none;flex-direction:column;gap:5px}
+  /* 2u（R18）：缩放/侧栏按钮列移至右上，侧栏开启时让位 */
+  #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px;
+           transition:right .22s cubic-bezier(.2,.7,.3,1)}
+  body.side-open #zoombox{right:312px}
   #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
@@ -240,7 +245,10 @@
        display:flex;align-items:center;justify-content:center;background:rgba(31,111,235,.18);
        border:3px dashed #1f6feb;color:#e6edf7;font-size:18px}
 
-  @media (max-width:820px){ #side{width:82vw;max-width:320px} }
+  @media (max-width:820px){
+    #side{width:82vw;max-width:320px}
+    body.side-open #zoombox{right:calc(min(82vw,320px) + 24px)}
+  }
 </style>
 </head>
 <body>
@@ -268,7 +276,10 @@
         <span class="lab">當前要素</span><b id="sidecount">0</b>
         <span class="ds" id="dsname">—</span>
       </span>
-      <button id="sideclose" title="收起">✕</button>
+      <span style="display:flex;gap:2px;align-items:center">
+        <button id="sidepin" title="釘住圖層列：開啟後點擊地圖/要素不再自動收起">📌</button>
+        <button id="sideclose" title="收起">✕</button>
+      </span>
     </div>
 
     <div id="sparkwrap" title="按住並左右拖動以調整年份">
@@ -485,28 +496,31 @@ let sparkData = null, sparkDirty = true, SW = -1;
     center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
     zoomControl:false, attributionControl:false, preferCanvas:true
   });
-  /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理） */
-  map.on('click', () => { if (typeof toggleSide === 'function') toggleSide(false); });
+  /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理）；R18 钉住时不停用 */
+  map.on('click', () => { if (typeof toggleSide === 'function' && !sidePinned) toggleSide(false); });
 
   buildBasemapMenu();
   setBasemap(0);
   $('bmwrap').style.display = 'block';
   $('zoombox').style.display = 'flex';
-
-  $('bmbtn').onclick = e => {
-    e.stopPropagation();
-    $('bmm').hidden ? openBasemapMenu() : closeBasemapMenu();
-  };
-  document.addEventListener('click', e => {
-    if (!$('bmwrap').contains(e.target)) closeBasemapMenu();
-  });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBasemapMenu(); });
+  /* 2u（R18）：底图横排常驻，原下拉开合停用 */
+  $('bmm').hidden = false;
 
   $('zin').onclick  = () => map.zoomIn();
   $('zout').onclick = () => map.zoomOut();
   $('zfit').onclick = () => fitAll();
   $('sidetoggle').onclick = () => toggleSide(true);
   $('sideclose').onclick  = () => toggleSide(false);
+  /* 2u（R18）：钉住切换（状态持久化 localStorage） */
+  const sp = $('sidepin');
+  sp.classList.toggle('on', sidePinned);
+  sp.onclick = () => {
+    sidePinned = !sidePinned;
+    try { localStorage.setItem('kmlens_sidepin', sidePinned ? '1' : '0'); } catch(e){}
+    sp.classList.toggle('on', sidePinned);
+    STATUS(sidePinned ? '圖層列已釘住' : '圖層列已取消釘住');
+  };
+  applySideOpen();
 
   wireTabs();
   wireTreeTools();
@@ -1354,7 +1368,7 @@ function pickItem(k){
   const f = byKey.get(k);
   if (!f) return;
   buildFeature(f);
-  toggleSide(false);
+  if (!sidePinned) toggleSide(false);
   selKey = k;
 
   /* 展開並勾選其所在資料夾 */
@@ -1889,10 +1903,17 @@ function wireListTools(){
   $('onlycur').addEventListener('change', refreshList);
 }
 
+/* 2u（R18）：侧栏钉住——钉住时地图空白点击/要素点击/列表跳转不再自动收起（✕ 手动收起不受限） */
+let sidePinned = false;
+try { sidePinned = localStorage.getItem('kmlens_sidepin') === '1'; } catch(e){}
+function applySideOpen(){
+  document.body.classList.toggle('side-open', !$('side').classList.contains('hide'));
+}
 function toggleSide(open){
   const s = $('side');
   if (typeof open === 'boolean') s.classList.toggle('hide', !open);
   else s.classList.toggle('hide');
+  applySideOpen();
   setTimeout(() => { sparkDirty = true; sparkDraw(); }, 240);
 }
 
@@ -2040,7 +2061,7 @@ function buildFeature(f){
   if (!parts.length) return null;               /* 無幾何，如純表格 */
   const fg = L.featureGroup(parts);
   fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});
-  fg.on('click', () => toggleSide(false));
+  fg.on('click', () => { if (!sidePinned) toggleSide(false); });   /* R18：钉住时要素点击不收起 */
   f.fg = fg;
   if (f.shown && f.folder.checked) f.folder.group.addLayer(fg);
   return fg;

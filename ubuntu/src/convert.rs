@@ -1,14 +1,18 @@
-//! 格式分发与转换层（L0 + L1）。
+//! 格式分发与转换层（L0 + L1 + L2 栅格 + L3 QGIS 工程）。
 //!
 //! 路由规则：
 //! - 直接喂内核文本：kml / xml / txt / geojson / json / geojsonl / ndjson / jsonl
 //!   （内核 `parseData` 按 `<` 前缀判 KML，按扩展名判 GeoJSONSeq，其余按 JSON）
 //! - KMZ：zip 内按 KmzEntrySelector 语义选 doc.kml / 最大 .kml 条目，喂 KML 文本
-//! - 其余（gpkg / gpx / gml / topojson / esrijson / mif / mid / tab / sqlite / db /
+//! - 矢量（gpkg / gpx / gml / topojson / esrijson / mif / mid / tab / sqlite / db /
 //!   vrt / shp / zip / csv / wkt）：经系统 ogr2ogr 统一转 EPSG:4326 GeoJSON 后喂内核。
 //!   GDAL 版本无关地覆盖 L1 全部格式，无需自写解析器。
+//! - L2 栅格：tif/tiff（含 COG）走 raster::load_geotiff；mbtiles 走 raster::load_mbtiles
+//! - L3：qgs / qgz 展开为图层清单（矢量→GDAL，栅格→L2，WMS→tileLayer）
 
 use crate::codec::decode_text;
+use crate::qgis::{self, QgsLayer};
+use crate::raster::{self, RasterLayer};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,14 +27,21 @@ pub enum Route {
     Kmz,
     Gdal { csv_opts: bool },
     WktWrap,
+    Tiff,
+    Mbtiles,
+    Qgis { zipped: bool },
 }
 
-/// 桌面端放行扩展名（Android 白名单 + L1 扩展）。
+/// 桌面端放行扩展名（Android 白名单 + L1 + L2/L3 扩展）。
 pub const DESKTOP_EXTENSIONS: &[&str] = &[
     "kml", "kmz", "xml", "txt", "geojson", "json", "gpkg", "zip",
     "gpx", "csv", "geojsonl", "ndjson", "jsonl", "shp", "wkt",
     // L1（GDAL 适配）
     "gml", "topojson", "esrijson", "mif", "mid", "tab", "sqlite", "db", "vrt",
+    // L2 栅格（tif 覆盖 COG）
+    "tif", "tiff", "mbtiles",
+    // L3 QGIS 工程
+    "qgs", "qgz",
 ];
 
 /// 按扩展名定路由。`x.shp.zip` 的扩展名是 `zip`，归 Gdal。
@@ -41,6 +52,10 @@ pub fn route(name: &str) -> Option<Route> {
         "kmz" => Route::Kmz,
         "wkt" => Route::WktWrap,
         "csv" => Route::Gdal { csv_opts: true },
+        "tif" | "tiff" => Route::Tiff,
+        "mbtiles" => Route::Mbtiles,
+        "qgs" => Route::Qgis { zipped: false },
+        "qgz" => Route::Qgis { zipped: true },
         "gpkg" | "gpx" | "gml" | "topojson" | "esrijson" | "mif" | "mid" | "tab"
         | "sqlite" | "db" | "vrt" | "shp" | "zip" => Route::Gdal { csv_opts: false },
         _ => return None,
@@ -70,13 +85,21 @@ pub struct Loaded {
     pub note: Option<String>,
 }
 
+/// 打开产物：矢量喂内核 `__onKmlensFile`，栅格由宿主挂 L.imageOverlay / L.tileLayer，
+/// QGIS 工程展开为多个子产物。
+pub enum Product {
+    Vector(Loaded),
+    Raster { name: String, layer: RasterLayer, path: String, note: Option<String> },
+    Multi { path: String, items: Vec<Product>, note: Option<String> },
+}
+
 fn file_stem(name: &str) -> String {
     let dot = name.rfind('.').unwrap_or(name.len());
     name[..dot].to_string()
 }
 
-/// 总入口：路径 → Loaded。错误消息面向用户（经内核 ERR 显示）。
-pub fn load_file(path: &Path) -> Result<Loaded, String> {
+/// 总入口：路径 → Product。错误消息面向用户（经内核 ERR 显示）。
+pub fn load_file(path: &Path) -> Result<Product, String> {
     let name = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -84,39 +107,132 @@ pub fn load_file(path: &Path) -> Result<Loaded, String> {
     if !allow(&name) {
         return Err(format!("不支持的文件类型：{name}"));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
     let path_str = path.to_string_lossy().into_owned();
-    match route(&name).expect("allow 已过滤") {
+    let r = route(&name).expect("allow 已过滤");
+    match r {
+        Route::Tiff => {
+            let layer = raster::load_geotiff(path)?;
+            Ok(Product::Raster { name: file_stem(&name), layer, path: path_str, note: None })
+        }
+        Route::Mbtiles => {
+            let layer = raster::load_mbtiles(path)?;
+            Ok(Product::Raster { name: file_stem(&name), layer, path: path_str, note: None })
+        }
+        Route::Qgis { zipped } => load_qgis_project(path, zipped, &name, path_str),
+        _ => Ok(Product::Vector(load_routed(path, &name, r)?)),
+    }
+}
+
+/// QGIS 工程 → Multi 产物：逐层分发（矢量 ogr / 栅格 gdal / WMS / delimitedtext）。
+fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) -> Result<Product, String> {
+    let xml = qgis::read_project(path, zipped)?;
+    let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let layers = qgis::parse_layers(&xml);
+    if layers.is_empty() {
+        return Err(format!("{name}：未找到可用的圖層（maplayer）"));
+    }
+    let mut items: Vec<Product> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    for l in &layers {
+        match resolve_qgis_layer(l, &base) {
+            Ok(p) => items.push(p),
+            Err(e) => errors.push(format!("[{}] {e}", l.name)),
+        }
+    }
+    if items.is_empty() {
+        return Err(format!("{name}：{layers_len} 層全部失敗：{errs}", layers_len = layers.len(), errs = errors.join("；")));
+    }
+    let note = if errors.is_empty() {
+        Some(format!("已載入 {} / {} 層", items.len(), layers.len()))
+    } else {
+        Some(format!("已載入 {} / {} 層；未載入：{}", items.len(), layers.len(), errors.join("；")))
+    };
+    Ok(Product::Multi { path: path_str, items, note })
+}
+
+/// 单个 QGIS 图层 → Product（矢量 / 栅格 / WMS / delimitedtext）。
+fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
+    match l.provider.as_str() {
+        "ogr" => {
+            let p = qgis::resolve_path(&l.datasource, base)?;
+            let display = format!("{}.geojson", l.name);
+            Ok(Product::Vector(load_ogr(&p, &display)?))
+        }
+        "gdal" => {
+            let p = qgis::resolve_path(&l.datasource, base)?;
+            let fname = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let layer = match route(&fname) {
+                Some(Route::Tiff) => raster::load_geotiff(&p)?,
+                Some(Route::Mbtiles) => raster::load_mbtiles(&p)?,
+                _ => return Err(format!("暫不支援的柵格格式：{fname}")),
+            };
+            Ok(Product::Raster { name: l.name.clone(), layer, path: p.to_string_lossy().into_owned(), note: None })
+        }
+        "wms" => {
+            let layer = qgis::parse_wms(&l.datasource)?;
+            Ok(Product::Raster { name: l.name.clone(), layer, path: String::new(), note: None })
+        }
+        "delimitedtext" => {
+            let p = qgis::parse_delimitedtext(&l.datasource)
+                .ok_or_else(|| format!("暫不支援的資料源：{}", l.datasource))?;
+            let display = format!("{}.geojson", l.name);
+            Ok(Product::Vector(load_ogr(&p, &display)?))
+        }
+        other => Err(format!("暫不支援提供程序 {other}")),
+    }
+}
+
+/// 按源文件扩展名路由的矢量层加载（QGIS ogr 层用），内核显示名由 display 指定。
+fn load_ogr(path: &Path, display: &str) -> Result<Loaded, String> {
+    let fname = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .ok_or_else(|| "无效路径".to_string())?;
+    let r = route(&fname).ok_or_else(|| format!("暫不支援的矢量格式：{fname}"))?;
+    let mut loaded = load_routed(path, &fname, r)?;
+    loaded.name = display.to_string();
+    Ok(loaded)
+}
+
+/// 按既有路由执行读取/转换（name 用于错误消息与 feed_name）。
+fn load_routed(path: &Path, name: &str, r: Route) -> Result<Loaded, String> {
+    let path_str = path.to_string_lossy().into_owned();
+    match r {
         Route::Direct => {
+            let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
             let (text, charset) = decode_text(&bytes);
-            let note = note_charset(&name, charset);
-            Ok(Loaded { name, payload: text, path: path_str, note })
+            let note = note_charset(name, charset);
+            Ok(Loaded { name: name.to_string(), payload: text, path: path_str, note })
         }
         Route::Kmz => {
-            let (entry, text) = extract_kmz(&bytes)?;
-            let _ = entry;
-            Ok(Loaded { name, payload: text, path: path_str, note: None })
+            let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
+            let (_, text) = extract_kmz(&bytes)?;
+            Ok(Loaded { name: name.to_string(), payload: text, path: path_str, note: None })
         }
         Route::WktWrap => {
+            let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
             let (text, _) = decode_text(&bytes);
-            let r = convert_wkt(&name, &text)?;
-            let note = combine_notes(&[r.note, count_note(&r.payload)]);
+            let r2 = convert_wkt(name, &text)?;
+            let note = combine_notes(&[r2.note, count_note(&r2.payload)]);
             Ok(Loaded {
-                name: feed_name(&name),
-                payload: r.payload,
+                name: feed_name(name),
+                payload: r2.payload,
                 path: path_str,
                 note,
             })
         }
         Route::Gdal { csv_opts } => {
-            let r = convert_gdal(path, csv_opts)?;
-            let note = combine_notes(&[r.note, count_note(&r.payload)]);
+            let r2 = convert_gdal(path, csv_opts)?;
+            let note = combine_notes(&[r2.note, count_note(&r2.payload)]);
             Ok(Loaded {
-                name: feed_name(&name),
-                payload: r.payload,
+                name: feed_name(name),
+                payload: r2.payload,
                 path: path_str,
                 note,
             })
+        }
+        Route::Tiff | Route::Mbtiles | Route::Qgis { .. } => {
+            unreachable!("栅格与 QGIS 路由在 load_file 分层处理")
         }
     }
 }
@@ -431,6 +547,11 @@ mod tests {
         assert_eq!(route("a.csv"), Some(Route::Gdal { csv_opts: true }));
         assert_eq!(route("a.gpkg"), Some(Route::Gdal { csv_opts: false }));
         assert_eq!(route("x.shp.zip"), Some(Route::Gdal { csv_opts: false }));
+        assert_eq!(route("a.tif"), Some(Route::Tiff));
+        assert_eq!(route("a.TIFF"), Some(Route::Tiff));
+        assert_eq!(route("a.mbtiles"), Some(Route::Mbtiles));
+        assert_eq!(route("a.qgs"), Some(Route::Qgis { zipped: false }));
+        assert_eq!(route("a.qgz"), Some(Route::Qgis { zipped: true }));
         assert_eq!(route("a.exe"), None);
         assert_eq!(route("noext"), None);
         assert_eq!(route(".hidden"), None);

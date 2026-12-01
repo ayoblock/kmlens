@@ -6,8 +6,10 @@
 //!   `getRecents` 同步返回由 DocumentStart 注入的 `__kmlensRecents` 变量，
 //!   宿主在最近文件变化后用 evaluate_javascript 刷新该变量。
 //! - 宿主 → 内核：`__onKmlensFile(name, payload)`（`__onKmlensShapefile` /
-//!   `__onKmlensCancel` 桌面端不触发）、`ERR(msg)` 提示。
-//! - 内核资产经自定义 `kmlens://app/` scheme 供相对路径 fetch 使用。
+//!   `__onKmlensCancel` 桌面端不触发）、`ERR(msg)` 提示；L2 栅格经
+//!   evaluate_javascript 直接调页面主世界的 `L.imageOverlay` / `L.tileLayer`。
+//! - 内核资产经自定义 `kmlens://app/` scheme 供相对路径 fetch 使用；
+//!   L2 栅格经 `kmlens://raster/`（PNG）与 `kmlens://mbtiles/`（瓦片）供给。
 //!
 //! 线程模型：文件读取/ogr2ogr 在工作线程；结果经 `MainContext::invoke` 回主线程。
 //! 主线程通过 `Application::default → active_window → child` 反查 WebView，
@@ -16,6 +18,8 @@
 
 mod codec;
 mod convert;
+mod qgis;
+mod raster;
 mod recents;
 
 use gtk::gio;
@@ -32,12 +36,14 @@ const SCHEME_PREFIX: &str = "kmlens://app/";
 const KERNEL_ENTRY: &str = "kmlens://app/index.html";
 const BG_COLOR: &str = "#0D1117";
 
-/// 打开对话框的过滤器模式（L0 + L1）。
+/// 打开对话框的过滤器模式（L0 + L1 + L2 + L3）。
 const OPEN_PATTERNS: &[&str] = &[
     "*.kml", "*.kmz", "*.geojson", "*.json", "*.geojsonl", "*.ndjson", "*.jsonl",
     "*.gpkg", "*.gpx", "*.csv", "*.wkt", "*.shp", "*.shp.zip", "*.zip",
     "*.gml", "*.topojson", "*.esrijson", "*.tab", "*.mif", "*.mid",
     "*.sqlite", "*.db", "*.vrt",
+    "*.tif", "*.tiff", "*.mbtiles",
+    "*.qgs", "*.qgz",
 ];
 
 static READY: AtomicBool = AtomicBool::new(false);
@@ -80,17 +86,55 @@ fn main() -> glib::ExitCode {
 
 fn run_convert_cli(path: &Path) -> glib::ExitCode {
     match convert::load_file(path) {
-        Ok(loaded) => {
-            println!("{}", loaded.payload);
-            if let Some(note) = loaded.note {
-                eprintln!("{note}");
+        Ok(product) => match product {
+            convert::Product::Vector(loaded) => {
+                println!("{}", loaded.payload);
+                if let Some(note) = loaded.note {
+                    eprintln!("{note}");
+                }
             }
-            glib::ExitCode::SUCCESS
-        }
+            other => {
+                // 栅格/工程无文本载荷：输出 JSON 摘要供冒烟断言
+                println!("{}", summarize(&other));
+            }
+        },
         Err(e) => {
             eprintln!("{e}");
-            glib::ExitCode::FAILURE
+            return glib::ExitCode::FAILURE;
         }
+    }
+    glib::ExitCode::SUCCESS
+}
+
+/// CLI 摘要（--convert 用于非矢量产物）：产物类型 + 名称 + 关键参数。
+fn summarize(p: &convert::Product) -> String {
+    match p {
+        convert::Product::Vector(l) => serde_json::json!({
+            "kind": "vector", "name": l.name,
+            "features": convert::count_features(&l.payload),
+        }).to_string(),
+        convert::Product::Raster { name, layer, .. } => {
+            let l = match layer {
+                raster::RasterLayer::Image { url, bounds } => serde_json::json!({
+                    "kind": "image", "name": name, "url": url, "bounds": bounds,
+                }),
+                raster::RasterLayer::Tiles { url, min_zoom, max_zoom, bounds } => serde_json::json!({
+                    "kind": "tiles", "name": name, "url": url,
+                    "minZoom": min_zoom, "maxZoom": max_zoom, "bounds": bounds,
+                }),
+                raster::RasterLayer::Wms { url, layers, crs, .. } => serde_json::json!({
+                    "kind": "wms", "name": name, "url": url, "layers": layers, "crs": crs,
+                }),
+            };
+            l.to_string()
+        }
+        convert::Product::Multi { items, .. } => serde_json::json!({
+            "kind": "multi",
+            "items": items.iter().map(|i| {
+                let v: serde_json::Value = serde_json::from_str(&summarize(i)).unwrap_or_default();
+                v
+            }).collect::<Vec<_>>(),
+        }).to_string(),
     }
 }
 
@@ -198,10 +242,93 @@ fn open_path_main(path: &Path, persist: bool) {
     std::thread::spawn(move || {
         let res = convert::load_file(&path);
         glib::MainContext::default().invoke(move || match res {
-            Ok(loaded) => deliver(loaded, persist),
+            Ok(product) => deliver_product(product, persist),
             Err(e) => toast(&e),
         });
     });
+}
+
+fn deliver_product(product: convert::Product, persist: bool) {
+    match product {
+        convert::Product::Vector(loaded) => deliver(loaded, persist),
+        convert::Product::Raster { name, layer, path, note } => {
+            if persist && !path.is_empty() {
+                recents::record(&path, &name);
+                refresh_recents();
+            }
+            mount_raster(&name, &layer);
+            probe_kernel_state();
+            if let Some(n) = note {
+                toast(&n);
+            }
+        }
+        convert::Product::Multi { path, items, note } => {
+            if persist {
+                let stem = Path::new(&path)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                recents::record(&path, &stem);
+                refresh_recents();
+            }
+            for item in items {
+                deliver_product(item, false);
+            }
+            if let Some(n) = note {
+                toast(&n);
+            }
+        }
+    }
+}
+
+/// L2 栅格挂载：直接调页面主世界的 L.imageOverlay / L.tileLayer（内核零改动）。
+/// 同名旧叠层先移除；Image/Tiles 自动 fitBounds。
+fn mount_raster(name: &str, layer: &raster::RasterLayer) {
+    let name_js = codec::json_quote(name);
+    let js = match layer {
+        raster::RasterLayer::Image { url, bounds } => {
+            let b = serde_json::to_string(bounds).unwrap_or_default();
+            let url_js = codec::json_quote(url);
+            format!(
+                r#"(function(){{var m=(typeof map!=='undefined')?map:null;if(!m||!window.L)return;
+window.__kmlensOverlays=window.__kmlensOverlays||{{}};
+var prev=window.__kmlensOverlays[{name}];if(prev)m.removeLayer(prev);
+var b={bounds};
+var l=L.imageOverlay({url},b,{{opacity:0.85}});l.addTo(m);m.fitBounds(b);
+window.__kmlensOverlays[{name}]=l;}})();"#,
+                name = name_js, url = url_js, bounds = b
+            )
+        }
+        raster::RasterLayer::Tiles { url, min_zoom, max_zoom, bounds } => {
+            let url_js = codec::json_quote(url);
+            let fit = bounds
+                .map(|b| serde_json::to_string(&b).unwrap_or_default())
+                .unwrap_or_else(|| "null".to_string());
+            format!(
+                r#"(function(){{var m=(typeof map!=='undefined')?map:null;if(!m||!window.L)return;
+window.__kmlensOverlays=window.__kmlensOverlays||{{}};
+var prev=window.__kmlensOverlays[{name}];if(prev)m.removeLayer(prev);
+var l=L.tileLayer({url},{{minZoom:{min},maxZoom:{max},maxNativeZoom:{max},opacity:0.85}});
+l.addTo(m);if({fit})m.fitBounds({fit});
+window.__kmlensOverlays[{name}]=l;}})();"#,
+                name = name_js, url = url_js, min = min_zoom, max = max_zoom, fit = fit
+            )
+        }
+        raster::RasterLayer::Wms { url, layers, format, .. } => {
+            let url_js = codec::json_quote(url);
+            let layers_js = codec::json_quote(layers);
+            let format_js = codec::json_quote(format);
+            format!(
+                r#"(function(){{var m=(typeof map!=='undefined')?map:null;if(!m||!window.L)return;
+window.__kmlensOverlays=window.__kmlensOverlays||{{}};
+var prev=window.__kmlensOverlays[{name}];if(prev)m.removeLayer(prev);
+var l=L.tileLayer.wms({url},{{layers:{layers},format:{format},transparent:true,opacity:0.85}});
+l.addTo(m);window.__kmlensOverlays[{name}]=l;}})();"#,
+                name = name_js, url = url_js, layers = layers_js, format = format_js
+            )
+        }
+    };
+    push_js(js);
 }
 
 fn deliver(loaded: convert::Loaded, persist: bool) {
@@ -231,7 +358,8 @@ fn probe_kernel_state() {
             wv.evaluate_javascript(
                 "JSON.stringify({nodes: (typeof nodes!=='undefined')?nodes.length:-1, \
                  hasTime: (typeof hasTime!=='undefined')?hasTime:null, \
-                 mapReady: (typeof map!=='undefined')&&map!==null})",
+                 mapReady: (typeof map!=='undefined')&&map!==null, \
+                 overlays: Object.keys(window.__kmlensOverlays||{}).length})",
                 None,
                 None,
                 None::<&gio::Cancellable>,
@@ -294,7 +422,7 @@ fn show_open_dialog() {
         Some("取消"),
     );
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("地图数据（KML/KMZ/GeoJSON/GPKG/GPX/CSV/WKT/shp/GML/TopoJSON/SQLite/MapInfo）"));
+    filter.set_name(Some("地图数据（KML/KMZ/GeoJSON/GPKG/GPX/CSV/WKT/shp/GML/TopoJSON/SQLite/MapInfo/TIFF/MBTiles/QGIS 工程）"));
     for pat in OPEN_PATTERNS {
         filter.add_pattern(pat);
     }
@@ -359,6 +487,21 @@ fn content_type(rel: &str) -> &'static str {
 
 fn serve_asset(req: &URISchemeRequest) {
     let uri = req.uri().map(|s| s.to_string()).unwrap_or_default();
+    // L2 栅格供给通道（与内核资产同一 scheme，避免多 scheme 注册）
+    if uri.starts_with("kmlens://raster/") || uri.starts_with("kmlens://mbtiles/") {
+        let rest = uri.trim_start_matches("kmlens://");
+        match raster::serve(rest) {
+            Some((data, mime)) => {
+                let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from(&data));
+                req.finish(&stream, data.len() as i64, Some(mime.as_str()));
+            }
+            None => {
+                let mut err = glib::Error::new(gio::IOErrorEnum::NotFound, "栅格资源不存在");
+                req.finish_error(&mut err);
+            }
+        }
+        return;
+    }
     let rel = match uri.strip_prefix(SCHEME_PREFIX) {
         Some(r) if !r.is_empty() && !r.contains("..") => r.to_string(),
         _ => return finish_error(req, "无效的内核路径"),

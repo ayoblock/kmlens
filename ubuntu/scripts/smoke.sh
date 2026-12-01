@@ -99,6 +99,57 @@ if rows:
                 if len(row) > wi and row[wi].strip():
                     f.write(row[wi].strip() + "\n")
 
+# ---- L2：GeoTIFF（深圳一带，3 波段）----
+from osgeo import gdal
+drv = gdal.GetDriverByName("GTiff")
+ds = drv.Create("sample.tif", 256, 256, 3, gdal.GDT_Byte)
+srs = osr.SpatialReference(); srs.ImportFromEPSG(4326)
+ds.SetGeoTransform((113.9, 0.0008, 0, 22.7, 0, -0.0008))
+ds.SetProjection(srs.ExportToWkt())
+row = bytearray(((x * 7 + x * 3) % 256) for x in range(256))
+for b in range(3):
+    ds.GetRasterBand(b + 1).WriteRaster(0, 0, 256, 256, bytes(row), buf_type=gdal.GDT_Byte)
+ds.FlushCache(); ds = None
+
+# ---- L2：栅格 MBTiles（z=10 一片深圳瓦片，TMS y 翻转后由宿主服务）----
+import sqlite3, struct, zlib
+def tile_png(w=256, h=256):
+    def chunk(t, d):
+        c = t + d
+        return struct.pack(">I", len(d)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+    raw = b""
+    for y in range(h):
+        raw += b"\x00" + bytes(bytearray((x * 2 + y) % 256 for x in range(w)))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+mb = sqlite3.connect("sample.mbtiles")
+mb.executescript("CREATE TABLE metadata (name text, value text);"
+                 "CREATE TABLE tiles (zoom_level integer, tile_column integer, tile_row integer, tile_data blob);")
+mb.executemany("INSERT INTO metadata VALUES (?,?)",
+               [("name", "smoke"), ("format", "png"), ("minzoom", "10"), ("maxzoom", "10"),
+                ("bounds", "113.9,22.5,114.1,22.7"), ("version", "1.1"), ("type", "baselayer")])
+z10 = 10
+tms_row = (2 ** z10 - 1) - 419   # google y≈419 对应深圳 z10
+mb.execute("INSERT INTO tiles VALUES (?,?,?,?)", (z10, 842, tms_row, tile_png()))
+mb.commit(); mb.close()
+
+# ---- L3：.qgs 工程（矢量×2 + 栅格 + WMS + 丢失层）+ .qgz ----
+QGS = """<!DOCTYPE qgis>
+<qgis version="3.34" projectname="smoke">
+<projectlayers>
+<maplayer><layername>标记点</layername><provider>ogr</provider><datasource>./mark.shp</datasource></maplayer>
+<maplayer><layername>轨迹</layername><provider>ogr</provider><datasource>./track.shp</datasource></maplayer>
+<maplayer><layername>底图影像</layername><provider>gdal</provider><datasource>./sample.tif</datasource></maplayer>
+<maplayer><layername>网络图层</layername><provider>wms</provider><datasource>WMS;url=https://localhost/wms;layers=probe;styles=;format=image/png;crs=EPSG:4326</datasource></maplayer>
+<maplayer><layername>丢失层</layername><provider>ogr</provider><datasource>./missing.geojson</datasource></maplayer>
+</projectlayers>
+</qgis>
+"""
+with open("sample.qgs", "w") as f:
+    f.write(QGS)
+with zipfile.ZipFile("sample.qgz", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("smoke.qgs", QGS)
+
 print("数据集：", sorted(f for f in os.listdir(".") if ".out." not in f))
 PY
 
@@ -123,6 +174,25 @@ check() {
     fi
 }
 
+# L2/L3 产物为 JSON 摘要：按 kind 与关键字段断言
+check_summary() {
+    local f="$1" kind="$2" expect="$3"
+    [[ -f "$OUT/$f" ]] || { echo "  SKIP  $f（未生成）"; return; }
+    if "$BIN" --convert "$OUT/$f" > "$OUT/$f.out.json" 2> "$OUT/$f.out.err" \
+       && python3 -c "
+import json,sys
+d = json.load(open('$OUT/$f.out.json'))
+assert d.get('kind') == '$kind', f'kind={d.get(\"kind\")}'
+$expect
+" 2> "$OUT/$f.out.assert"; then
+        echo "  PASS  $f（$kind）"
+        pass=$((pass+1))
+    else
+        echo "  FAIL  $f：$(head -c 200 "$OUT/$f.out.err" 2>/dev/null) $(head -c 200 "$OUT/$f.out.assert" 2>/dev/null)"
+        fail=$((fail+1))
+    fi
+}
+
 check sample.kml direct
 check sample.kmz kmz
 check sample.geojsonl seq
@@ -137,6 +207,11 @@ check track.shp merge
 check area.shp merge
 check sample.csv merge
 check sample.wkt merge
+
+check_summary sample.tif image 'assert d["url"].startswith("kmlens://raster/"); assert d["bounds"][0][0] < d["bounds"][1][0];'
+check_summary sample.mbtiles tiles 'assert d["url"].startswith("kmlens://mbtiles/"); assert d["maxZoom"] == 10;'
+check_summary sample.qgs multi 'assert len(d["items"]) == 4, d; kinds=sorted(i["kind"] for i in d["items"]); assert kinds == ["image","vector","vector","wms"], kinds;'
+check_summary sample.qgz multi 'assert len(d["items"]) == 4, d; kinds=sorted(i["kind"] for i in d["items"]); assert kinds == ["image","vector","vector","wms"], kinds;'
 
 echo ""
 echo "结果：$pass 通过 / $fail 失败（数据在 $OUT）"

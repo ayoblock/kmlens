@@ -8,7 +8,9 @@ Maintainer: Kmlens Dev <kmlens@local>
 Homepage: https://github.com/ayoblock/kmlens
 Description: KML/KMZ 及常见 GIS 数据快速查看器（Linux 桌面版）
  Kmlens 桌面版：WebKitGTK 6.0 渲染内核 + GDAL 格式适配。
- 支持 KML/KMZ、GeoJSON/GeoJSONSeq、GPX、CSV 坐标表与 WKT、
+ 矢量：KML/KMZ、GeoJSON/GeoJSONSeq、GPX、CSV 坐标表与 WKT、
  shapefile（散件或 zip）、GeoPackage，以及 GML、TopoJSON、
  ESRIJSON、SQLite/SpatiaLite、MapInfo TAB/MIF（GDAL 驱动自动识别）。
- 数据统一转换为 EPSG:4326 GeoJSON 后由 Leaflet 内核渲染。
+ 栅格（L2）：GeoTIFF/COG（imageOverlay）与本地栅格 MBTiles（tileLayer）。
+ 工程（L3）：QGIS .qgs/.qgz 图层清单导入（矢量/本地栅格/WMS 图层）。
+ 数据统一转换为 EPSG:4326 后由 Leaflet 内核渲染。

@@ -90,16 +90,24 @@ fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex as StdMutex, OnceLock};
 
-    fn temp_state() {
-        let dir = std::env::temp_dir().join(format!("kmlens-test-{}", std::process::id()));
+    /// 环境变量为进程级共享，两个测试并行时会互相污染：测试串行执行。
+    fn state_lock() -> &'static StdMutex<()> {
+        static LOCK: OnceLock<StdMutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| StdMutex::new(()))
+    }
+
+    fn temp_state(tag: &str) {
+        let dir = std::env::temp_dir().join(format!("kmlens-test-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::env::set_var("KMLENS_STATE_DIR", &dir);
     }
 
     #[test]
     fn record_dedupe_and_cap() {
-        temp_state();
+        let _g = state_lock().lock().unwrap();
+        temp_state("cap");
         for i in 0..15 {
             record(&format!("/tmp/f{i}.kml"), &format!("f{i}"));
         }
@@ -116,7 +124,8 @@ mod tests {
 
     #[test]
     fn kernel_json_shape() {
-        temp_state();
+        let _g = state_lock().lock().unwrap();
+        temp_state("shape");
         record("/tmp/a.kml", "「深圳」数据.kml");
         let json = kernel_json();
         assert!(json.starts_with('[') && json.ends_with(']'));

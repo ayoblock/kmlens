@@ -1033,6 +1033,15 @@ rep("""  $('sidetoggle').onclick = () => toggleSide(true);
   applySideOpen();
 """, '2u-8')
 
+# 2u-9) 底图切换后 chip 栏消失修复：下拉时代遗留的 closeBasemapMenu() 调用会把
+# bmm 置 hidden（#bmm[hidden]{display:none}），横排常驻形态下必须去掉
+rep("""    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
+    closeBasemapMenu();
+  });""",
+"""    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
+    /* 2u-9（R18b）：横排常驻，切换后不再收起（原下拉遗留 closeBasemapMenu 会隐藏 chip 栏） */
+  });""", '2u-9')
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -1102,6 +1111,8 @@ for pat in [r'body\.side-open #zoombox\{right:312px\}', r'kmlens_sidepin', r'let
             r"sp\.classList\.toggle\('on', sidePinned\)", r"\$\('bmm'\)\.hidden = false",
             r'min\(82vw,320px\) \+ 24px']:
     if not re.search(pat, t): raise SystemExit('R18 UI 重排补丁缺失: ' + pat)
+if re.search(r'setBasemap\(BASEMAPS\.findIndex[^)]*\)\);\s*closeBasemapMenu\(\)', t):
+    raise SystemExit('R18b：底图切换后 closeBasemapMenu 遗留调用未清除')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

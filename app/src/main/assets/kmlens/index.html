@@ -1699,7 +1699,7 @@ function buildBasemapMenu(){
     const btn = e.target.closest('button[data-bm]');
     if (!btn) return;
     setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
-    closeBasemapMenu();
+    /* 2u-9（R18b）：横排常驻，切换后不再收起（原下拉遗留 closeBasemapMenu 会隐藏 chip 栏） */
   });
 }
 function openBasemapMenu(){ $('bmm').hidden = false; $('bmbtn').setAttribute('aria-expanded','true'); }

@@ -37,6 +37,6 @@ fi
 # 未设置时不限定单设备，connectedDebugAndroidTest 会跑所有连接的设备
 export ANDROID_SERIAL="${KMLENS_DEVICE:-}"
 
-# Gradle 9 在受限环境写 problems-report.html 会因 Files.move 被拦截而失败；
+# 关闭 Gradle 9 problems-report.html 生成，减少构建额外文件操作；
 # 关闭报告生成不影响构建产物（实测 Gradle 9.9.1 / AGP 9.0.0）
 export GRADLE_OPTS="$GRADLE_OPTS -Dorg.gradle.problems.report=false"

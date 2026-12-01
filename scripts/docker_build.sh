@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# ============ Docker 容器出包通道（R8 起为 Linux 主机唯一出包路径）============
-# 背景：本机安全层拦截 JDK Files.copy(COPY_ATTRIBUTES)/Files.move/ptrace，
-# AGP 资源合并必需前两者，宿主机直接构建必失败；容器进程不在受限进程树内，实测可出包。
+# ============ Docker 容器构建（备用）============
 # 用法：bash scripts/docker_build.sh [gradle任务...]  缺省为 testDebugUnitTest coverageGate lintRelease verifyReleaseBudget stageRelease
 set -euo pipefail
 

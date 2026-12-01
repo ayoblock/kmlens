@@ -43,7 +43,8 @@ cp packaging/com.kmlens.app.metainfo.xml "$STAGE/usr/share/metainfo/com.kmlens.a
 for shot in screenshots/*.png; do
     [[ -f "$shot" ]] && cp "$shot" "$STAGE/usr/share/kmlens/screenshots/"
 done
-cp packaging/logo.png "$STAGE/usr/share/icons/hicolor/512x512/apps/kmlens.png"
+# 圆角图标（由 packaging/logo.png 经 22.5% 圆角掩膜 + LANCZOS 降采样生成）
+cp packaging/icon-512.png "$STAGE/usr/share/icons/hicolor/512x512/apps/kmlens.png"
 
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@ARCH@/$ARCH/g" packaging/control > "$STAGE/DEBIAN/control"
 

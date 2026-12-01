@@ -914,12 +914,15 @@ rep('</script>\n</body>', hook + '\n</script>\n</body>', 'hook')
 
 # ===== R18：UI 重排（2u）——缩放/侧栏列右移、底图横排平铺、图层列钉住 =====
 
-# 2u-1) zoombox 移右上；侧栏开启时向左让位（288+12+12=312），随开合动画平移
+# 2u-1 + 2x-1) zoombox 固定右缘（不随侧栏开合移动）；侧栏开启时面板让位 50px（12+30+8）
 rep("""  #zoombox{position:absolute;top:12px;left:12px;z-index:900;display:none;flex-direction:column;gap:5px}""",
-"""  /* 2u（R18）：缩放/侧栏按钮列移至右上，侧栏开启时让位 */
-  #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px;
-           transition:right .22s cubic-bezier(.2,.7,.3,1)}
-  body.side-open #zoombox{right:312px}""", '2u-1')
+"""  /* 2u（R18）/2x（R21）：按钮列固定右缘，侧栏开启时面板让位（按钮不随开合移动） */
+  #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px}
+  body.side-open #side{right:50px}""", '2u-1')
+
+# 2x-1b) #side 过渡补 right，让位随开合平滑滑动
+rep("""        transition:transform .22s cubic-bezier(.2,.7,.3,1), opacity .18s ease}""",
+"""        transition:transform .22s cubic-bezier(.2,.7,.3,1), opacity .18s ease, right .22s cubic-bezier(.2,.7,.3,1)}""", '2x-1b')
 
 # 2u-2) bmwrap/bmm 横排化：下拉按钮隐藏，bmm 改常驻 chip 行（可换行）
 rep("""  #bmwrap{position:absolute;top:12px;left:52px;z-index:900;font-size:11.5px;display:none}
@@ -955,11 +958,11 @@ rep("""  #bmwrap{position:absolute;top:12px;left:52px;z-index:900;font-size:11.5
   #bmm .dot{width:6px;height:6px;border-radius:50%;background:#fff;opacity:0;flex:0 0 auto}
   #bmm button[aria-selected="true"] .dot{opacity:1}""", '2u-2')
 
-# 2u-3) 窄窗媒体查询：侧栏宽度变化时 zoombox 让位量同步
+# 2u-3 + 2x-2) 窄窗媒体查询：侧栏宽度不变，开启时面板同样让位（按钮列不再移动）
 rep("""  @media (max-width:820px){ #side{width:82vw;max-width:320px} }""",
 """  @media (max-width:820px){
     #side{width:82vw;max-width:320px}
-    body.side-open #zoombox{right:calc(min(82vw,320px) + 24px)}
+    body.side-open #side{right:50px}
   }""", '2u-3')
 
 # 2u-4) 钉住按钮高亮样式
@@ -1041,6 +1044,49 @@ rep("""    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
 """    setBasemap(BASEMAPS.findIndex(b => b.id === btn.dataset.bm));
     /* 2u-9（R18b）：横排常驻，切换后不再收起（原下拉遗留 closeBasemapMenu 会隐藏 chip 栏） */
   });""", '2u-9')
+
+# ===== R21：按钮列固定右缘 + 应用内截图（2x）=====
+
+# 2x-3) 截图按钮 CSS（右下角，与缩放列同右对齐；宿主桥存在才显示）
+rep("""  #zoombox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}""",
+"""  #zoombox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+  /* 2x（R21）：应用内截图按钮（地图区右下角，缩放列下方同列） */
+  #shotbox{position:absolute;right:12px;bottom:12px;z-index:900;display:none}
+  #shotbox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
+                  background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:13px;
+                  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}""", '2x-3')
+
+# 2x-4) 截图按钮 HTML（zoombox 之后、bmwrap 之前）
+rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+  </div>
+
+  <div id="bmwrap">""",
+"""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+  </div>
+
+  <div id="shotbox"><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button></div>
+
+  <div id="bmwrap">""", '2x-4')
+
+# 2x-5) 初始化接线：宿主支持 exportSnapshot 才显示；stopPropagation 防触发地图点击（不收 popup）
+rep("""  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';
+  /* 2u（R18）/2v（R19）：底图形态由设置决定（平铺常驻 / 下拉收起） */
+  applyBmMode();""",
+"""  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';
+  /* 2u（R18）/2v（R19）：底图形态由设置决定（平铺常驻 / 下拉收起） */
+  applyBmMode();
+  /* 2x（R21）：应用内截图——宿主桥支持才显示；stopPropagation 避免被当成地图点击收起要素详情 */
+  if (window.KmlensHost && typeof window.KmlensHost.exportSnapshot === 'function') {
+    $('shotbox').style.display = 'block';
+    $('shotbtn').onclick = e => {
+      e.stopPropagation();
+      try { window.KmlensHost.exportSnapshot(); } catch(err) { STATUS('截圖失敗'); return; }
+      STATUS('截圖中…');
+    };
+  }""", '2x-5')
 
 # ===== R19：设置与自定义底图（2v）=====
 
@@ -1529,12 +1575,17 @@ if not re.search(r"fg\.on\('click', \(\) => \{ if \(!sidePinned\) toggleSide\(fa
     raise SystemExit('R5 buildFeature 点击收回补丁未生效（R18 钉住守卫）')
 if not re.search(r"map\.on\('click', \(\) => \{ if \(typeof toggleSide === 'function' && !sidePinned\) toggleSide\(false\); \}\);", t):
     raise SystemExit('R8 空白点击关闭侧栏补丁未生效（R18 钉住守卫）')
-# R18：UI 重排补丁校验（缩放列右移 / 底图横排 / 侧栏钉住）
-for pat in [r'body\.side-open #zoombox\{right:312px\}', r'kmlens_sidepin', r'let sidePinned',
+# R18：UI 重排补丁校验（底图横排 / 侧栏钉住）/ R21：按钮列固定右缘（面板让位）
+for pat in [r'kmlens_sidepin', r'let sidePinned',
             r'function applySideOpen', r'id="sidepin"', r'#bmbtn\{display:none\}',
             r"sp\.classList\.toggle\('on', sidePinned\)", r"\$\('bmm'\)\.hidden = false",
-            r'min\(82vw,320px\) \+ 24px']:
-    if not re.search(pat, t): raise SystemExit('R18 UI 重排补丁缺失: ' + pat)
+            r'body\.side-open #side\{right:50px\}',
+            r'transition:transform \.22s cubic-bezier\(\.2,\.7,\.3,1\), opacity \.18s ease, right \.22s']:
+    if not re.search(pat, t): raise SystemExit('R18/R21 UI 补丁缺失: ' + pat)
+if re.search(r'body\.side-open #zoombox', t):
+    raise SystemExit('R21：按钮列仍残留随侧栏让位规则（应固定右缘）')
+if re.search(r'min\(82vw,320px\) \+ 24px', t):
+    raise SystemExit('R21：窄屏让位断言残留（应改为 #side 让位）')
 if re.search(r'setBasemap\(BASEMAPS\.findIndex[^)]*\)\);\s*closeBasemapMenu\(\)', t):
     raise SystemExit('R18b：底图切换后 closeBasemapMenu 遗留调用未清除')
 # R19：设置与自定义底图补丁校验
@@ -1559,6 +1610,11 @@ if re.search(r'<button id="sidetoggle"[^>]*>☰</button>\s*\n\s*<button id="setb
     raise SystemExit('R20：setbtn 仍残留在缩放列')
 if re.search(r'data-bmmode="tile"', t):
     raise SystemExit('R20：设置对话框仍残留底图形态区块（应移入菜单）')
+# R21：应用内截图校验
+for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;right:12px;bottom:12px',
+            r"typeof window\.KmlensHost\.exportSnapshot === 'function'",
+            r'shotbtn\'\)\.onclick', r'e\.stopPropagation\(\);\n      try \{ window\.KmlensHost\.exportSnapshot\(\)']:
+    if not re.search(pat, t): raise SystemExit('R21 截图补丁缺失: ' + pat)
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

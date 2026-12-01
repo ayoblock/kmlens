@@ -185,10 +185,14 @@ fn build_ui(app: &gtk::Application) {
     });
 
     // 截图模式（KMLENS_SHOT=<png 绝对路径>）：喂入渲染完成后截可视区存 PNG 再退出，
-    // 供 README/软件中心使用（本机无 xwd/grim，GNOME 截图 DBus 被会话安全层拒绝）
+    // 供 README/软件中心使用（本机无 xwd/grim，GNOME 截图 DBus 被会话安全层拒绝）；
+    // KMLENS_SIDEBAR=1 时先展开图层侧栏再截图（验证侧栏让位布局用）
     if let Ok(shot) = std::env::var("KMLENS_SHOT") {
         if !shot.is_empty() {
             let shot_path = PathBuf::from(shot);
+            if std::env::var("KMLENS_SIDEBAR").as_deref() == Ok("1") {
+                push_js("typeof toggleSide === 'function' && toggleSide(true)".to_string());
+            }
             glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
                 take_screenshot(&shot_path);
                 glib::ControlFlow::Break
@@ -484,6 +488,74 @@ fn take_screenshot(path: &Path) {
     });
 }
 
+/// 应用内截图（桥 exportSnapshot）：先快照到临时文件（不触碰 DOM，弹窗/详情框保留），
+/// 再弹保存对话框；确认后落盘并提示，取消则删除临时文件。
+fn export_snapshot() {
+    let ts = glib::DateTime::now_local()
+        .and_then(|d| d.format("%Y%m%d-%H%M%S"))
+        .map(|s| s.as_str().to_string())
+        .unwrap_or_else(|_| format!("{}", glib::monotonic_time()));
+    let tmp = std::env::temp_dir().join(format!("kmlens-shot-{ts}.png"));
+    with_webview(|wv| {
+        wv.snapshot(
+            webkit6::SnapshotRegion::Visible,
+            webkit6::SnapshotOptions::NONE,
+            None::<&gio::Cancellable>,
+            move |res| match res {
+                Ok(tex) => match tex.save_to_png(&tmp) {
+                    Ok(()) => show_save_dialog(&tmp, &ts),
+                    Err(e) => toast(&format!("截圖失敗：{e}")),
+                },
+                Err(e) => toast(&format!("截圖失敗：{e}")),
+            },
+        );
+    });
+}
+
+/// 截图保存对话框（默认 Pictures 目录、Kmlens-截圖-<时间>.png），完成后清理临时文件。
+#[allow(deprecated)] // 同 show_open_dialog：FileChooserNative 是 portal 兼容最稳通道
+fn show_save_dialog(tmp: &Path, ts: &str) {
+    let native = gtk::FileChooserNative::new(
+        Some("保存截圖"),
+        None::<&gtk::Window>,
+        gtk::FileChooserAction::Save,
+        Some("保存"),
+        Some("取消"),
+    );
+    let fname = format!("Kmlens-截圖-{ts}.png");
+    native.set_current_name(fname.as_str());    if let Ok(home) = std::env::var("HOME") {
+        let pictures = PathBuf::from(home).join("Pictures");
+        if pictures.is_dir() {
+            native.set_current_folder(Some(&gio::File::for_path(pictures)));
+        }
+    }
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("PNG 图片"));
+    filter.add_pattern("*.png");
+    native.add_filter(&filter);
+    let tmp = tmp.to_path_buf();
+    native.connect_response(move |native, resp| {
+        match resp {
+            gtk::ResponseType::Accept => {
+                if let Some(file) = native.file() {
+                    if let Some(dest) = file.path() {
+                        match std::fs::copy(&tmp, &dest) {
+                            Ok(_) => {
+                                eprintln!("[kmlens] 截圖已保存：{}", dest.display());
+                                toast("截圖已保存");
+                            }
+                            Err(e) => toast(&format!("截圖保存失敗：{e}")),
+                        }
+                    }
+                }
+            }
+            _ => eprintln!("[kmlens] 截圖已取消"),
+        }
+        let _ = std::fs::remove_file(&tmp);
+    });
+    native.show();
+}
+
 // ============ 消息桥处理 ============
 
 #[derive(serde::Deserialize)]
@@ -547,6 +619,7 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                 ()
             });
         }
+        "exportSnapshot" => export_snapshot(),
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
     }
 }
@@ -693,7 +766,8 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
              host:String(host == null ? '' : host), port:String(port == null ? '' : port)}});
     }},
     getProxy: function() {{ return window.__kmlensProxy; }},
-    getDecorated: function() {{ return window.__kmlensDecorated; }}
+    getDecorated: function() {{ return window.__kmlensDecorated; }},
+    exportSnapshot: function() {{ send({{m:'exportSnapshot'}}); }}
   }};
 }})();"#,
         recents = recents_json_literal,

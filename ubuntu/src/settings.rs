@@ -60,9 +60,11 @@ pub fn proxy_json_literal(s: &Settings) -> String {
 mod tests {
     use super::*;
 
+    /// 与 recents 测试共用同一把锁：KMLENS_STATE_DIR 是进程级环境变量，跨模块必须串行。
     fn guard() -> std::sync::MutexGuard<'static, ()> {
-        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+        crate::recents::state_test_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     #[test]

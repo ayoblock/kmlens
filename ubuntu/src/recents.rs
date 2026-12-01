@@ -97,15 +97,22 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// 测试专用：KMLENS_STATE_DIR 为进程级共享，settings/recents 测试必须共用同一把锁串行执行。
+#[cfg(test)]
+pub(crate) fn state_test_lock() -> &'static std::sync::Mutex<()> {
+    use std::sync::{Mutex as StdMutex, OnceLock};
+    static LOCK: OnceLock<StdMutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| StdMutex::new(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Mutex as StdMutex, OnceLock};
+    use std::sync::Mutex as StdMutex;
 
     /// 环境变量为进程级共享，两个测试并行时会互相污染：测试串行执行。
     fn state_lock() -> &'static StdMutex<()> {
-        static LOCK: OnceLock<StdMutex<()>> = OnceLock::new();
-        LOCK.get_or_init(|| StdMutex::new(()))
+        super::state_test_lock()
     }
 
     fn temp_state(tag: &str) {

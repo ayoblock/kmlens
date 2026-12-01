@@ -1051,6 +1051,20 @@ rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</bu
     <button id="setbtn" title="設置" style="font-size:13px">⚙</button>
   </div>""", '2v-1')
 
+# 2w-1)（R20）设置按钮移出缩放列（移至底图行最左，见 2w-2）
+rep("""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+    <button id="setbtn" title="設置" style="font-size:13px">⚙</button>
+  </div>""",
+"""    <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
+  </div>""", '2w-1')
+
+# 2w-2)（R20）设置按钮置于底图行最左
+rep("""  <div id="bmwrap">
+    <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">""",
+"""  <div id="bmwrap">
+    <button id="setbtn" title="設置" style="font-size:12px">⚙</button>
+    <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">""", '2w-2')
+
 # 2v-2) 设置对话框样式（复用 tdt 对话框模式）+ 下拉形态 CSS
 rep("""  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
 """  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
@@ -1098,7 +1112,47 @@ rep("""  #tdtdlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
     min-width:136px;box-shadow:0 10px 26px rgba(0,0,0,.5);background:rgba(22,27,34,.98)}
   body.bm-dropdown #bmm button{width:100%;background:none;border:0;padding:5px 7px;border-radius:5px;font-size:12px}
   body.bm-dropdown #bmm button:hover{background:#21262d;border-color:transparent;color:#fff}
-  body.bm-dropdown #bmm button[aria-selected="true"]{background:none;border-color:transparent;color:#7aa7ff}""", '2v-2')
+  body.bm-dropdown #bmm button[aria-selected="true"]{background:none;border-color:transparent;color:#7aa7ff}
+
+  /* 2w（R20）：bmwrap 行容器化（⚙ + chips/下拉按钮同行） */
+  #bmwrap{gap:4px;align-items:flex-start}
+  #setbtn{flex:0 0 auto;background:rgba(255,255,255,.04);border:1px solid #30363d;color:#c9d1d9;
+          padding:3px 9px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit}
+  #setbtn:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+
+  /* 2w（R20）：代理弹框（仅本应用瓦片/资料请求） */
+  #proxymask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #proxymask[hidden]{display:none}
+  #proxydlg{width:min(400px,92vw);background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #proxydlg h3{margin:0 0 6px;font-size:15px;color:#e6edf3}
+  #proxydlg .proxyhint{margin:0 0 12px;font-size:12px;color:#8b949e;line-height:1.6}
+  .proxyrow{display:flex;align-items:center;gap:8px;color:#c9d1d9;font-size:13px;margin-bottom:10px;cursor:pointer}
+  .proxyrow input{accent-color:#3d7ef0;margin:0;cursor:pointer;width:16px;height:16px}
+  #proxydlg input[type=text],#proxydlg input[type=number]{width:100%;box-sizing:border-box;background:#0d1117;
+    border:1px solid #30363d;border-radius:8px;color:#e6edf3;font-size:13px;padding:8px 10px;outline:none;
+    margin-bottom:8px;font-family:inherit}
+  #proxydlg input:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #proxyerr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #proxyerr[hidden]{display:none}
+  #proxydlg .btnrow{display:flex;gap:10px}
+  #proxysave{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+    border:none;border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  #proxysave:hover{filter:brightness(1.06)}
+  #proxydlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
+  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""", '2v-2')
+
+# 2w-3)（R20）钉住图标开关识别：未钉住半透明、钉住蓝底实心
+rep("""  /* 2u（R18）：钉住态高亮 */
+  #sidepin.on{color:#7aa7ff}""",
+"""  /* 2u（R18）：钉住态高亮 */
+  #sidepin.on{color:#7aa7ff}
+  /* 2w（R20）：钉住图标开关识别——未钉住半透明，钉住蓝底实心 */
+  #sidepin{opacity:.45}
+  #sidepin.on{opacity:1;background:rgba(31,111,235,.28);border-radius:6px}""", '2w-3')
 
 # 2v-3) 设置对话框 HTML（插在 tip 之前，tdt 对话框之后）
 rep("""<div id="tip"></div>""",
@@ -1128,6 +1182,46 @@ rep("""<div id="tip"></div>""",
 </div>
 
 <div id="tip"></div>""", '2v-3')
+
+# 2w-4)（R20）设置对话框裁剪：底图形态切换移入设置菜单（见 2w-7），标题改专指 XYZ
+rep("""    <h3 id="setttl">設置</h3>
+    <div class="setsec">
+      <div class="setlab">底圖切換形態</div>
+      <div class="setrow">
+        <button type="button" data-bmmode="tile">平鋪</button>
+        <button type="button" data-bmmode="dropdown">下拉</button>
+      </div>
+    </div>
+    <div class="setsec">
+      <div class="setlab">自訂 XYZ 底圖</div>""",
+"""    <h3 id="setttl">自訂 XYZ 底圖</h3>
+    <div class="setsec">
+      <div class="setlab">自訂 XYZ 底圖</div>""", '2w-4')
+
+# 2w-5)（R20）代理弹框 HTML
+rep("""<div id="tip"></div>""",
+"""<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">
+    <h3 id="proxyttl">使用代理</h3>
+    <p class="proxyhint">僅為 Kmlens 的地圖瓦片/資料請求設定 HTTP 代理，不影響系統其它流量，也不構成加密隧道。</p>
+    <label class="proxyrow"><input type="checkbox" id="proxyon"> 啟用代理</label>
+    <input id="proxyhost" type="text" placeholder="代理位址，如 127.0.0.1" autocomplete="off" spellcheck="false">
+    <input id="proxyport" type="number" min="1" max="65535" placeholder="連接埠，如 7890">
+    <p id="proxyerr" hidden></p>
+    <div class="btnrow">
+      <button id="proxysave" type="button">保存</button>
+      <button id="proxyno" type="button" class="ghost">關閉</button>
+    </div>
+  </div>
+</div>
+
+<div id="tip"></div>""", '2w-5')
+
+# 2w-6)（R20）bmwrap 行容器：display 由 block 改 flex（⚙ 与底图控件同行）
+rep("""  $('bmwrap').style.display = 'block';
+  $('zoombox').style.display = 'flex';""",
+"""  $('bmwrap').style.display = 'flex';
+  $('zoombox').style.display = 'flex';""", '2w-6')
 
 # 2v-4) setBasemap 通用分支：{s} 子域 + 自定义归属行
 rep("""  } else {
@@ -1282,6 +1376,96 @@ wireSettings();
 </script>
 </body>""", '2v-6')
 
+# 2w-7)（R20）设置下拉菜单 + 代理弹框逻辑 + 钉住图标状态 title（hook 后追加）
+rep('</script>\n</body>',
+"""/* ===================== 25. 設置下拉選單與宿主設定（R20，2w） ===================== */
+let setMenu = null;
+function setBmMode(mode){
+  bmMode = mode;
+  try { localStorage.setItem('kmlens_bmmode', mode); } catch(e){}
+  applyBmMode();
+  STATUS(mode === 'dropdown' ? '底圖切換：下拉式' : '底圖切換：平鋪式');
+}
+function closeSetMenu(){ if (setMenu){ setMenu.remove(); setMenu = null; } }
+function openSetMenu(){
+  if (setMenu){ closeSetMenu(); return; }
+  const host = window.KmlensHost || {};
+  const items = [
+    { label: '底圖切換：平鋪' + (bmMode === 'tile' ? '  ✓' : ''), fn: () => setBmMode('tile') },
+    { label: '底圖切換：下拉' + (bmMode === 'dropdown' ? '  ✓' : ''), fn: () => setBmMode('dropdown') },
+    { label: '自訂 XYZ 底圖…', fn: openSettings }
+  ];
+  if (typeof host.setProxy === 'function')
+    items.push({ label: '使用代理…', fn: openProxy });
+  if (typeof host.toggleFullscreen === 'function')
+    items.push({ label: '全螢幕（F11）', fn: () => host.toggleFullscreen() });
+  if (typeof host.toggleDecorated === 'function')
+    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });
+  const mask = document.createElement('div');
+  mask.style.cssText = 'position:fixed;inset:0;z-index:9000;background:transparent';
+  const menu = document.createElement('div');
+  menu.style.cssText = 'position:fixed;left:12px;top:52px;z-index:9100;background:#161b22;border:1px solid #30363d;'+
+    'border-radius:10px;padding:6px;min-width:210px;box-shadow:0 12px 32px rgba(0,0,0,.55)';
+  items.forEach(it => {
+    const row = document.createElement('button');
+    row.textContent = it.label;
+    row.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#c9d1d9;'+
+      'padding:7px 10px;font-size:12.5px;border-radius:6px;cursor:pointer;font-family:inherit';
+    row.addEventListener('mouseenter', () => row.style.background = '#21262d');
+    row.addEventListener('mouseleave', () => row.style.background = 'none');
+    row.addEventListener('click', () => { closeSetMenu(); it.fn(); });
+    menu.appendChild(row);
+  });
+  mask.addEventListener('click', closeSetMenu);
+  mask.appendChild(menu);
+  document.body.appendChild(mask);
+  setMenu = mask;
+}
+/* ---------- 代理彈框（宿主橋：setProxy/getProxy） ---------- */
+function openProxy(){
+  let p = { on:false, host:'', port:'' };
+  try { if (window.KmlensHost && window.KmlensHost.getProxy) p = JSON.parse(KmlensHost.getProxy()) || p; } catch(e){}
+  $('proxyon').checked = !!p.on;
+  $('proxyhost').value = p.host || '';
+  $('proxyport').value = p.port || '';
+  $('proxyerr').hidden = true;
+  $('proxymask').hidden = false;
+}
+function closeProxy(){ $('proxymask').hidden = true; }
+function saveProxy(){
+  const err = $('proxyerr');
+  const fail = m => { err.textContent = m; err.hidden = false; };
+  const on = $('proxyon').checked;
+  const host = $('proxyhost').value.trim();
+  const port = $('proxyport').value.trim();
+  if (on){
+    if (!/^[a-zA-Z0-9._-]+$/.test(host)){ fail('請填有效的代理位址'); return; }
+    if (!/^\\d{1,5}$/.test(port) || +port < 1 || +port > 65535){ fail('連接埠需為 1-65535'); return; }
+  }
+  err.hidden = true;
+  try { localStorage.setItem('kmlens_proxy', JSON.stringify({on, host, port})); } catch(e){}
+  if (window.KmlensHost && window.KmlensHost.setProxy) KmlensHost.setProxy(on, host, port);
+  closeProxy();
+  STATUS(on ? ('代理已啟用：' + host + ':' + port) : '代理已停用');
+}
+$('setbtn').onclick = openSetMenu;
+$('proxysave').onclick = saveProxy;
+$('proxyno').onclick = closeProxy;
+$('proxymask').addEventListener('click', e => { if (e.target === $('proxymask')) closeProxy(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){ if (!$('proxymask').hidden) closeProxy(); else closeSetMenu(); }
+});
+/* ---------- 釘住圖示開關識別：title 隨狀態更新 ---------- */
+(function(){
+  const sp = $('sidepin');
+  if (!sp) return;
+  const upd = () => { sp.title = sidePinned ? '取消釘住圖層列' : '釘住圖層列'; };
+  upd();
+  sp.addEventListener('click', upd);
+})();
+</script>
+</body>""", '2w-7')
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -1363,6 +1547,18 @@ if "m.addEventListener('click'" in t.split('function buildBasemapMenu')[1].split
     raise SystemExit('R19：buildBasemapMenu 仍用 addEventListener（重渲染会叠加监听）')
 if re.search(r"applyBmMode\(\);\s*$", t, re.M) is None:
     raise SystemExit('R19：applyBmMode 未接线')
+# R20：设置菜单/代理/钉住图标校验
+for pat in [r'function openSetMenu', r'function setBmMode', r'function saveProxy', r'id="proxymask"',
+            r"kmlens_proxy", r'host\.toggleFullscreen', r'host\.toggleDecorated', r'host\.setProxy',
+            r'#sidepin\{opacity:\.45\}', r"sp\.title = sidePinned", r"<button id=\"setbtn\"",
+            r"style\.display = 'flex'"]:
+    if not re.search(pat, t): raise SystemExit('R20 设置菜单/代理补丁缺失: ' + pat)
+if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t) is None:
+    raise SystemExit('R20：setbtn 未置于底图行最左')
+if re.search(r'<button id="sidetoggle"[^>]*>☰</button>\s*\n\s*<button id="setbtn"', t):
+    raise SystemExit('R20：setbtn 仍残留在缩放列')
+if re.search(r'data-bmmode="tile"', t):
+    raise SystemExit('R20：设置对话框仍残留底图形态区块（应移入菜单）')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

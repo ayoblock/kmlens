@@ -23,6 +23,7 @@ mod convert;
 mod qgis;
 mod raster;
 mod recents;
+mod settings;
 
 use gtk::gio;
 use gtk::glib;
@@ -141,10 +142,12 @@ fn summarize(p: &convert::Product) -> String {
 }
 
 fn build_ui(app: &gtk::Application) {
+    let app_settings = settings::load();
     let webview = WebView::new();
     if let Ok(rgba) = gtk::gdk::RGBA::parse(BG_COLOR) {
         webview.set_background_color(&rgba);
     }
+    apply_proxy(&webview, &app_settings);
 
     // 自定义 scheme：kmlens://app/<相对路径> → 内核资产
     let ctx = webview
@@ -160,7 +163,11 @@ fn build_ui(app: &gtk::Application) {
     ucm.connect_script_message_received(Some("kmlensHost"), |_, value| handle_host_message(value));
 
     // KmlensHost shim（DocumentStart 注入，getRecents 同步读 __kmlensRecents）
-    let shim = shim_js(&codec::json_quote(&recents::kernel_json()));
+    let shim = shim_js(
+        &codec::json_quote(&recents::kernel_json()),
+        app_settings.decorated,
+        &settings::proxy_json_literal(&app_settings),
+    );
     let script = webkit6::UserScript::new(
         &shim,
         UserContentInjectedFrames::AllFrames,
@@ -196,7 +203,69 @@ fn build_ui(app: &gtk::Application) {
         .default_height(860)
         .child(&webview)
         .build();
+    // 无边框模式（设置菜单可切回；宿主持久化 settings.json）
+    win.set_decorated(app_settings.decorated);
+
+    // 全屏快捷键 F11（设置菜单里也有入口，经桥 toggleFullscreen）
+    let ec = gtk::EventControllerKey::new();
+    ec.connect_key_pressed(|_, key, _, _mods| {
+        if key == gtk::gdk::Key::F11 {
+            toggle_fullscreen();
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    win.add_controller(ec);
+
     win.present();
+}
+
+// ============ 窗口与代理（R20） ============
+
+/// 主线程反查应用窗口。
+fn with_window<R>(f: impl FnOnce(&gtk::ApplicationWindow) -> R) -> Option<R> {
+    let app = gio::Application::default()?.dynamic_cast::<gtk::Application>().ok()?;
+    let win = app.active_window()?.downcast::<gtk::ApplicationWindow>().ok()?;
+    Some(f(&win))
+}
+
+fn toggle_fullscreen() {
+    let _ = with_window(|win| {
+        if win.is_fullscreen() {
+            win.unfullscreen();
+        } else {
+            win.fullscreen();
+        }
+    });
+}
+
+/// 代理只作用于 WebKitGTK network session（瓦片/资料请求），不改系统代理。
+/// webkit6 crate 未绑定该 API，走 ffi（WebKitNetworkSession::set_proxy_settings，2.42+）。
+fn apply_proxy(webview: &WebView, s: &settings::Settings) {
+    use gtk::glib::translate::ToGlibPtr;
+    let Some(session) = webview.network_session() else {
+        eprintln!("[kmlens] network session 不可用，代理未应用");
+        return;
+    };
+    unsafe {
+        if s.proxy_on && !s.proxy_host.is_empty() && s.proxy_port > 0 {
+            let uri = format!("http://{}:{}", s.proxy_host, s.proxy_port);
+            let ps = webkit6::NetworkProxySettings::new(Some(&uri), &[]);
+            webkit6::ffi::webkit_network_session_set_proxy_settings(
+                session.to_glib_none().0,
+                webkit6::ffi::WEBKIT_NETWORK_PROXY_MODE_CUSTOM,
+                ps.to_glib_none().0,
+            );
+            eprintln!("[kmlens] 代理已应用：{uri}");
+        } else {
+            webkit6::ffi::webkit_network_session_set_proxy_settings(
+                session.to_glib_none().0,
+                webkit6::ffi::WEBKIT_NETWORK_PROXY_MODE_DEFAULT,
+                std::ptr::null_mut(),
+            );
+        }
+    }
 }
 
 /// 主线程反查 WebView：default application → active window → child。
@@ -424,6 +493,12 @@ struct HostMsg {
     msg: Option<String>,
     #[serde(default)]
     uri: Option<String>,
+    #[serde(default)]
+    on: Option<i32>,
+    #[serde(default)]
+    host: Option<String>,
+    #[serde(default)]
+    port: Option<String>,
 }
 
 fn handle_host_message(value: &javascriptcore6::Value) {
@@ -449,6 +524,28 @@ fn handle_host_message(value: &javascriptcore6::Value) {
         "clearRecents" => {
             recents::clear();
             refresh_recents();
+        }
+        "toggleFullscreen" => toggle_fullscreen(),
+        "toggleDecorated" => {
+            let _ = with_window(|win| {
+                let nd = !win.is_decorated();
+                win.set_decorated(nd);
+                let mut s = settings::load();
+                s.decorated = nd;
+                settings::save(&s);
+                eprintln!("[kmlens] 无边框模式：{}", if nd { "关" } else { "开" });
+            });
+        }
+        "setProxy" => {
+            let mut s = settings::load();
+            s.proxy_on = msg.on == Some(1);
+            s.proxy_host = msg.host.unwrap_or_default();
+            s.proxy_port = msg.port.and_then(|p| p.parse().ok()).unwrap_or(0);
+            settings::save(&s);
+            let _ = with_webview(|wv| {
+                apply_proxy(wv, &s);
+                ()
+            });
         }
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
     }
@@ -574,10 +671,12 @@ fn finish_error(req: &URISchemeRequest, msg: &str) {
 
 // ============ KmlensHost shim ============
 
-fn shim_js(recents_json_literal: &str) -> String {
+fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str) -> String {
     format!(
         r#"(function() {{
   window.__kmlensRecents = {recents};
+  window.__kmlensDecorated = {decorated};
+  window.__kmlensProxy = {proxy};
   var send = function(o) {{
     try {{ window.webkit.messageHandlers.kmlensHost.postMessage(o); }} catch (e) {{}}
   }};
@@ -586,9 +685,19 @@ fn shim_js(recents_json_literal: &str) -> String {
     openExternalError: function(msg) {{ send({{m:'openExternalError', msg:String(msg == null ? '' : msg)}}); }},
     getRecents: function() {{ return window.__kmlensRecents; }},
     openRecent: function(uri) {{ send({{m:'openRecent', uri:String(uri)}}); }},
-    clearRecents: function() {{ send({{m:'clearRecents'}}); }}
+    clearRecents: function() {{ send({{m:'clearRecents'}}); }},
+    toggleFullscreen: function() {{ send({{m:'toggleFullscreen'}}); }},
+    toggleDecorated: function() {{ send({{m:'toggleDecorated'}}); }},
+    setProxy: function(on, host, port) {{
+      send({{m:'setProxy', on:on ? 1 : 0,
+             host:String(host == null ? '' : host), port:String(port == null ? '' : port)}});
+    }},
+    getProxy: function() {{ return window.__kmlensProxy; }},
+    getDecorated: function() {{ return window.__kmlensDecorated; }}
   }};
 }})();"#,
-        recents = recents_json_literal
+        recents = recents_json_literal,
+        decorated = decorated,
+        proxy = proxy_json_literal
     )
 }

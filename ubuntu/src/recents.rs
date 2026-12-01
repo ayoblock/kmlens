@@ -15,7 +15,7 @@ pub struct Entry {
     pub timestamp: i64,
 }
 
-fn state_dir() -> PathBuf {
+pub fn state_dir() -> PathBuf {
     if let Ok(d) = std::env::var("KMLENS_STATE_DIR") {
         return PathBuf::from(d);
     }

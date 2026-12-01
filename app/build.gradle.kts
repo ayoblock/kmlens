@@ -1,8 +1,8 @@
 import java.util.Properties
 
 // ============ 版本号唯一来源（工程文档 §2）============
-val appVersionName = "0.9.0"
-val appVersionCode = 9
+val appVersionName = "1.0.0"
+val appVersionCode = 10
 // ====================================================
 
 plugins {
@@ -20,7 +20,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kmlens.app"   // D8 复核通过（R4 维持）
+        applicationId = "io.github.kmlens"   // D16：随 GitHub 发布改为 github 命名空间；namespace（源码包）保持 com.kmlens.app 不变
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode

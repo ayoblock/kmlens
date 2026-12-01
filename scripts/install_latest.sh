@@ -20,7 +20,7 @@ fi
 echo "安装最新包：${APK}"
 adb install -r "${APK}"
 
-PKG="com.kmlens.app"   # applicationId，随决策 D8 同步
+PKG="io.github.kmlens"   # applicationId，随决策 D16 同步
 echo "版本核验："
 adb shell dumpsys package "${PKG}" | grep -m1 versionName || true
 echo "完成。"

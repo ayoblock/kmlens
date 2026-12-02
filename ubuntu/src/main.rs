@@ -347,6 +347,34 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_NOTE=3：刪除標註 + 側車權威驗證——場景 A（預置側車 2 條）：真實打開彈窗點擊 🗑 刪 1 條
+    // → deleteNote 刪剩餘 → 側車落盤 0 條；場景 B（無側車文件）：pre:0（權威空，不回退 localStorage）
+    if std::env::var("KMLENS_NOTE").as_deref() == Ok("3") {
+        push_js("\
+            window.__kmlensNoteLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0 && typeof deleteNote === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  var pre = (typeof annots !== 'undefined' && annots) ? annots.getLayers().length : -1; \
+                  window.__kmlensNoteLog.push('pre:' + pre); \
+                  if (pre > 0) { \
+                    annots.getLayers()[0].openPopup(); \
+                    var btn = document.querySelector('.leaflet-popup .kdel'); \
+                    window.__kmlensNoteLog.push('btn:' + (btn ? 'yes:' + btn.getAttribute('data-knid') : 'no')); \
+                    if (btn) btn.click(); \
+                    window.__kmlensNoteLog.push('after1:' + annots.getLayers().length + ':cur:' + notesCur.length); \
+                    while (notesCur.length > 0) deleteNote(notesCur[0].id); \
+                    window.__kmlensNoteLog.push('after2:' + annots.getLayers().length + ':cur:' + notesCur.length); \
+                  } else { \
+                    window.__kmlensNoteLog.push('empty-authoritative'); \
+                  } \
+                  window.__kmlensNoteReady = true; \
+                } catch(e) { window.__kmlensNoteLog.push('err:' + e); window.__kmlensNoteReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_NOTEDLG=1：仅打开标注对话框不提交（对话框视觉验证用，配 SHOT）
     if std::env::var("KMLENS_NOTEDLG").as_deref() == Ok("1") {
         push_js("\
@@ -720,10 +748,12 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
         recents::record(&loaded.path, &loaded.name);
         refresh_recents();
     }
-    // R32：側車標註隨投喂注入（同一 evaluateJavascript 內先於 __onKmlensFile，時序保證）
+    // R32/R33：側車標註隨投喂注入（同一 evaluateJavascript 內先於 __onKmlensFile，時序保證）。
+    // R33 側車權威化：磁盤文件必注入——有側車=其 notes，無/非法=空數組（刪除側車 JSON 後重開即為空）；
+    // 內核按 __kmlensHostFed 區分宿主鏈（側車權威）與 fetch 示例/拖放鏈（localStorage 回退）
     let sidecar_lit = match read_sidecar_notes(&loaded.path) {
         Some(s) => format!("JSON.parse({})", codec::json_quote(&s)),
-        None => "null".to_string(),
+        None => "[]".to_string(),
     };
     push_js(format!(
         "window.__kmlensSidecarNotes = {}; window.__onKmlensFile({}, {})",
@@ -758,7 +788,7 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_FIT").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
-        || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2")) { 6500 } else { 3000 };
+        || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3")) { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(

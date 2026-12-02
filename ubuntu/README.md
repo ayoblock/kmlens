@@ -66,7 +66,7 @@ crates 走 rsproxy 镜像（`.cargo/config.toml`）。
 ## 安装（deb）
 
 ```bash
-sudo apt install /home/cng/WorkBuddy/Kmlens/ubuntu/dist/kmlens_0.16.0_amd64.deb
+sudo apt install /home/cng/WorkBuddy/Kmlens/ubuntu/dist/kmlens_0.17.0_amd64.deb
 # 依赖自动解析：libgtk-4-1、libwebkitgtk-6.0-4、gdal-bin
 ```
 

@@ -1836,6 +1836,9 @@ rep("""  .kpop hr{border:0;border-top:1px solid #30363d;margin:8px 0}""",
   .kpop .khd .kttl{margin-bottom:0;flex:1;min-width:0}
   .kpop .kz{flex:0 0 auto;width:20px;height:20px;border-radius:5px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
   .kpop .kz:hover{border-color:#3d7ef0;color:#fff}
+  /* 3i（R33）：標註刪除按鈕（僅出現在標註彈窗，複用 .kz 形態，hover 紅） */
+  .kpop .kdel{flex:0 0 auto;width:20px;height:20px;border-radius:5px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  .kpop .kdel:hover{border-color:#e5534b;color:#e5534b}
   .leaflet-popup-content{max-height:46vh;overflow:auto}
   .leaflet-popup-content.kpop-lg{width:600px!important;max-width:86vw}
   .leaflet-popup-content.kpop-lg .kpop{font-size:14px;line-height:1.6;max-height:60vh;overflow:auto}
@@ -2198,8 +2201,9 @@ function noteMdText(n){
     (n.desc ? '\\n' + n.desc + '\\n' : '');
 }
 function noteMarker(n){
-  /* R29：DivIcon 內聯 SVG 釘子（無 PNG 資產依賴；自定義 className 避開 leaflet-div-icon 白底默認樣式） */
-  return L.marker([n.lat, n.lng], { title: n.title || '標註', icon: L.divIcon({
+  /* R29：DivIcon 內聯 SVG 釘子（無 PNG 資產依賴；自定義 className 避開 leaflet-div-icon 白底默認樣式）；
+     R33：noteId 存 marker options 供刪除時定位 */
+  return L.marker([n.lat, n.lng], { title: n.title || '標註', noteId: n.id || '', icon: L.divIcon({
       className: 'note-pin',
       html: '<svg width="22" height="30" viewBox="0 0 22 30" xmlns="http://www.w3.org/2000/svg">' +
         '<path d="M11 0C4.9 0 0 4.9 0 11c0 7.2 8.6 15.4 10.2 19.2a1 1 0 0 0 1.7 0C13.4 26.4 22 18.2 22 11 22 4.9 17.1 0 11 0z" fill="#f0b445" stroke="#1b1206" stroke-width="1.2"/>' +
@@ -2207,20 +2211,52 @@ function noteMarker(n){
       iconSize: [22, 30], iconAnchor: [11, 30], popupAnchor: [0, -30]
   }) }).bindPopup(
     '<div class="kpop"><div class="khd"><span class="kttl">' + esc(n.title || '標註') +
-    '</span><button class="kz" title="放大／縮小詳情框">⤢</button></div>' +
+    '</span><button class="kdel" data-knid="' + esc(n.id || '') + '" title="刪除此標註">🗑</button>' +
+    '<button class="kz" title="放大／縮小詳情框">⤢</button></div>' +
     '<div class="notecoord">' + esc(fmtDMS(n.lat, 'N', 'S') + ' ' + fmtDMS(n.lng, 'E', 'W')) + '</div>' +
     (n.desc ? '<div>' + esc(n.desc) + '</div>' : '') + '</div>');
 }
 function applyNotes(){
   if (!root || typeof L === 'undefined' || typeof map === 'undefined' || !map) return;
-  /* R32：側車 JSON（宿主投喂前注入 __kmlensSidecarNotes）優先，localStorage 僅作回退 */
+  /* R33：側車為唯一權威（宿主投喂的磁盤文件必注入——有側車=其 notes，無/非法=空數組），
+     刪除側車 JSON 後重開即為空；非宿主鏈（fetch 示例/拖放，__kmlensHostFed=false）
+     維持 localStorage 回退。__kmlensSidecarLast 供刷新緩存重掛載時復用 */
   let arr = null;
-  try { if (Array.isArray(window.__kmlensSidecarNotes)) arr = window.__kmlensSidecarNotes; } catch(e){}
+  if (window.__kmlensHostFed) {
+    try {
+      if (Array.isArray(window.__kmlensSidecarNotes)) arr = window.__kmlensSidecarNotes;
+      else if (Array.isArray(window.__kmlensSidecarLast)) arr = window.__kmlensSidecarLast;
+    } catch(e){}
+    if (arr !== null) window.__kmlensSidecarLast = arr;
+  }
   if (arr === null) arr = noteListOf(window.__kmlensDocKey || '');
   notesCur = arr.slice();
   annots = L.layerGroup().addTo(map);
   arr.forEach(n => { try { noteMarker(n).addTo(annots); } catch(err){} });
 }
+function deleteNote(id){
+  /* R33：刪除標註——以 notesCur 為基準同步 localStorage + 側車（saveNotes 橋） */
+  if (!notesCur) notesCur = noteListOf(window.__kmlensDocKey || '');
+  const i = notesCur.findIndex(n => n.id === id);
+  if (i < 0) return;
+  notesCur.splice(i, 1);
+  noteSaveList(window.__kmlensDocKey || 'notes', notesCur);
+  try {
+    const rm = [];
+    if (annots) annots.eachLayer(l => { if (l.options && l.options.noteId === id) rm.push(l); });
+    rm.forEach(l => annots.removeLayer(l));
+  } catch(err){}
+  if (window.KmlensHost && typeof window.KmlensHost.saveNotes === 'function') {
+    try { window.KmlensHost.saveNotes(JSON.stringify({ version: 1, doc: window.__kmlensDocKey || 'notes', notes: notesCur })); } catch(err){}
+  }
+  STATUS('標註已刪除');
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('.kdel') : null;
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  deleteNote(b.getAttribute('data-knid'));
+}, true);
 $('noteno').onclick = e => { e.stopPropagation(); closeNoteDlg(); };
 $('notemask').addEventListener('click', e => { if (e.target === $('notemask')) closeNoteDlg(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('notemask').hidden) closeNoteDlg(); });
@@ -2422,6 +2458,18 @@ missing32 = [m for m in [r'let notesCur = null', r'notesCur = arr\.slice\(\);',
 if missing32: raise SystemExit('R32 標註側車補丁缺失: ' + ', '.join(missing32))
 if re.search(r"const arr = noteListOf\(docKey\);\s*\n\s*arr\.push\(n\);", t):
     raise SystemExit('R32：notesave 仍按 localStorage 舊路徑保存（側車恢復後會覆蓋丟數據）')
+# R33：側車權威化 + 刪除標註——hostFed 門控、空數組權威、🗑 按鈕與 deleteNote 委託必須齊全
+missing33 = [m for m in [r'window\.__kmlensHostFed\)',
+                         r'Array\.isArray\(window\.__kmlensSidecarLast\)',
+                         r'window\.__kmlensSidecarLast = arr;',
+                         r'function deleteNote\(id\)',
+                         r'notesCur\.splice\(i, 1\);',
+                         r"l\.options\.noteId === id",
+                         r'data-knid="\' \+ esc\(n\.id',
+                         r"e\.target\.closest\('\.kdel'\)"]
+             if not re.search(m, t)]
+if missing33: raise SystemExit('R33 側車權威化/刪除標註補丁缺失: ' + ', '.join(missing33))
+if re.search(r'noteId: n\.id', t) is None: raise SystemExit('R33：noteMarker 缺 noteId option')
 # R31/R31b：旋转/伪3D——插件加载、map 选项、🧭 按钮、31 节接线必须齐全
 missing31 = [m for m in ['rotate/leaflet-rotate\\.js', r"rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:false, shiftKeyRotate:false",
                          r'id="northbtn"', r'resetNorthPitch', r'正北復位與姿態',

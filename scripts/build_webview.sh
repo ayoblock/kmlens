@@ -1789,6 +1789,62 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('search
 </script>
 </body>""", '3a-4')
 
+# ===== R26：詳情彈窗放大/縮小（3b）=====
+
+# 3b-1) CSS：標題行 .khd + 縮放按鈕 .kz；彈窗預設限高滾動，放大態加寬加字
+rep("""  .kpop hr{border:0;border-top:1px solid #30363d;margin:8px 0}""",
+"""  .kpop hr{border:0;border-top:1px solid #30363d;margin:8px 0}
+  /* 3b（R26）：詳情彈窗放大/縮小 */
+  .kpop .khd{display:flex;align-items:flex-start;gap:6px;margin-bottom:4px}
+  .kpop .khd .kttl{margin-bottom:0;flex:1;min-width:0}
+  .kpop .kz{flex:0 0 auto;width:20px;height:20px;border-radius:5px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  .kpop .kz:hover{border-color:#3d7ef0;color:#fff}
+  .leaflet-popup-content{max-height:46vh;overflow:auto}
+  .leaflet-popup-content.kpop-lg{width:600px!important;max-width:86vw}
+  .leaflet-popup-content.kpop-lg .kpop{font-size:14px;line-height:1.6;max-height:60vh;overflow:auto}
+  .leaflet-popup-content.kpop-lg .kpop .kttl{font-size:15px}
+  .leaflet-popup-content.kpop-lg .kpop table{font-size:13px}""", '3b-1')
+
+# 3b-2) popupHtml：標題行包入 .khd，尾部加 ⤢/⤡ 按鈕（點擊行為見 3b-3 的文檔級委託）
+rep("""function popupHtml(name, desc){
+  const body = (desc || '').trim();
+  const looksHtml = /<\\/?[a-z][\\s\\S]*>/i.test(body);
+  return `<div class="kpop"><span class="kttl">${esc(name)}</span>
+    ${body ? (looksHtml ? body : `<div>${esc(body)}</div>`) : ''}</div>`;
+}""",
+"""function popupHtml(name, desc){
+  const body = (desc || '').trim();
+  const looksHtml = /<\\/?[a-z][\\s\\S]*>/i.test(body);
+  /* 3b（R26）：標題行 .khd 內含縮放按鈕 .kz，點擊走 init 內文檔級委託 */
+  return `<div class="kpop"><div class="khd"><span class="kttl">${esc(name)}</span><button class="kz" title="放大／縮小詳情框" aria-label="放大或縮小詳情框">⤢</button></div>
+    ${body ? (looksHtml ? body : `<div>${esc(body)}</div>`) : ''}</div>`;
+}""", '3b-2')
+
+# 3b-3) init 內彈窗接線：popupopen 按持久化狀態套用放大態；.kz 點擊文檔級委託（彈窗內容動態重建）
+#       位於 init 函數作用域（L/map 已就緒），遵守「頂層禁裸 L/map」紀律
+rep("""  map.on('click', () => { if (typeof toggleSide === 'function' && !sidePinned) toggleSide(false); });""",
+"""  map.on('click', () => { if (typeof toggleSide === 'function' && !sidePinned) toggleSide(false); });
+
+  /* 3b（R26）：詳情彈窗放大態——popupopen 時按 localStorage 套用；.kz 用文檔級委託（capture 攔截，不外溢關閉其他浮層） */
+  function popLgOn(){ try { return localStorage.getItem('kmlens_poplg') === '1'; } catch(e){ return false; } }
+  function popApplyLg(content, lg){
+    if (!content) return;
+    content.classList.toggle('kpop-lg', !!lg);
+    const b = content.querySelector('.kpop .kz');
+    if (b){ b.textContent = lg ? '⤡' : '⤢'; b.title = lg ? '縮小詳情框' : '放大詳情框'; }
+  }
+  map.on('popupopen', () => popApplyLg(document.querySelector('.leaflet-popup-content'), popLgOn()));
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.kpop .kz');
+    if (!btn) return;
+    e.stopPropagation();
+    const content = btn.closest('.leaflet-popup-content');
+    if (!content) return;
+    const lg = !content.classList.contains('kpop-lg');
+    try { localStorage.setItem('kmlens_poplg', lg ? '1' : '0'); } catch(err){}
+    popApplyLg(content, lg);
+  }, true);""", '3b-3')
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -1932,6 +1988,19 @@ if m27:
         raise SystemExit('R24b：27 节存在顶层 L 引用或 ensureSearchMarks 惰性化被破坏')
 if re.search(r'tianditu\.gov\.cn/geocoder', t) and 'keyWord' not in t:
     raise SystemExit('R24：天地图 geocoder ds 参数缺失')
+# R26：彈窗放大/縮小補丁校驗
+for pat in [r'function popupHtml', r'class="kz"', r'\.kpop \.khd', r'\.leaflet-popup-content\.kpop-lg',
+            r"map\.on\('popupopen'", r'kmlens_poplg', r'function popApplyLg', r'function popLgOn',
+            r'\.leaflet-popup-content\{max-height:46vh;overflow:auto\}']:
+    if not re.search(pat, t): raise SystemExit('R26 彈窗放大縮小補丁缺失: ' + pat)
+if re.search(r'<div class="kpop"><span class="kttl">', t):
+    raise SystemExit('R26：popupHtml 未改造（kttl 未包入 khd 標題行）')
+# popApplyLg/popLgOn 必須落在 init 函數作用域（Leaflet 已就緒），且不得洩入 27 節頂層（裸 L/map 禁區）
+_pos_poplg = t.find('function popApplyLg')
+if _pos_poplg < 0 or _pos_poplg > t.find('/* ===================== 27.'):
+    raise SystemExit('R26：popApplyLg 未落在 27 節之前的 init 函數作用域內')
+if m27 and 'popApplyLg' in m27.group(0):
+    raise SystemExit('R26：27 節出現 popApplyLg（頂層 L/map 禁區）')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

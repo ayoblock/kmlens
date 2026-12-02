@@ -70,9 +70,14 @@ fn main() -> glib::ExitCode {
         };
     }
 
+    // 探针/截图模式用 NON_UNIQUE：不与已运行的主实例合并（否则本进程被远程激活后静默退出，探针失效）
+    let mut app_flags = gio::ApplicationFlags::HANDLES_OPEN;
+    if std::env::var("KMLENS_PROBE").is_ok() || std::env::var("KMLENS_SHOT").is_ok() {
+        app_flags |= gio::ApplicationFlags::NON_UNIQUE;
+    }
     let app = gtk::Application::builder()
         .application_id("com.kmlens.app")
-        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .flags(app_flags)
         .build();
 
     app.connect_activate(|app| build_ui(app));
@@ -205,11 +210,67 @@ fn build_ui(app: &gtk::Application) {
             if std::env::var("KMLENS_SEARCHCLICK").as_deref() == Ok("1") {
                 push_js("var sb = document.getElementById('searchbtn'); if (sb) sb.click(); else window.__kmlensNoBtn = true;".to_string());
             }
-            glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
-                take_screenshot(&shot_path);
-                glib::ControlFlow::Break
-            });
+            // POPZOOM 模式：弹窗等 mount 后才开、点击在其 +350ms——固定时刻会因启动时序漂移拍早；
+            // 改为轮询内核放大态旗标 __kmlensLgReady 就绪后截图（60 次 = 15s 兜底），只截一次
+            if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1") {
+                let taken = std::rc::Rc::new(std::cell::Cell::new(false));
+                let n = std::rc::Rc::new(std::cell::Cell::new(0u32));
+                let (t2, n2, sp2) = (taken.clone(), n.clone(), shot_path.clone());
+                glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+                    if t2.get() { return glib::ControlFlow::Break; }
+                    let c = n2.get() + 1;
+                    n2.set(c);
+                    if c > 60 {
+                        t2.set(true);
+                        take_screenshot(&sp2);
+                        return glib::ControlFlow::Break;
+                    }
+                    let (t3, s3) = (t2.clone(), sp2.clone());
+                    with_webview(|wv| {
+                        wv.evaluate_javascript("window.__kmlensLgReady === true", None, None,
+                            None::<&gio::Cancellable>,
+                            move |res| {
+                                if let Ok(v) = res {
+                                    if v.to_string() == "true" && !t3.get() {
+                                        t3.set(true);
+                                        take_screenshot(&s3);
+                                    }
+                                }
+                            });
+                    });
+                    glib::ControlFlow::Continue
+                });
+            } else {
+                glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
+                    take_screenshot(&shot_path);
+                    glib::ControlFlow::Break
+                });
+            }
         }
+    }
+
+    // KMLENS_POPZOOM=1：程序化打开详情弹窗并真实点击 .kz 放大按钮
+    //（走 popupopen 接线 + 文档级 capture 委托 + localStorage 持久化链路；独立于 SHOT 块，可与 PROBE/SHOT 组合）
+    // 等待 L/map 就绪且数据已挂载（nodes.length>0）：clearAll 的 eachLayer 会移除已开弹窗，避免 mount 竞争
+    if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensPopLog = []; \
+            try { localStorage.removeItem('kmlens_poplg'); } catch(e) {} \
+            (function w(){ \
+              if (!(typeof L !== 'undefined' && typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  L.popup().setLatLng(map.containerPointToLatLng([260, 340])).setContent(\
+                    '<div class=\"kpop\"><div class=\"khd\"><span class=\"kttl\">彈窗縮放驗證</span><button class=\"kz\" title=\"放大／縮小詳情框\">⤢</button></div><div>放大態驗證：內容與屬性表應隨之加寬、字號加大。</div></div>').openOn(map); \
+                  window.__kmlensPopLog.push('opened'); \
+                  setTimeout(function(){ var b = document.querySelector('.kpop .kz'); if (b) { b.click(); window.__kmlensPopLog.push('clicked'); \
+                    var iv = setInterval(function(){ var c = document.querySelector('.leaflet-popup-content'); \
+                      if (c && c.classList.contains('kpop-lg')) { window.__kmlensLgReady = true; clearInterval(iv); } }, 100); \
+                    setTimeout(function(){ clearInterval(iv); }, 6000); } \
+                    else { window.__kmlensPopLog.push('nobtn'); } }, 350); \
+                } catch(e) { window.__kmlensPopLog.push('err:' + e); } \
+              }, 700); \
+            })();".to_string());
     }
 
     let win = gtk::ApplicationWindow::builder()
@@ -452,7 +513,9 @@ fn probe_kernel_state() {
     if std::env::var("KMLENS_PROBE").is_err() {
         return;
     }
-    glib::timeout_add_local(std::time::Duration::from_millis(3000), move || {
+    // POPZOOM 模式：弹窗要等数据挂载后才开（mount 竞争防护），读数延后到 6.5s
+    let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1") { 6500 } else { 3000 };
+    glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
                 "JSON.stringify({nodes: (typeof nodes!=='undefined')?nodes.length:-1, \
@@ -463,6 +526,19 @@ fn probe_kernel_state() {
                    var b = document.getElementById('searchbtn'); \
                    var m = document.getElementById('searchmask'); \
                    return { os: typeof openSearch, btn: !!b, oc: b ? typeof b.onclick : 'nobtn', hid: m ? m.hidden : 'nomask' }; \
+                 })() : null, \
+                 pop: (typeof map!=='undefined'&&map!==null) ? (function(){ \
+                   var c = document.querySelector('.leaflet-popup-content'); \
+                   var b = c ? c.querySelector('.kpop .kz') : null; \
+                   var st = 'ERR'; try { st = localStorage.getItem('kmlens_poplg'); } catch(e) {} \
+                   return { open: !!c, lg: c ? c.classList.contains('kpop-lg') : null, \
+                            glyph: b ? b.textContent : null, stored: st, \
+                            kz: document.querySelectorAll('.kz').length, \
+                            inW: c ? c.style.width : null, \
+                            compW: c ? getComputedStyle(c).width : null, \
+                            offW: c ? c.offsetWidth : null, \
+                            html: c ? c.innerHTML.slice(0, 160) : null, \
+                            log: window.__kmlensPopLog || null }; \
                  })() : null})",
                 None,
                 None,

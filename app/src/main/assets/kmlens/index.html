@@ -343,6 +343,16 @@
   .kpop th,.kpop td{border:1px solid #30363d;padding:3px 6px;text-align:left;vertical-align:top}
   .kpop th{background:#1c2128;color:#9aa4b2;font-weight:500}
   .kpop hr{border:0;border-top:1px solid #30363d;margin:8px 0}
+  /* 3b（R26）：詳情彈窗放大/縮小 */
+  .kpop .khd{display:flex;align-items:flex-start;gap:6px;margin-bottom:4px}
+  .kpop .khd .kttl{margin-bottom:0;flex:1;min-width:0}
+  .kpop .kz{flex:0 0 auto;width:20px;height:20px;border-radius:5px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  .kpop .kz:hover{border-color:#3d7ef0;color:#fff}
+  .leaflet-popup-content{max-height:46vh;overflow:auto}
+  .leaflet-popup-content.kpop-lg{width:600px!important;max-width:86vw}
+  .leaflet-popup-content.kpop-lg .kpop{font-size:14px;line-height:1.6;max-height:60vh;overflow:auto}
+  .leaflet-popup-content.kpop-lg .kpop .kttl{font-size:15px}
+  .leaflet-popup-content.kpop-lg .kpop table{font-size:13px}
 
   body.dragover::after{content:"放開以載入 KML / GeoJSON";position:fixed;inset:0;z-index:6000;
        display:flex;align-items:center;justify-content:center;background:rgba(31,111,235,.18);
@@ -644,6 +654,26 @@ let sparkData = null, sparkDirty = true, SW = -1;
   });
   /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理）；R18 钉住时不停用 */
   map.on('click', () => { if (typeof toggleSide === 'function' && !sidePinned) toggleSide(false); });
+
+  /* 3b（R26）：詳情彈窗放大態——popupopen 時按 localStorage 套用；.kz 用文檔級委託（capture 攔截，不外溢關閉其他浮層） */
+  function popLgOn(){ try { return localStorage.getItem('kmlens_poplg') === '1'; } catch(e){ return false; } }
+  function popApplyLg(content, lg){
+    if (!content) return;
+    content.classList.toggle('kpop-lg', !!lg);
+    const b = content.querySelector('.kpop .kz');
+    if (b){ b.textContent = lg ? '⤡' : '⤢'; b.title = lg ? '縮小詳情框' : '放大詳情框'; }
+  }
+  map.on('popupopen', () => popApplyLg(document.querySelector('.leaflet-popup-content'), popLgOn()));
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.kpop .kz');
+    if (!btn) return;
+    e.stopPropagation();
+    const content = btn.closest('.leaflet-popup-content');
+    if (!content) return;
+    const lg = !content.classList.contains('kpop-lg');
+    try { localStorage.setItem('kmlens_poplg', lg ? '1' : '0'); } catch(err){}
+    popApplyLg(content, lg);
+  }, true);
 
   /* 2z（R23）：右键弹出坐标复制菜单 */
   map.on('contextmenu', e => {
@@ -1176,7 +1206,8 @@ function parseGeoJSON(j, fname){
 function popupHtml(name, desc){
   const body = (desc || '').trim();
   const looksHtml = /<\/?[a-z][\s\S]*>/i.test(body);
-  return `<div class="kpop"><span class="kttl">${esc(name)}</span>
+  /* 3b（R26）：標題行 .khd 內含縮放按鈕 .kz，點擊走 init 內文檔級委託 */
+  return `<div class="kpop"><div class="khd"><span class="kttl">${esc(name)}</span><button class="kz" title="放大／縮小詳情框" aria-label="放大或縮小詳情框">⤢</button></div>
     ${body ? (looksHtml ? body : `<div>${esc(body)}</div>`) : ''}</div>`;
 }
 

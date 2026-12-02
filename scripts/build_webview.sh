@@ -1625,6 +1625,7 @@ rep("""  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#ff
 """  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
   /* 3a（R24）：搜尋浮層 */
   #searchmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:flex-start;justify-content:center}
+  #searchmask[hidden]{display:none}
   #searchdlg{margin-top:14px;width:min(480px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
   #searchdlg .sttl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
   #searchdlg .srow{display:flex;gap:6px}
@@ -1894,6 +1895,8 @@ for pat in [r"map\.on\('contextmenu', e => \{", r'e\.originalEvent\.preventDefau
             r"['\"]複製座標['\"]", r"['\"]複製 WKT['\"]", r"['\"]複製度分秒['\"]"]:
     if not re.search(pat, t): raise SystemExit('R23 坐标菜单补丁缺失: ' + pat)
 # R24：搜尋補丁校驗
+if re.search(r'#searchmask\{[^}]*display:flex', t) and '#searchmask[hidden]{display:none}' not in t:
+    raise SystemExit('R24：#searchmask 缺 [hidden] 反覆盖（display:flex 会压掉 hidden 属性导致浮层常显）')
 for pat in [r'id="searchbtn"', r'function parseCoordQuery', r'function geocodeNominatim',
             r'function geocodeTdt', r'function addSearchRow', r'async function doSearch',
             r'function openSearch', r'function closeSearch',

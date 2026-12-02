@@ -2156,6 +2156,7 @@ rep("""
    localStorage kmlens_notes_v1 按文檔名持久化 + 橋 captureNote 同步 gscratchpad（CLI append，靜默降級） */
 let annots = null;
 let noteDlgPt = null;
+let notesCur = null;   /* R32：內存權威標註列表（側車恢復後 localStorage 不可作保存依據，防覆蓋丟數據） */
 function ensureAnnots(){
   if (!annots || (typeof map !== 'undefined' && map && !map.hasLayer(annots)))
     annots = L.layerGroup().addTo(map);
@@ -2212,7 +2213,11 @@ function noteMarker(n){
 }
 function applyNotes(){
   if (!root || typeof L === 'undefined' || typeof map === 'undefined' || !map) return;
-  const arr = noteListOf(window.__kmlensDocKey || '');
+  /* R32：側車 JSON（宿主投喂前注入 __kmlensSidecarNotes）優先，localStorage 僅作回退 */
+  let arr = null;
+  try { if (Array.isArray(window.__kmlensSidecarNotes)) arr = window.__kmlensSidecarNotes; } catch(e){}
+  if (arr === null) arr = noteListOf(window.__kmlensDocKey || '');
+  notesCur = arr.slice();
   annots = L.layerGroup().addTo(map);
   arr.forEach(n => { try { noteMarker(n).addTo(annots); } catch(err){} });
 }
@@ -2227,9 +2232,13 @@ $('notesave').onclick = e => {
   const n = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 7),
               lat: noteDlgPt.lat, lng: noteDlgPt.lng, title: t, desc: d, ts: Date.now() };
   const docKey = window.__kmlensDocKey || 'notes';
-  const arr = noteListOf(docKey);
+  const arr = notesCur === null ? noteListOf(docKey) : notesCur;   /* R32：以內存權威列表為基準 */
   arr.push(n);
+  notesCur = arr;
   noteSaveList(docKey, arr);
+  if (window.KmlensHost && typeof window.KmlensHost.saveNotes === 'function') {
+    try { window.KmlensHost.saveNotes(JSON.stringify({ version: 1, doc: docKey, notes: arr })); } catch(err){}
+  }
   try { ensureAnnots(); noteMarker(n).addTo(annots); } catch(err){}
   closeNoteDlg();
   STATUS('標註已建立');
@@ -2403,6 +2412,16 @@ if re.search(r'f\.folder\.open\)\{', t): raise SystemExit('R30 applyTime 折叠�
 if not re.search(r'f\.folder\.checked\)\{[\s\S]*?buildFeature\(f\);', t): raise SystemExit('R30 applyTime 可见性修正缺失')
 if not re.search(r'if \(cb\.checked\) buildNodeFeats\(n\);', t): raise SystemExit('R30 勾选补建缺失')
 if not re.search(r"buildFeature\(f\); \}\);   /\* R30：補建未構建要素 \*/", t): raise SystemExit('R30 反选补建缺失')
+# R32：標註側車 JSON——內存權威列表、側車優先恢復、宿主 saveNotes 橋必須齊全
+missing32 = [m for m in [r'let notesCur = null', r'notesCur = arr\.slice\(\);',
+                         r'notesCur === null \? noteListOf\(docKey\) : notesCur',
+                         r'notesCur = arr;',
+                         r"Array\.isArray\(window\.__kmlensSidecarNotes\)",
+                         r'KmlensHost\.saveNotes\(JSON\.stringify\(\{ version: 1, doc: docKey, notes: arr \}\)\)']
+             if not re.search(m, t)]
+if missing32: raise SystemExit('R32 標註側車補丁缺失: ' + ', '.join(missing32))
+if re.search(r"const arr = noteListOf\(docKey\);\s*\n\s*arr\.push\(n\);", t):
+    raise SystemExit('R32：notesave 仍按 localStorage 舊路徑保存（側車恢復後會覆蓋丟數據）')
 # R31/R31b：旋转/伪3D——插件加载、map 选项、🧭 按钮、31 节接线必须齐全
 missing31 = [m for m in ['rotate/leaflet-rotate\\.js', r"rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:false, shiftKeyRotate:false",
                          r'id="northbtn"', r'resetNorthPitch', r'正北復位與姿態',

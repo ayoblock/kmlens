@@ -3083,6 +3083,7 @@ $('tunfold').onclick = () => {
    localStorage kmlens_notes_v1 按文檔名持久化 + 橋 captureNote 同步 gscratchpad（CLI append，靜默降級） */
 let annots = null;
 let noteDlgPt = null;
+let notesCur = null;   /* R32：內存權威標註列表（側車恢復後 localStorage 不可作保存依據，防覆蓋丟數據） */
 function ensureAnnots(){
   if (!annots || (typeof map !== 'undefined' && map && !map.hasLayer(annots)))
     annots = L.layerGroup().addTo(map);
@@ -3139,7 +3140,11 @@ function noteMarker(n){
 }
 function applyNotes(){
   if (!root || typeof L === 'undefined' || typeof map === 'undefined' || !map) return;
-  const arr = noteListOf(window.__kmlensDocKey || '');
+  /* R32：側車 JSON（宿主投喂前注入 __kmlensSidecarNotes）優先，localStorage 僅作回退 */
+  let arr = null;
+  try { if (Array.isArray(window.__kmlensSidecarNotes)) arr = window.__kmlensSidecarNotes; } catch(e){}
+  if (arr === null) arr = noteListOf(window.__kmlensDocKey || '');
+  notesCur = arr.slice();
   annots = L.layerGroup().addTo(map);
   arr.forEach(n => { try { noteMarker(n).addTo(annots); } catch(err){} });
 }
@@ -3154,9 +3159,13 @@ $('notesave').onclick = e => {
   const n = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 7),
               lat: noteDlgPt.lat, lng: noteDlgPt.lng, title: t, desc: d, ts: Date.now() };
   const docKey = window.__kmlensDocKey || 'notes';
-  const arr = noteListOf(docKey);
+  const arr = notesCur === null ? noteListOf(docKey) : notesCur;   /* R32：以內存權威列表為基準 */
   arr.push(n);
+  notesCur = arr;
   noteSaveList(docKey, arr);
+  if (window.KmlensHost && typeof window.KmlensHost.saveNotes === 'function') {
+    try { window.KmlensHost.saveNotes(JSON.stringify({ version: 1, doc: docKey, notes: arr })); } catch(err){}
+  }
   try { ensureAnnots(); noteMarker(n).addTo(annots); } catch(err){}
   closeNoteDlg();
   STATUS('標註已建立');

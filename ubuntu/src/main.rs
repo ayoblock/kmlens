@@ -325,6 +325,28 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_NOTE=2：側車往返驗證——CLI 文件 + 預置 <file>.notes.json → 斷言側車恢復（pre:1）
+    // → 對話框新增一條 → 斷言 post:2/cur:2（宿主落盤後 shell 端再驗側車 JSON 內容）
+    if std::env::var("KMLENS_NOTE").as_deref() == Ok("2") {
+        push_js("\
+            window.__kmlensNoteLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0 && typeof openNoteDlg === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  var pre = (typeof annots !== 'undefined' && annots) ? annots.getLayers().length : -1; \
+                  window.__kmlensNoteLog.push('pre:' + pre); \
+                  openNoteDlg(22.551215, 114.068391); \
+                  document.getElementById('notetitle').value = '側車新增'; \
+                  document.getElementById('notesave').click(); \
+                  var post = (typeof annots !== 'undefined' && annots) ? annots.getLayers().length : -1; \
+                  window.__kmlensNoteLog.push('post:' + post + ':cur:' + (typeof notesCur !== 'undefined' && notesCur ? notesCur.length : -1)); \
+                  window.__kmlensNoteReady = true; \
+                } catch(e) { window.__kmlensNoteLog.push('err:' + e); window.__kmlensNoteReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_NOTEDLG=1：仅打开标注对话框不提交（对话框视觉验证用，配 SHOT）
     if std::env::var("KMLENS_NOTEDLG").as_deref() == Ok("1") {
         push_js("\
@@ -558,6 +580,32 @@ fn record_current(path: &str, name: &str) {
         Some((PathBuf::from(path), name.to_string()));
 }
 
+/// R32：標註側車路徑 —— `<file 去最後擴展名>.notes.json`（foo.kml → foo.notes.json）
+fn sidecar_json_path(p: &Path) -> PathBuf {
+    let mut pb = p.to_path_buf();
+    pb.set_extension("notes.json");
+    pb
+}
+
+/// R32：讀取側車標註。驗 JSON、限 1MB、只回傳 `notes` 數組的序列化文本（內核按數組消費）。
+/// 無側車 / 空文件 / 超限 / 解析失敗 / notes 非數組 → None（內核回退 localStorage）。
+fn read_sidecar_notes(path: &str) -> Option<String> {
+    if path.is_empty() {
+        return None;
+    }
+    let sp = sidecar_json_path(Path::new(path));
+    let raw = std::fs::read_to_string(&sp).ok()?;
+    if raw.is_empty() || raw.len() > 1_048_576 {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let notes = v.get("notes")?;
+    if !notes.is_array() {
+        return None;
+    }
+    serde_json::to_string(notes).ok()
+}
+
 fn refresh_recents() {
     push_js(format!("window.__kmlensRecents = {}", codec::json_quote(&recents::kernel_json())));
 }
@@ -672,8 +720,14 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
         recents::record(&loaded.path, &loaded.name);
         refresh_recents();
     }
+    // R32：側車標註隨投喂注入（同一 evaluateJavascript 內先於 __onKmlensFile，時序保證）
+    let sidecar_lit = match read_sidecar_notes(&loaded.path) {
+        Some(s) => format!("JSON.parse({})", codec::json_quote(&s)),
+        None => "null".to_string(),
+    };
     push_js(format!(
-        "window.__onKmlensFile({}, {})",
+        "window.__kmlensSidecarNotes = {}; window.__onKmlensFile({}, {})",
+        sidecar_lit,
         codec::json_quote(&loaded.name),
         codec::json_quote(&loaded.payload)
     ));
@@ -704,7 +758,7 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_FIT").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
-        || std::env::var("KMLENS_NOTE").as_deref() == Ok("1") { 6500 } else { 3000 };
+        || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2")) { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
@@ -901,6 +955,8 @@ struct HostMsg {
     title: Option<String>,
     #[serde(default)]
     page: Option<String>,
+    #[serde(default)]
+    json: Option<String>,
 }
 
 fn handle_host_message(value: &javascriptcore6::Value) {
@@ -998,6 +1054,39 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                     .output();
                 glib::MainContext::default().invoke(move || handle_capture_result(res));
             });
+        }
+        "saveNotes" => {
+            // R32：標註側車 JSON 寫盤（<file>.notes.json，與 KML 同目錄）
+            let raw = match msg.json.as_deref() {
+                Some(j) if !j.is_empty() => j.to_string(),
+                _ => {
+                    eprintln!("[kmlens] saveNotes 缺 json，已跳過");
+                    return;
+                }
+            };
+            if raw.len() > 1_048_576 {
+                eprintln!("[kmlens] saveNotes 超限（>1MB），已跳過");
+                return;
+            }
+            if serde_json::from_str::<serde_json::Value>(&raw).is_err() {
+                eprintln!("[kmlens] saveNotes JSON 校驗失敗，已跳過");
+                return;
+            }
+            let cur = CURRENT
+                .get_or_init(|| Mutex::new(None))
+                .lock()
+                .unwrap()
+                .clone();
+            match cur {
+                Some((p, _)) => {
+                    let sp = sidecar_json_path(Path::new(&p));
+                    match std::fs::write(&sp, raw.as_bytes()) {
+                        Ok(_) => eprintln!("[kmlens] 標註側車已寫入 {}", sp.display()),
+                        Err(e) => eprintln!("[kmlens] 標註側車寫入失敗 {}：{e}", sp.display()),
+                    }
+                }
+                None => eprintln!("[kmlens] saveNotes 無當前文件路徑（內置示例/拖放），已跳過"),
+            }
         }
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
     }
@@ -1214,6 +1303,9 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     captureNote: function(key, title, page, text) {{
       send({{m:'captureNote', key:String(key == null ? '' : key), title:String(title == null ? '' : title),
              page:String(page == null ? '' : page), msg:String(text == null ? '' : text)}});
+    }},
+    saveNotes: function(json) {{
+      send({{m:'saveNotes', json:String(json == null ? '' : json)}});
     }}
   }};
 }})();"#,
@@ -1221,6 +1313,55 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
         decorated = decorated,
         proxy = proxy_json_literal
     )
+}
+
+#[cfg(test)]
+mod tests_sidecar {
+    use super::{read_sidecar_notes, sidecar_json_path};
+    use std::path::Path;
+
+    #[test]
+    fn sidecar_path_strips_extension() {
+        assert_eq!(
+            sidecar_json_path(Path::new("/a/b/foo.kml")),
+            Path::new("/a/b/foo.notes.json")
+        );
+        assert_eq!(
+            sidecar_json_path(Path::new("/a/b/foo")),
+            Path::new("/a/b/foo.notes.json")
+        );
+        assert_eq!(
+            sidecar_json_path(Path::new("foo.tar.gz")),
+            Path::new("foo.tar.notes.json")
+        );
+    }
+
+    #[test]
+    fn read_sidecar_valid_missing_invalid() {
+        let dir = std::env::temp_dir().join(format!("kmlens-sidecar-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let kml = dir.join("t.kml");
+        std::fs::write(&kml, "x").unwrap();
+        // 無側車 → None
+        assert!(read_sidecar_notes(kml.to_str().unwrap()).is_none());
+        // 合法側車 → notes 數組序列化文本
+        std::fs::write(
+            sidecar_json_path(&kml),
+            r#"{"version":1,"doc":"d","notes":[{"lat":1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            read_sidecar_notes(kml.to_str().unwrap()).unwrap(),
+            r#"[{"lat":1}]"#
+        );
+        // notes 非數組 → None
+        std::fs::write(sidecar_json_path(&kml), r#"{"notes":42}"#).unwrap();
+        assert!(read_sidecar_notes(kml.to_str().unwrap()).is_none());
+        // 非法 JSON → None
+        std::fs::write(sidecar_json_path(&kml), "not-json").unwrap();
+        assert!(read_sidecar_notes(kml.to_str().unwrap()).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[cfg(test)]

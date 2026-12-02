@@ -2289,6 +2289,90 @@ rep("""  await loadScriptSeq(['./turf/turf.min.js'])
     .catch(()=> console.warn('shpjs 未載入，zip 形態 shapefile 停用'));
 """, '5c')
 
+# ===== R31：正北復位按鈕 + Shift 調整方向與偽3D（leaflet-rotate 0.6.2 本地化） =====
+
+# 3g-1) 插件加載（緊跟 leaflet）+ 右鍵攔截：插件默認右鍵拖拽調姿態與右鍵標註菜單衝突，
+#       覆蓋 ShiftKeyRotate._onMouseDown 攔截 button===2（Ctrl+左鍵拖拽保留）
+rep("""    await loadScriptSeq(['./leaflet/leaflet.js']);
+""", """    await loadScriptSeq(['./leaflet/leaflet.js']);
+    await loadScriptSeq(['./rotate/leaflet-rotate.js'])
+      .catch(() => console.warn('leaflet-rotate 未載入，旋轉/偽3D 停用'));
+    try {
+      const skr = (typeof L !== 'undefined' && L.Map && L.Map.ShiftKeyRotate) ? L.Map.ShiftKeyRotate.prototype : null;
+      if (skr && skr._onMouseDown){
+        const om = skr._onMouseDown;
+        skr._onMouseDown = function(t){ if (t && t.button === 2) return; return om.apply(this, arguments); };
+      }
+    } catch(e) {}
+""", '3g-1')
+
+# 3g-2) map 開啟旋轉/傾斜（自管 🧭 按鈕，不用插件 rotateControl）
+rep("""  map = L.map('map', {
+    center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
+    zoomControl:false, attributionControl:false, preferCanvas:true
+  });
+""", """  map = L.map('map', {
+    center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
+    zoomControl:false, attributionControl:false, preferCanvas:true,
+    rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:true, shiftKeyRotate:true   /* R31 */
+  });
+""", '3g-2')
+
+# 3g-3) shotbox 列加 🧭（🔄 上方一格）+ 未復位態淡化樣式
+rep("""  <div id="shotbox"><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button>""",
+"""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽：旋轉/傾斜；Shift+滾輪：旋轉）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button>""", '3g-3')
+rep("""  body.side-open #side{right:50px}""",
+"""  body.side-open #side{right:50px}
+  #zoombox button.off{opacity:.45}""", '3g-4')
+
+# 3g-5) 31 節：🧭 接線 + Shift+左鍵拖拽（水平→bearing、垂直→pitch）+ 指針隨向旋轉
+rep("""
+</script>
+</body>""",
+"""
+/* ===================== 31. 正北復位與姿態（R31） ===================== */
+/* 🧭 點擊 resetNorthPitch（正北+俯仰歸零）；Shift+左鍵拖拽：水平→bearing、垂直→pitch；
+   Shift+滾輪→bearing（插件 shiftKeyRotate 內建）；Ctrl+左鍵拖拽→pitchDrag（右鍵已攔截留給標註） */
+(function(){
+  const nb = document.getElementById('northbtn');
+  function ready(){ return typeof map !== 'undefined' && map && typeof map.getBearing === 'function'; }
+  function updBtn(){
+    if (!nb || !ready()) return;
+    const b = map.getBearing() || 0, p = map.getPitch() || 0;
+    const on = Math.abs(b) > .01 || Math.abs(p) > .01;
+    nb.classList.toggle('off', !on);
+    nb.style.transform = Math.abs(b) > .01 ? ('rotate(' + (-b) + 'deg)') : '';
+  }
+  if (nb) nb.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!ready()) return;
+    map.resetNorthPitch({animate:true});
+    setTimeout(updBtn, 700);
+  });
+  /* Shift+左鍵拖拽：document 捕獲階段攔截，先於 Leaflet 拖拽 handler，避免同時平移 */
+  document.addEventListener('mousedown', ev => {
+    if (!ev.shiftKey || ev.button !== 0) return;
+    if (!ready() || !map.options.rotate) return;
+    if (!map.getContainer().contains(ev.target)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const x0 = ev.clientX, y0 = ev.clientY, b0 = map.getBearing() || 0, p0 = map.getPitch() || 0;
+    const mv = e => {
+      map.setBearing(b0 + (e.clientX - x0) * .3);
+      map.setPitch(Math.max(0, Math.min(85, p0 - (e.clientY - y0) * .2)));
+    };
+    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', mv);
+    document.addEventListener('mouseup', up);
+  }, true);
+  (function w(){
+    if (!ready()) return setTimeout(w, 120);
+    map.on('rotate', updBtn); map.on('pitch', updBtn);
+    updBtn();
+  })();
+})();
+</script>
+</body>""", '3g-5')
+
 # 校验
 leftover = re.findall(r"https://(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'\"]*\.(?:js|css)", t)
 if leftover:
@@ -2308,6 +2392,14 @@ if re.search(r'f\.folder\.open\)\{', t): raise SystemExit('R30 applyTime 折叠�
 if not re.search(r'f\.folder\.checked\)\{[\s\S]*?buildFeature\(f\);', t): raise SystemExit('R30 applyTime 可见性修正缺失')
 if not re.search(r'if \(cb\.checked\) buildNodeFeats\(n\);', t): raise SystemExit('R30 勾选补建缺失')
 if not re.search(r"buildFeature\(f\); \}\);   /\* R30：補建未構建要素 \*/", t): raise SystemExit('R30 反选补建缺失')
+# R31：旋转/伪3D——插件加载、map 选项、🧭 按钮、右键拦截、31 节接线必须齐全
+missing31 = [m for m in ['rotate/leaflet-rotate\\.js', r"rotate:true, bearing:0, pitch:0, rotateControl:false",
+                         r'id="northbtn"', r'resetNorthPitch', r'正北復位與姿態',
+                         r'if \(t && t\.button === 2\) return', r'#zoombox button\.off']
+             if not re.search(m, t)]
+if missing31: raise SystemExit('R31 旋转/伪3D 补丁缺失: ' + ', '.join(missing31))
+if re.search(r"t\.button === 2\s*\|\|", t) and not re.search(r'_onMouseDown = function\(t\)\{ if \(t && t\.button === 2\) return', t):
+    raise SystemExit('R31：右键 pitch 拖拽未拦截（与右键标注冲突）')
 if not re.search(r'buildCheckedFolders\(\);\s*\n\s*fitAll\(\);', t): raise SystemExit('R30 mount 构建调用缺失')
 if not re.search(r'buildFeature\(f\);\s*if \(!sidePinned\) toggleSide\(false\);', t):
     raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效（R18 钉住守卫）')
@@ -2356,7 +2448,7 @@ for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;righ
 # R22：⚙ 移右下角截图列校验（原"setbtn 紧邻 bmbtn"断言作废）
 if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t):
     raise SystemExit('R22：setbtn 仍残留在底图行')
-if re.search(r'<div id="shotbox"><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
+if re.search(r'<div id="shotbox"><button id="northbtn"[^>]*>🧭</button><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
     raise SystemExit('R22/R24/R27：右下角按钮列（🔄🔍📷⚙）缺失')
 if re.search(r'position:fixed;right:12px;bottom:52px', t) is None:
     raise SystemExit('R22：设置菜单锚点未改为右下角向上展开')

@@ -301,6 +301,7 @@
   /* 2u（R18）/2x（R21）：按钮列固定右缘，侧栏开启时面板让位（按钮不随开合移动） */
   #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px}
   body.side-open #side{right:50px}
+  #zoombox button.off{opacity:.45}
   #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
@@ -404,7 +405,7 @@
     <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
   </div>
 
-  <div id="shotbox"><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽：旋轉/傾斜；Shift+滾輪：旋轉）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
 
   <div id="bmwrap">
     <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">
@@ -687,6 +688,15 @@ let sparkData = null, sparkDirty = true, SW = -1;
 
   try {
     await loadScriptSeq(['./leaflet/leaflet.js']);
+    await loadScriptSeq(['./rotate/leaflet-rotate.js'])
+      .catch(() => console.warn('leaflet-rotate 未載入，旋轉/偽3D 停用'));
+    try {
+      const skr = (typeof L !== 'undefined' && L.Map && L.Map.ShiftKeyRotate) ? L.Map.ShiftKeyRotate.prototype : null;
+      if (skr && skr._onMouseDown){
+        const om = skr._onMouseDown;
+        skr._onMouseDown = function(t){ if (t && t.button === 2) return; return om.apply(this, arguments); };
+      }
+    } catch(e) {}
   } catch(e){
     ERR('Leaflet 載入失敗：請檢查網路，或改用本地 leaflet.js。');
     STATUS('Leaflet 載入失敗'); return;
@@ -694,7 +704,8 @@ let sparkData = null, sparkDirty = true, SW = -1;
 
   map = L.map('map', {
     center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
-    zoomControl:false, attributionControl:false, preferCanvas:true
+    zoomControl:false, attributionControl:false, preferCanvas:true,
+    rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:true, shiftKeyRotate:true   /* R31 */
   });
   /* R8：点击地图空白处关闭图层侧栏（要素点击仍由 fg click 处理）；R18 钉住时不停用 */
   map.on('click', () => { if (typeof toggleSide === 'function' && !sidePinned) toggleSide(false); });
@@ -3164,6 +3175,46 @@ $('notesave').onclick = e => {
     } catch(err){ /* 契約 §6.3：靜默降級 */ }
   }
 };
+/* ===================== 31. 正北復位與姿態（R31） ===================== */
+/* 🧭 點擊 resetNorthPitch（正北+俯仰歸零）；Shift+左鍵拖拽：水平→bearing、垂直→pitch；
+   Shift+滾輪→bearing（插件 shiftKeyRotate 內建）；Ctrl+左鍵拖拽→pitchDrag（右鍵已攔截留給標註） */
+(function(){
+  const nb = document.getElementById('northbtn');
+  function ready(){ return typeof map !== 'undefined' && map && typeof map.getBearing === 'function'; }
+  function updBtn(){
+    if (!nb || !ready()) return;
+    const b = map.getBearing() || 0, p = map.getPitch() || 0;
+    const on = Math.abs(b) > .01 || Math.abs(p) > .01;
+    nb.classList.toggle('off', !on);
+    nb.style.transform = Math.abs(b) > .01 ? ('rotate(' + (-b) + 'deg)') : '';
+  }
+  if (nb) nb.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!ready()) return;
+    map.resetNorthPitch({animate:true});
+    setTimeout(updBtn, 700);
+  });
+  /* Shift+左鍵拖拽：document 捕獲階段攔截，先於 Leaflet 拖拽 handler，避免同時平移 */
+  document.addEventListener('mousedown', ev => {
+    if (!ev.shiftKey || ev.button !== 0) return;
+    if (!ready() || !map.options.rotate) return;
+    if (!map.getContainer().contains(ev.target)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const x0 = ev.clientX, y0 = ev.clientY, b0 = map.getBearing() || 0, p0 = map.getPitch() || 0;
+    const mv = e => {
+      map.setBearing(b0 + (e.clientX - x0) * .3);
+      map.setPitch(Math.max(0, Math.min(85, p0 - (e.clientY - y0) * .2)));
+    };
+    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', mv);
+    document.addEventListener('mouseup', up);
+  }, true);
+  (function w(){
+    if (!ready()) return setTimeout(w, 120);
+    map.on('rotate', updBtn); map.on('pitch', updBtn);
+    updBtn();
+  })();
+})();
 </script>
 </body>
 </html>

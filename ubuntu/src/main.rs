@@ -373,6 +373,43 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_BEAR=1：R31 姿態驗證——setBearing(45)+setPitch(30) → 斷言回讀 → 真實點擊 🧭 復位 → 斷言歸零
+    // KMLENS_BEAR=2：僅置傾斜姿態不復位（配 KMLENS_SHOT 截圖視覺驗證用）
+    if matches!(std::env::var("KMLENS_BEAR").as_deref(), Ok("1") | Ok("2")) {
+        let full = std::env::var("KMLENS_BEAR").as_deref() == Ok("1");
+        let js = if full { "\
+            window.__kmlensBearLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof map.getBearing === 'function' && typeof feats !== 'undefined' && feats.length > 0)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  map.setBearing(45); map.setPitch(30); \
+                  setTimeout(function(){ \
+                    window.__kmlensBearLog.push('set:b:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch())); \
+                    var nb = document.getElementById('northbtn'); \
+                    if (nb) nb.click(); else window.__kmlensBearLog.push('nobtn'); \
+                    setTimeout(function(){ \
+                      window.__kmlensBearLog.push('reset:b:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch()) + ':off:' + (nb && nb.classList.contains('off'))); \
+                      window.__kmlensBearReady = Math.abs(map.getBearing()) < 0.5 && Math.abs(map.getPitch()) < 0.5; \
+                    }, 1000); \
+                  }, 400); \
+                } catch(e) { window.__kmlensBearLog.push('err:' + e); window.__kmlensBearReady = false; } \
+              }, 500); \
+            })();" } else { "\
+            window.__kmlensBearLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof map.getBearing === 'function' && typeof feats !== 'undefined' && feats.length > 0)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  map.setBearing(45); map.setPitch(30); \
+                  window.__kmlensBearLog.push('vis:b:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch())); \
+                  window.__kmlensBearReady = true; \
+                } catch(e) { window.__kmlensBearLog.push('err:' + e); } \
+              }, 500); \
+            });" };
+        push_js(js.to_string());
+    }
+
     // KMLENS_PROBE 且无 CLI 文件：connect_open 不会触发 deliver，8s 兜底起探针
     //（RELOAD 模式验证缓存兜底链路：默认示例由内核自行 fetch mount，不走宿主喂入）
     if std::env::var("KMLENS_PROBE").is_ok() {
@@ -654,6 +691,8 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1")
         || std::env::var("KMLENS_FOLD").as_deref() == Ok("1")
         || std::env::var("KMLENS_FIT").as_deref() == Ok("1")
+        || std::env::var("KMLENS_BEAR").as_deref() == Ok("1")
+        || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
         || std::env::var("KMLENS_NOTE").as_deref() == Ok("1") { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
@@ -692,6 +731,14 @@ fn probe_kernel_state() {
                             docKey: window.__kmlensDocKey || null, \
                             rec: rec ? rec.slice(0, 220) : rec, \
                             log: window.__kmlensFoldLog || null }; })(), \
+                 bear: (function(){ \
+                   var b = null, p = null; \
+                   try { if (typeof map !== 'undefined' && map && map.getBearing) { b = map.getBearing(); p = map.getPitch(); } } catch(e) {} \
+                   return { bearing: (b == null) ? null : Math.round(b * 10) / 10, \
+                            pitch: (p == null) ? null : Math.round(p * 10) / 10, \
+                            off: (function(){ var n = document.getElementById('northbtn'); return n ? n.classList.contains('off') : null; })(), \
+                            ready: window.__kmlensBearReady === true, \
+                            log: window.__kmlensBearLog || null }; })(), \
                  fit: (function(){ \
                    var built = -1, total = -1; \
                    try { if (typeof feats !== 'undefined') { total = feats.length; built = 0; feats.forEach(function(f){ if (f.fg) built++; }); } } catch(e) {} \

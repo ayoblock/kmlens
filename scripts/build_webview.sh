@@ -2429,6 +2429,175 @@ rep("""
 </script>
 </body>""", '3g-5')
 
+# 3j-0) MBTiles 入口提前以隊列樁定義：onPageFinished 可能早於主腳本尾段執行（R34 真機實證），
+#       宿主 flush 時若 window.__kmlensMbtiles 尚為 undefined，`fn && fn(...)` 會靜默丟調用；
+#       樁先收進隊列，32 節真實現接管後 drain
+rep("""window.__onKmlensFile = function(name, text){""",
+"""/* 3j（R34）：MBTiles 入口隊列樁（真實現在 32 節接管並 drain） */
+window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
+  (window.__kmlensMbtilesQueue = window.__kmlensMbtilesQueue || []).push([name, url, bounds, minzoom, maxzoom]);
+};
+window.__onKmlensFile = function(name, text){""", '3j-0')
+
+# ===== R34：左側圖標豎列（WMS / MBTiles）+ WMS 對話框 + MBTiles 疊層 + 觸屏雙指旋轉 =====
+
+# 3j-1) 左側居中豎列圖標欄 CSS（錨 3g-4 引入的 zoombox off 樣式）
+rep("""  #zoombox button.off{opacity:.45}""", """  #zoombox button.off{opacity:.45}
+  /* 3j（R34）：左側居中豎列圖標欄（WMS / MBTiles） */
+  #leftbar{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:8px}
+  #leftbar button{width:34px;height:34px;border-radius:9px;border:1px solid #30363d;background:rgba(22,27,34,.8);color:#c9d1d9;cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  #leftbar button:hover{border-color:#3d7ef0;color:#fff}""", '3j-1')
+
+# 3j-2) leftbar HTML（shotbox 行後追加，不動 shotbox 行本身——R22 校驗正則依賴其原樣）
+rep("""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
+"""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="leftbar"><button id="wmsbtn" title="WMS 圖層：貼入含 LAYERS 參數的 WMS 位址">🗺</button><button id="mbtbtn" title="MBTiles：開啟本地柵格瓦片包">▦</button></div>""", '3j-2')
+
+# 3j-3) WMS 對話框 CSS（錨 3a-2 搜尋浮層 CSS 尾）
+rep("""  .searchrow span{font-size:11px;color:#8b949e}""", """  .searchrow span{font-size:11px;color:#8b949e}
+  /* 3j（R34）：WMS 對話框（形態同搜尋浮層） */
+  #wmsmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:flex-start;justify-content:center}
+  #wmsmask[hidden]{display:none}
+  #wmsdlg{position:relative;margin-top:52px;width:min(480px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+  #wmsx{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  #wmsx:hover{border-color:#3d7ef0;color:#fff}
+  #wmsdlg .wttl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
+  #wmsdlg .wrow{display:flex;gap:6px}
+  #wmsdlg input{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;font-size:13px;outline:none}
+  #wmsdlg input:focus{border-color:#3d7ef0}
+  #wmsdlg button.wgo{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap}
+  #wmsdlg button.wgo:hover{border-color:#3d7ef0;color:#fff}
+  #wmstip{margin-top:8px;font-size:12px;color:#8b949e}""", '3j-3')
+
+# 3j-4) WMS 對話框 HTML（錨 3a-3 引入的 searchmask 尾+tip）
+rep("""</div></div>
+
+<div id="tip"></div>""",
+"""</div></div>
+
+<div id="wmsmask" hidden><div id="wmsdlg">
+  <button id="wmsx" title="關閉（Esc）" aria-label="關閉 WMS">✕</button>
+  <div class="wttl">WMS 圖層：貼入含 LAYERS 參數的 WMS 位址（GetMap/GetCapabilities 皆可）；清空並套用可移除圖層</div>
+  <div class="wrow"><input id="wmsin" placeholder="https://…/geoserver/wms?LAYERS=圖層名" autocomplete="off"><button id="wmsgo" type="button" class="wgo">套用</button></div>
+  <div id="wmstip" hidden></div>
+</div></div>
+
+<div id="tip"></div>""", '3j-4')
+
+# 3j-5) 32 節：WMS 接線 + __kmlensMbtiles 疊層入口（宿主鏈，置 hostFed=true 供 🔄 重讀）
+rep("""
+</script>
+</body>""",
+"""
+/* ===================== 32. WMS 圖層與 MBTiles 疊層（R34） ===================== */
+/* 注意：頂層執行時 Leaflet 尚未載入（同 27 節紀律），L 一律在使用時引用 */
+(function(){
+  let wmsLayer = null, mbtLayer = null;
+  function ready(){ return typeof map !== 'undefined' && map; }
+  function openWms(){ $('wmsmask').hidden = false; const i = $('wmsin'); i.focus(); i.select(); }
+  function closeWms(){ $('wmsmask').hidden = true; }
+  function applyWms(){
+    const show = m => { const tip = $('wmstip'); tip.textContent = m; tip.hidden = false; };
+    const url = ($('wmsin').value || '').trim();
+    if (!url){
+      if (wmsLayer && ready()){ map.removeLayer(wmsLayer); wmsLayer = null; }
+      STATUS('已移除 WMS 圖層'); closeWms(); return;
+    }
+    if (!/^https?:\\/\\//i.test(url)) return show('位址需以 http:// 或 https:// 開頭');
+    let base = url; const params = {};
+    const qi = url.indexOf('?');
+    if (qi >= 0){
+      base = url.slice(0, qi);
+      url.slice(qi + 1).split('&').forEach(kv => {
+        const p = kv.indexOf('=');
+        if (p > 0) params[kv.slice(0, p).toLowerCase()] = decodeURIComponent(kv.slice(p + 1));
+      });
+    }
+    const layers = params.layers || params.layer || params.layernames;
+    if (!layers) return show('URL 需含 LAYERS 參數（可直接貼 GetMap 完整位址）');
+    if (!ready()) return show('地圖尚未就緒');
+    const wp = { layers, format: params.format || 'image/png', transparent: true };
+    if (params.version) wp.version = params.version;
+    if (params.styles) wp.styles = params.styles;
+    if (params.crs) wp.crs = params.crs;
+    try {
+      if (wmsLayer) map.removeLayer(wmsLayer);
+      wmsLayer = L.tileLayer.wms(base, wp).addTo(map);
+      STATUS('WMS：' + layers);
+      closeWms();
+    } catch(e){ show('WMS 失敗：' + e.message); }
+  }
+  $('wmsbtn').onclick = e => { e.stopPropagation(); openWms(); };
+  $('wmsgo').onclick = e => { e.stopPropagation(); applyWms(); };
+  $('wmsx').onclick = e => { e.stopPropagation(); closeWms(); };
+  $('wmsmask').addEventListener('click', e => { if (e.target === $('wmsmask')) closeWms(); });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('wmsmask').hidden) closeWms();
+    else if (e.key === 'Enter' && !$('wmsmask').hidden && document.activeElement === $('wmsin')) applyWms();
+  });
+  /* MBTiles 疊層入口：宿主（Android）讀元數據後調用；url 為宿主供瓦片的同源模板。
+     map 由 init 異步創建（onPageFinished 早於 Leaflet 就緒，R34 真機實證會丟調用），排隊等就緒再掛層 */
+  window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
+    window.__kmlensHostFed = true;
+    window.__kmlensMbtilesCalled = (window.__kmlensMbtilesCalled || 0) + 1;
+    (function w(){
+      if (!ready()) return setTimeout(w, 100);
+      try {
+        if (mbtLayer){ map.removeLayer(mbtLayer); mbtLayer = null; }
+        mbtLayer = L.tileLayer(url, {
+          minZoom: minzoom || 0, maxZoom: maxzoom || 22, maxNativeZoom: maxzoom || 22,
+          attribution: 'MBTiles · ' + (name || '瓦片包')
+        }).addTo(map);
+        if (bounds && bounds.length === 4){
+          const b = L.latLngBounds([bounds[1], bounds[0]], [bounds[3], bounds[2]]);
+          mbtLayer.options.bounds = b;
+          map.fitBounds(b);
+        }
+        STATUS('MBTiles：' + (name || '瓦片包'));
+      } catch(e){ ERR('MBTiles 失敗：' + e.message); }
+    })();
+  };
+  /* 3j-0 樁排隊的宿主調用在此 drain（真實現已接管 window.__kmlensMbtiles） */
+  (window.__kmlensMbtilesQueue || []).forEach(function(a){
+    window.__kmlensMbtiles(a[0], a[1], a[2], a[3], a[4]);
+  });
+  $('mbtbtn').onclick = e => {
+    e.stopPropagation();
+    if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();
+  };
+})();
+</script>
+</body>""", '3j-5')
+
+# 3j-6) 33 節：觸屏雙指旋轉（兩指角度差 → bearing；不 preventDefault，捏合縮放並行）
+rep("""
+</script>
+</body>""",
+"""
+/* ===================== 33. 觸屏雙指旋轉（R34） ===================== */
+(function(){
+  function ready(){ return typeof map !== 'undefined' && map && typeof map.setBearing === 'function'; }
+  function ang(ts){
+    return Math.atan2(ts[1].clientY - ts[0].clientY, ts[1].clientX - ts[0].clientX) * 180 / Math.PI;
+  }
+  const el = document.getElementById('map');
+  if (!el) return;
+  let st = null;
+  el.addEventListener('touchstart', e => {
+    if (!ready() || !map.options.rotate) return;
+    st = (e.touches.length === 2) ? { a: ang(e.touches), b: map.getBearing() || 0 } : null;
+  }, {passive:true});
+  el.addEventListener('touchmove', e => {
+    if (!st || e.touches.length !== 2) return;
+    let d = ang(e.touches) - st.a;
+    if (d > 180) d -= 360; else if (d < -180) d += 360;
+    if (Math.abs(d) > .2) map.setBearing(st.b + d);
+  }, {passive:true});
+  ['touchend','touchcancel'].forEach(t => el.addEventListener(t, () => { st = null; }, {passive:true}));
+})();
+</script>
+</body>""", '3j-6')
+
 # 校验
 leftover = re.findall(r"https://(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'\"]*\.(?:js|css)", t)
 if leftover:
@@ -2477,6 +2646,18 @@ missing31 = [m for m in ['rotate/leaflet-rotate\\.js', r"rotate:true, bearing:0,
              if not re.search(m, t)]
 if missing31: raise SystemExit('R31 旋转/伪3D 补丁缺失: ' + ', '.join(missing31))
 if re.search(r'pitchDrag:true|shiftKeyRotate:true', t): raise SystemExit('R31b：插件 pitch/Shift 滾輪未關閉（3D 缺陷+GTK 軸向問題，自管）')
+# R34：左列圖標/WMS/MBTiles/雙指旋轉——UI、對話框、入口函數、手勢必須齊全
+missing34 = [m for m in [r'id="leftbar"', r'id="wmsbtn"', r'id="mbtbtn"', r'id="wmsmask"',
+                         r'__kmlensMbtiles', r'L\.tileLayer\.wms',
+                         r'#leftbar\{position:absolute;left:10px;top:50%',
+                         r'32\. WMS 圖層與 MBTiles', r'33\. 觸屏雙指旋轉',
+                         r'__kmlensHostFed = true']
+             if not re.search(m, t)]
+if missing34: raise SystemExit('R34 左列/WMS/MBTiles/旋轉補丁缺失: ' + ', '.join(missing34))
+if len(re.findall(r'__kmlensHostFed = true', t)) != 2:
+    raise SystemExit('R34：hostFed 計數異常（應為 2：__onKmlensFile + __kmlensMbtiles）')
+if re.search(r'touchmove', t) and not re.search(r"\{passive:true\}", t):
+    raise SystemExit('R34：觸屏手勢未用 passive 監聽（會攔截捏合縮放）')
 if not re.search(r'buildCheckedFolders\(\);\s*\n\s*fitAll\(\);', t): raise SystemExit('R30 mount 构建调用缺失')
 if not re.search(r'buildFeature\(f\);\s*if \(!sidePinned\) toggleSide\(false\);', t):
     raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效（R18 钉住守卫）')
@@ -2583,7 +2764,8 @@ for pat in [r'id="reloadbtn"', r'function __kmlensRemount', r'__kmlensLastFeed',
             r"KmlensHost\.reload\(\)", r"\$\('reloadbtn'\)\.onclick",
             r'\.kpop \.khd\{position:sticky', r'padding:1px 16px 3px 0']:
     if not re.search(pat, t): raise SystemExit('R27 重新載入/釘頂補丁缺失: ' + pat)
-if len(re.findall(r'__kmlensHostFed = true', t)) != 1 or len(re.findall(r'__kmlensHostFed = false', t)) != 2:
+if len(re.findall(r'__kmlensHostFed = true', t)) != 2 or len(re.findall(r'__kmlensHostFed = false', t)) != 2:
+    # R34：true 计数 = __onKmlensFile + __kmlensMbtiles（两处宿主链入口）
     raise SystemExit('R27：hostFed 置點數量異常（true 應 1 處、false 應 2 處：loadFile + drop）')
 # 28 節頂層（reloadbtn 接線）禁裸 L 引用（與 27 節同紀律）
 m28 = re.search(r'/\* ===================== 28\..*?(?=<\/script>)', t, re.S)

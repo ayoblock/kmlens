@@ -7,6 +7,7 @@ plugins {
 kotlin { jvmToolchain(21) }
 
 dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3") // R34：TopoJSON/ESRIJSON 解析（parseToJsonElement 遍历，无需编译插件）
     testImplementation("junit:junit:4.13.2")
 }
 

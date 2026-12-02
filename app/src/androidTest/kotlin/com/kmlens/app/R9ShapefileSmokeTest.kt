@@ -84,24 +84,36 @@ class R9ShapefileSmokeTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val result = AtomicReference<String?>(null)
             val latch = CountDownLatch(1)
+            val holder = arrayOfNulls<android.webkit.WebView>(1)
             scenario.onActivity { activity ->
                 val field = MainActivity::class.java.getDeclaredField("webView")
                 field.isAccessible = true
-                val web = field.get(activity) as android.webkit.WebView
-                web.evaluateJavascript(
-                    "JSON.stringify({a:featName({name:'直接名'},0)," +
-                        "b:featName({YZ_LABEL:'雲南府'},1)," +
-                        "c:featName({STATION_NAME:'驛站'},2)," +
-                        "d:featName({SRC:'PA_1903',YZ_ID:1},3)," +
-                        "e:featName({},4)," +
-                        "f:featName({NAME_PY:'Baode Zhou',NAME_CH:'保德州'},5)," +
-                        "g:featName({name:'Eng',NAME_CH:'中文'},6)})"
-                ) { v ->
-                    result.set(v)
-                    latch.countDown()
+                holder[0] = field.get(activity) as android.webkit.WebView
+            }
+            val web = holder[0] ?: throw AssertionError("webView 未就緒")
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            var tries = 0
+            // 先輪詢內核就緒（featName 由補丁注入主腳本，頁面未就緒時一次性探針會落空）
+            val probe = object : Runnable {
+                override fun run() {
+                    web.evaluateJavascript("typeof featName") { v ->
+                        if (v != null && v.contains("function")) {
+                            web.evaluateJavascript(
+                                "JSON.stringify({a:featName({name:'直接名'},0)," +
+                                    "b:featName({YZ_LABEL:'雲南府'},1)," +
+                                    "c:featName({STATION_NAME:'驛站'},2)," +
+                                    "d:featName({SRC:'PA_1903',YZ_ID:1},3)," +
+                                    "e:featName({},4)," +
+                                    "f:featName({NAME_PY:'Baode Zhou',NAME_CH:'保德州'},5)," +
+                                    "g:featName({name:'Eng',NAME_CH:'中文'},6)})"
+                            ) { r -> result.set(r); latch.countDown() }
+                        } else if (++tries < 40) handler.postDelayed(this, 500)
+                        else latch.countDown()
+                    }
                 }
             }
-            latch.await(20, TimeUnit.SECONDS)
+            handler.postDelayed(probe, 500)
+            latch.await(25, TimeUnit.SECONDS)
             val raw = result.get()?.trim('"')?.replace("\\\"", "\"") ?: ""
             assertTrue("featName 未就绪: $raw", raw.contains("\"a\""))
             assertTrue("直接 name 未採用: $raw", raw.contains("\"a\":\"直接名\""))

@@ -1,10 +1,18 @@
 package com.kmlens.app
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Intent
 import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.JavascriptInterface
@@ -20,6 +28,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import com.kmlens.domain.CsvConverter
 import com.kmlens.domain.DisplayNameWhitelist
+import com.kmlens.domain.EsriJsonConverter
 import com.kmlens.domain.GeoJsonSeq
 import com.kmlens.domain.GpxConverter
 import com.kmlens.domain.KmzExtractor
@@ -28,13 +37,18 @@ import com.kmlens.domain.RecentEntry
 import com.kmlens.domain.ShpSidecar
 import com.kmlens.domain.ShpZipExtractor
 import com.kmlens.domain.TextCodec
+import com.kmlens.domain.TopoJsonConverter
 import com.kmlens.domain.WktParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -60,6 +74,9 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
     private val pendingJs = mutableListOf<String>()
     @Volatile private var pageReady = false
+    /** R34：当前文件（🔄 重载经 SAF URI 重读）；MBTiles 瓦片源（WebView 后台线程并发读取） */
+    @Volatile private var curUri: Uri? = null
+    @Volatile private var mbtSource: MbtilesSource? = null
 
     /** SAF OpenDocument（实现文档 §2）：EXTRA_INITIAL_URI 由系统记忆，MIME 过滤 + 代码白名单兜底 */
     private val openDocument =
@@ -146,6 +163,19 @@ class MainActivity : AppCompatActivity() {
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            // R34：MBTiles 瓦片供给——同源 URL，模板 {z}/{x}/{y}.<ext>；TMS 翻转在 MbtilesSource.tile 内
+            .addPathHandler("/mbtiles/", WebViewAssetLoader.PathHandler { path ->
+                val src = mbtSource ?: return@PathHandler null
+                val m = Regex("^/?(\\d+)/(\\d+)/(\\d+)\\.(png|jpg|jpeg|webp)$").find(path)
+                    ?: return@PathHandler null
+                val (zs, xs, ys) = m.destructured
+                val bytes = src.tile(zs.toInt(), xs.toInt(), ys.toInt())
+                    ?: return@PathHandler null
+                WebResourceResponse(
+                    MbtilesSource.sniffMime(bytes) ?: "image/png", null,
+                    ByteArrayInputStream(bytes)
+                )
+            })
             .build()
 
         webView = WebView(this)
@@ -212,6 +242,13 @@ class MainActivity : AppCompatActivity() {
                     toast("不支持的文件类型：$name")
                     return@launch
                 }
+                curUri = uri   // R34：记录当前文件（🔄 重载通道）
+                // R34：MBTiles 走独立链路（SQLite 元数据 + 瓦片 URL 模板，不经文本 payload）
+                if (name.endsWith(".mbtiles", ignoreCase = true)) {
+                    if (persistRecents) saveRecent(uri, name)
+                    openMbtiles(uri, name)
+                    return@launch
+                }
                 // R9：.shp 走 sidecar 配對流程（單檔授權無法枚舉同目錄兄弟）
                 if (name.endsWith(".shp", ignoreCase = true)) {
                     if (persistRecents) saveRecent(uri, name)
@@ -249,6 +286,17 @@ class MainActivity : AppCompatActivity() {
                         name.endsWith(".wkt", ignoreCase = true) -> {
                             val r = WktParser.convertFile(TextCodec.decode(bytes).text)
                             note = "已載入 ${r.loaded} 幾何" + if (r.skipped > 0) "，跳過 ${r.skipped} 行" else ""
+                            r.geoJson
+                        }
+                        // R34：TopoJSON（arcs delta + transform 解码）/ ESRIJSON（ArcGIS REST）
+                        name.endsWith(".topojson", ignoreCase = true) -> {
+                            val r = TopoJsonConverter.convert(String(bytes, Charsets.UTF_8))
+                            note = "TopoJSON：${r.loaded} 要素" + if (r.skipped > 0) "，跳過 ${r.skipped} 個" else ""
+                            r.geoJson
+                        }
+                        name.endsWith(".esrijson", ignoreCase = true) -> {
+                            val r = EsriJsonConverter.convert(String(bytes, Charsets.UTF_8))
+                            note = "ESRIJSON：${r.loaded} 要素" + if (r.skipped > 0) "，跳過 ${r.skipped} 個" else ""
                             r.geoJson
                         }
                         GeoJsonSeq.isSeqExt(name) ->
@@ -397,6 +445,31 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // ============ R34：MBTiles 瓦片包 ============
+
+    /** 打開 .mbtiles：拷貝到 cache → SQLite 只讀元數據/瓦片 → 內核 __kmlensMbtiles 建疊層 */
+    private fun openMbtiles(uri: Uri, name: String) {
+        lifecycleScope.launch {
+            try {
+                val src = withContext(Dispatchers.IO) { MbtilesSource.open(this@MainActivity, uri, name) }
+                val old = mbtSource
+                mbtSource = src
+                withContext(Dispatchers.IO) { old?.close() }
+                val boundsJson = src.bounds?.let { "[${it.joinToString(",")}]" } ?: "null"
+                Log.d(TAG, "MBTiles 元數據就緒，推送內核: ext=${src.ext} bounds=$boundsJson")
+                pushJs(
+                    "window.__kmlensMbtiles && window.__kmlensMbtiles(" +
+                        "${jsonQuote(name)}, 'https://appassets.androidplatform.net/mbtiles/{z}/{x}/{y}.${src.ext}', " +
+                        "$boundsJson, ${src.minZoom}, ${src.maxZoom})"
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "MBTiles 開啟失敗", e)
+                toast("無法開啟 MBTiles：${e.message}")
+                pushJs("window.__onKmlensCancel && window.__onKmlensCancel()")
+            }
+        }
+    }
+
     private suspend fun readBytes(uri: Uri): ByteArray? = runCatching {
         contentResolver.openInputStream(uri)?.use { it.readBytes() }
     }.getOrNull()
@@ -467,6 +540,80 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun clearRecents() {
             prefs.edit().remove(KEY_RECENTS).apply()
+        }
+
+        /** R34：🔄 重載——宿主重讀當前文件（內核 __kmlensHostFed 門控優先走此路徑） */
+        @JavascriptInterface
+        fun reload() {
+            runOnUiThread {
+                val u = curUri ?: return@runOnUiThread
+                openByUri(u, persistRecents = false)
+            }
+        }
+
+        /** R34：📷 截圖——WebView 渲染內容存入相簿 Pictures/Kmlens */
+        @JavascriptInterface
+        fun exportSnapshot() {
+            runOnUiThread { captureSnapshot() }
+        }
+    }
+
+    // ============ R34：截圖（PixelCopy API 26+ 優先，走合成器含 GPU 內容；低版本回退 draw）============
+
+    private fun captureSnapshot() {
+        if (!this::webView.isInitialized || webView.width == 0) {
+            pushJs("typeof ERR === 'function' && ERR('截圖失敗：畫面尚未就緒')")
+            return
+        }
+        val bmp = Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888)
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                // PixelCopy 無 View 重載：按 WebView 在窗口中的區域拷貝（走合成器，含 GPU 內容）
+                val loc = IntArray(2)
+                webView.getLocationOnScreen(loc)
+                val rect = android.graphics.Rect(loc[0], loc[1], loc[0] + webView.width, loc[1] + webView.height)
+                PixelCopy.request(
+                    window, rect, bmp,
+                    PixelCopy.OnPixelCopyFinishedListener { r ->
+                        if (r == PixelCopy.SUCCESS) saveBitmap(bmp)
+                        else {
+                            webView.draw(Canvas(bmp))   // PixelCopy 偶發失敗回退 draw
+                            saveBitmap(bmp)
+                        }
+                    },
+                    Handler(Looper.getMainLooper())
+                )
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "PixelCopy 失敗，回退 draw", e)
+            }
+        }
+        webView.draw(Canvas(bmp))
+        saveBitmap(bmp)
+    }
+
+    private fun saveBitmap(bmp: Bitmap) {
+        try {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "kmlens_$stamp.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= 29) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Kmlens")
+                }
+            }
+            val out = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (out == null) {
+                pushJs("typeof ERR === 'function' && ERR('截圖失敗：無法寫入相簿')")
+                return
+            }
+            contentResolver.openOutputStream(out)?.use { os ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, os)
+            }
+            pushJs("typeof STATUS === 'function' && STATUS('截圖已存：相簿 Pictures/Kmlens（kmlens_$stamp.png）')")
+        } catch (e: Exception) {
+            Log.e(TAG, "截圖保存失敗", e)
+            pushJs("typeof ERR === 'function' && ERR('截圖失敗：' + ${jsonQuote(e.message ?: "未知")})")
         }
     }
 }

@@ -302,6 +302,10 @@
   #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px}
   body.side-open #side{right:50px}
   #zoombox button.off{opacity:.45}
+  /* 3j（R34）：左側居中豎列圖標欄（WMS / MBTiles） */
+  #leftbar{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:8px}
+  #leftbar button{width:34px;height:34px;border-radius:9px;border:1px solid #30363d;background:rgba(22,27,34,.8);color:#c9d1d9;cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  #leftbar button:hover{border-color:#3d7ef0;color:#fff}
   #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
@@ -330,6 +334,19 @@
   .searchrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;cursor:pointer;text-align:left;font-size:12.5px}
   .searchrow:hover{border-color:#3d7ef0;color:#fff}
   .searchrow span{font-size:11px;color:#8b949e}
+  /* 3j（R34）：WMS 對話框（形態同搜尋浮層） */
+  #wmsmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:flex-start;justify-content:center}
+  #wmsmask[hidden]{display:none}
+  #wmsdlg{position:relative;margin-top:52px;width:min(480px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+  #wmsx{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  #wmsx:hover{border-color:#3d7ef0;color:#fff}
+  #wmsdlg .wttl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
+  #wmsdlg .wrow{display:flex;gap:6px}
+  #wmsdlg input{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;font-size:13px;outline:none}
+  #wmsdlg input:focus{border-color:#3d7ef0}
+  #wmsdlg button.wgo{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap}
+  #wmsdlg button.wgo:hover{border-color:#3d7ef0;color:#fff}
+  #wmstip{margin-top:8px;font-size:12px;color:#8b949e}
   #shotbtn{display:none}
 
   #tip{position:fixed;pointer-events:none;background:rgba(13,17,23,.96);border:1px solid #30363d;
@@ -409,6 +426,7 @@
   </div>
 
   <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="leftbar"><button id="wmsbtn" title="WMS 圖層：貼入含 LAYERS 參數的 WMS 位址">🗺</button><button id="mbtbtn" title="MBTiles：開啟本地柵格瓦片包">▦</button></div>
 
   <div id="bmwrap">
     <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">
@@ -554,6 +572,13 @@
   <div class="srow"><input id="searchin" placeholder="輸入座標或地名，Enter 搜尋" autocomplete="off"><button id="searchgo" type="button" class="sgo">搜尋</button></div>
   <div id="searchtip" hidden></div>
   <div id="searchlist"></div>
+</div></div>
+
+<div id="wmsmask" hidden><div id="wmsdlg">
+  <button id="wmsx" title="關閉（Esc）" aria-label="關閉 WMS">✕</button>
+  <div class="wttl">WMS 圖層：貼入含 LAYERS 參數的 WMS 位址（GetMap/GetCapabilities 皆可）；清空並套用可移除圖層</div>
+  <div class="wrow"><input id="wmsin" placeholder="https://…/geoserver/wms?LAYERS=圖層名" autocomplete="off"><button id="wmsgo" type="button" class="wgo">套用</button></div>
+  <div id="wmstip" hidden></div>
 </div></div>
 
 <div id="tip"></div>
@@ -2238,6 +2263,10 @@ window.addEventListener('resize', relayout);
 window.addEventListener('orientationchange', relayout);
 
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
+/* 3j（R34）：MBTiles 入口隊列樁（真實現在 32 節接管並 drain） */
+window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
+  (window.__kmlensMbtilesQueue = window.__kmlensMbtilesQueue || []).push([name, url, bounds, minzoom, maxzoom]);
+};
 window.__onKmlensFile = function(name, text){
   window.__kmlensHostFed = true;
   try {
@@ -3265,6 +3294,104 @@ $('notesave').onclick = e => {
     document.addEventListener('mousemove', mv);
     document.addEventListener('mouseup', up);
   }, true);
+})();
+/* ===================== 32. WMS 圖層與 MBTiles 疊層（R34） ===================== */
+/* 注意：頂層執行時 Leaflet 尚未載入（同 27 節紀律），L 一律在使用時引用 */
+(function(){
+  let wmsLayer = null, mbtLayer = null;
+  function ready(){ return typeof map !== 'undefined' && map; }
+  function openWms(){ $('wmsmask').hidden = false; const i = $('wmsin'); i.focus(); i.select(); }
+  function closeWms(){ $('wmsmask').hidden = true; }
+  function applyWms(){
+    const show = m => { const tip = $('wmstip'); tip.textContent = m; tip.hidden = false; };
+    const url = ($('wmsin').value || '').trim();
+    if (!url){
+      if (wmsLayer && ready()){ map.removeLayer(wmsLayer); wmsLayer = null; }
+      STATUS('已移除 WMS 圖層'); closeWms(); return;
+    }
+    if (!/^https?:\/\//i.test(url)) return show('位址需以 http:// 或 https:// 開頭');
+    let base = url; const params = {};
+    const qi = url.indexOf('?');
+    if (qi >= 0){
+      base = url.slice(0, qi);
+      url.slice(qi + 1).split('&').forEach(kv => {
+        const p = kv.indexOf('=');
+        if (p > 0) params[kv.slice(0, p).toLowerCase()] = decodeURIComponent(kv.slice(p + 1));
+      });
+    }
+    const layers = params.layers || params.layer || params.layernames;
+    if (!layers) return show('URL 需含 LAYERS 參數（可直接貼 GetMap 完整位址）');
+    if (!ready()) return show('地圖尚未就緒');
+    const wp = { layers, format: params.format || 'image/png', transparent: true };
+    if (params.version) wp.version = params.version;
+    if (params.styles) wp.styles = params.styles;
+    if (params.crs) wp.crs = params.crs;
+    try {
+      if (wmsLayer) map.removeLayer(wmsLayer);
+      wmsLayer = L.tileLayer.wms(base, wp).addTo(map);
+      STATUS('WMS：' + layers);
+      closeWms();
+    } catch(e){ show('WMS 失敗：' + e.message); }
+  }
+  $('wmsbtn').onclick = e => { e.stopPropagation(); openWms(); };
+  $('wmsgo').onclick = e => { e.stopPropagation(); applyWms(); };
+  $('wmsx').onclick = e => { e.stopPropagation(); closeWms(); };
+  $('wmsmask').addEventListener('click', e => { if (e.target === $('wmsmask')) closeWms(); });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('wmsmask').hidden) closeWms();
+    else if (e.key === 'Enter' && !$('wmsmask').hidden && document.activeElement === $('wmsin')) applyWms();
+  });
+  /* MBTiles 疊層入口：宿主（Android）讀元數據後調用；url 為宿主供瓦片的同源模板。
+     map 由 init 異步創建（onPageFinished 早於 Leaflet 就緒，R34 真機實證會丟調用），排隊等就緒再掛層 */
+  window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
+    window.__kmlensHostFed = true;
+    window.__kmlensMbtilesCalled = (window.__kmlensMbtilesCalled || 0) + 1;
+    (function w(){
+      if (!ready()) return setTimeout(w, 100);
+      try {
+        if (mbtLayer){ map.removeLayer(mbtLayer); mbtLayer = null; }
+        mbtLayer = L.tileLayer(url, {
+          minZoom: minzoom || 0, maxZoom: maxzoom || 22, maxNativeZoom: maxzoom || 22,
+          attribution: 'MBTiles · ' + (name || '瓦片包')
+        }).addTo(map);
+        if (bounds && bounds.length === 4){
+          const b = L.latLngBounds([bounds[1], bounds[0]], [bounds[3], bounds[2]]);
+          mbtLayer.options.bounds = b;
+          map.fitBounds(b);
+        }
+        STATUS('MBTiles：' + (name || '瓦片包'));
+      } catch(e){ ERR('MBTiles 失敗：' + e.message); }
+    })();
+  };
+  /* 3j-0 樁排隊的宿主調用在此 drain（真實現已接管 window.__kmlensMbtiles） */
+  (window.__kmlensMbtilesQueue || []).forEach(function(a){
+    window.__kmlensMbtiles(a[0], a[1], a[2], a[3], a[4]);
+  });
+  $('mbtbtn').onclick = e => {
+    e.stopPropagation();
+    if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();
+  };
+})();
+/* ===================== 33. 觸屏雙指旋轉（R34） ===================== */
+(function(){
+  function ready(){ return typeof map !== 'undefined' && map && typeof map.setBearing === 'function'; }
+  function ang(ts){
+    return Math.atan2(ts[1].clientY - ts[0].clientY, ts[1].clientX - ts[0].clientX) * 180 / Math.PI;
+  }
+  const el = document.getElementById('map');
+  if (!el) return;
+  let st = null;
+  el.addEventListener('touchstart', e => {
+    if (!ready() || !map.options.rotate) return;
+    st = (e.touches.length === 2) ? { a: ang(e.touches), b: map.getBearing() || 0 } : null;
+  }, {passive:true});
+  el.addEventListener('touchmove', e => {
+    if (!st || e.touches.length !== 2) return;
+    let d = ang(e.touches) - st.a;
+    if (d > 180) d -= 360; else if (d < -180) d += 360;
+    if (Math.abs(d) > .2) map.setBearing(st.b + d);
+  }, {passive:true});
+  ['touchend','touchcancel'].forEach(t => el.addEventListener(t, () => { st = null; }, {passive:true}));
 })();
 </script>
 </body>

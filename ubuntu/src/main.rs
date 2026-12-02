@@ -353,6 +353,26 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_FIT=1：R30 挂载可见性验证——<open>0</open> 折叠資料夾的要素也應构建並進入 fitAll 邊界
+    // 配合 CLI 喂入含 <open>0</open> 資料夾的測試 KML（測點 22.541215,114.058391）
+    if std::env::var("KMLENS_FIT").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensFitLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof feats !== 'undefined' && feats && feats.length > 0)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  var built = 0; feats.forEach(function(f){ if (f.fg) built++; }); \
+                  var ll = L.latLng(22.541215, 114.058391); \
+                  var inB = map.getBounds().contains(ll); \
+                  var closed = document.querySelectorAll('#tree .tnode.closed').length; \
+                  window.__kmlensFitLog.push('total:' + feats.length + ':built:' + built + ':closed:' + closed + ':inBounds:' + inB); \
+                  window.__kmlensFitReady = (built === feats.length) && inB; \
+                } catch(e) { window.__kmlensFitLog.push('err:' + e); window.__kmlensFitReady = false; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_PROBE 且无 CLI 文件：connect_open 不会触发 deliver，8s 兜底起探针
     //（RELOAD 模式验证缓存兜底链路：默认示例由内核自行 fetch mount，不走宿主喂入）
     if std::env::var("KMLENS_PROBE").is_ok() {
@@ -633,6 +653,7 @@ fn probe_kernel_state() {
     let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
         || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1")
         || std::env::var("KMLENS_FOLD").as_deref() == Ok("1")
+        || std::env::var("KMLENS_FIT").as_deref() == Ok("1")
         || std::env::var("KMLENS_NOTE").as_deref() == Ok("1") { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
@@ -671,6 +692,14 @@ fn probe_kernel_state() {
                             docKey: window.__kmlensDocKey || null, \
                             rec: rec ? rec.slice(0, 220) : rec, \
                             log: window.__kmlensFoldLog || null }; })(), \
+                 fit: (function(){ \
+                   var built = -1, total = -1; \
+                   try { if (typeof feats !== 'undefined') { total = feats.length; built = 0; feats.forEach(function(f){ if (f.fg) built++; }); } } catch(e) {} \
+                   var inB = null; \
+                   try { if (typeof map !== 'undefined' && map && typeof L !== 'undefined') inB = map.getBounds().contains(L.latLng(22.541215, 114.058391)); } catch(e) {} \
+                   return { total: total, built: built, inBounds: inB, \
+                            ready: window.__kmlensFitReady === true, \
+                            log: window.__kmlensFitLog || null }; })(), \
                  note: (function(){ \
                    var arr = []; \
                    try { var all = JSON.parse(localStorage.getItem('kmlens_notes_v1') || '{}'); \

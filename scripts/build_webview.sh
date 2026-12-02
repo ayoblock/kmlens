@@ -62,7 +62,7 @@ rep("""      } else if (ln === 'Placemark'){
         feats.push(f);
         node.feats.push(f);
 """, """      } else if (ln === 'Placemark'){
-        /* 懒渲染（R3）：记录元素与样式上下文，展开/选中/播放时才经 buildFeature 建图层 */
+        /* 懒渲染（R3，R30 修正）：记录元素与样式上下文，勾选/选中/播放时才经 buildFeature 建图层；折叠不再隐藏要素 */
         const nm = K.txt(c, 'name') || '(無名)';
         const desc = K.txt(c, 'description');
         const t = kmlTime(c);
@@ -99,7 +99,7 @@ rep("""    if (on !== f.shown){
       if (f.fg){
         if (on) f.folder.group.addLayer(f.fg);
         else f.folder.group.removeLayer(f.fg);
-      } else if (on && f.folder.open){
+      } else if (on && f.folder.checked){   /* R30：折叠不隐藏要素 */
         buildFeature(f);
       }
     }
@@ -158,13 +158,42 @@ rep("""function clearAll(){
   if (map){
 """, '2m')
 
-# 2n) mount 构建展开文件夹
+# 2n) mount 构建勾选文件夹（R30：原为 buildOpenFolders，折叠不再隐藏要素）
 rep("""  syncFolders();
   fitAll();
 """, """  syncFolders();
-  buildOpenFolders();
+  buildCheckedFolders();
   fitAll();
 """, '2n')
+
+# 3f-1) 勾选补建（R30）：勾选未构建要素所在文件夹时补建（挂载后手动勾选的场景）
+rep("""  cb.addEventListener('change', () => {
+    setNodeChecked(n, cb.checked, true);
+    syncFolders();
+    refreshTree();
+    refreshAll();
+  });
+""", """  cb.addEventListener('change', () => {
+    setNodeChecked(n, cb.checked, true);
+    syncFolders();
+    if (cb.checked) buildNodeFeats(n);   /* R30：補建未構建要素 */
+    refreshTree();
+    refreshAll();
+  });
+""", '3f-1')
+
+# 3f-2) 反选补建（R30）：反选后新勾选的文件夹可能含未构建要素（buildFeature 幂等）
+rep("""  $('tinv').onclick = () => {
+    nodes.forEach(n => { if (n.parent) n.checked = !n.checked; });
+    repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll();
+  };
+""", """  $('tinv').onclick = () => {
+    nodes.forEach(n => { if (n.parent) n.checked = !n.checked; });
+    repaintTreeChecks(); syncFolders();
+    feats.forEach(f => { if (f.shown) buildFeature(f); });   /* R30：補建未構建要素 */
+    refreshTree(); refreshAll();
+  };
+""", '3f-2')
 
 # 2o) pickItem 收回侧栏（R18 起受钉住守卫）
 rep("""function pickItem(k){
@@ -657,11 +686,19 @@ function buildFeature(f){
   return fg;
 }
 
-function buildOpenFolders(){
+/* R30：语义修正——折叠（open）只影響樹 UI 展開態，可見性只由勾選（checked）決定。
+   Google Earth 匯出的 KML 普遍給資料夾寫 <open>0</open>，若折疊不建層，
+   掛載後既無要素顯示、fitAll 也拿不到邊界（不縮放），兩個症狀同源。 */
+function buildCheckedFolders(){
   nodes.forEach(n => {
-    if (n !== root && n.open && n.checked)
+    if (n !== root && n.checked)
       n.feats.forEach(f => { if (f.shown) buildFeature(f); });
   });
+}
+
+function buildNodeFeats(n){
+  n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+  n.children.forEach(buildNodeFeats);
 }
 
 /* ===================== 21. 轨迹回放动画（R3，并入 Trip Router 逻辑） ===================== */
@@ -2260,10 +2297,18 @@ for pat in [r'\./leaflet/leaflet\.js', r'data/sample\.kml', r'__onKmlensFile',
             r'recentsbtn', r'KmlensHost\.pickFile', r'KmlensHost\.clearRecents',
             r"'name_ch'"]:
     if not re.search(pat, t): raise SystemExit('替换未生效或桥接补丁缺失: ' + pat)
-missing = [m for m in ['buildOpenFolders','placemarkKind','turf\\.min\\.js','shp\\.min\\.js',
+missing = [m for m in ['buildCheckedFolders','buildNodeFeats','placemarkKind','turf\\.min\\.js','shp\\.min\\.js',
                        'loadZipShapefile','startReplay','playbtn','getCenter\\(\\), z,']
            if not re.search(m, t)]
 if missing: raise SystemExit('R3 懒渲染/回放补丁缺失: ' + ', '.join(missing))
+# R30：折叠不再隐藏要素——旧条件必须清零，新语义四处落位
+if re.search(r'n\.open && n\.checked', t): raise SystemExit('R30 旧折叠隐藏条件残留（n.open && n.checked）')
+if 'buildOpenFolders' in t: raise SystemExit('R30 buildOpenFolders 未更名为 buildCheckedFolders')
+if re.search(r'f\.folder\.open\)\{', t): raise SystemExit('R30 applyTime 折叠隐藏残留（f.folder.open）')
+if not re.search(r'f\.folder\.checked\)\{[\s\S]*?buildFeature\(f\);', t): raise SystemExit('R30 applyTime 可见性修正缺失')
+if not re.search(r'if \(cb\.checked\) buildNodeFeats\(n\);', t): raise SystemExit('R30 勾选补建缺失')
+if not re.search(r"buildFeature\(f\); \}\);   /\* R30：補建未構建要素 \*/", t): raise SystemExit('R30 反选补建缺失')
+if not re.search(r'buildCheckedFolders\(\);\s*\n\s*fitAll\(\);', t): raise SystemExit('R30 mount 构建调用缺失')
 if not re.search(r'buildFeature\(f\);\s*if \(!sidePinned\) toggleSide\(false\);', t):
     raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效（R18 钉住守卫）')
 if not re.search(r"fg\.on\('click', \(\) => \{ if \(!sidePinned\) toggleSide\(false\); \}\);", t):

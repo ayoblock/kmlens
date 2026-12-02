@@ -1134,7 +1134,7 @@ function parseKml(txt, fname){
         if (K.txt(c, 'open') === '0') child.open = false;
         walk(c, child);
       } else if (ln === 'Placemark'){
-        /* 懒渲染（R3）：记录元素与样式上下文，展开/选中/播放时才经 buildFeature 建图层 */
+        /* 懒渲染（R3，R30 修正）：记录元素与样式上下文，勾选/选中/播放时才经 buildFeature 建图层；折叠不再隐藏要素 */
         const nm = K.txt(c, 'name') || '(無名)';
         const desc = K.txt(c, 'description');
         const t = kmlTime(c);
@@ -1322,7 +1322,7 @@ function mount(parsed){
   }
 
   syncFolders();
-  buildOpenFolders();
+  buildCheckedFolders();
   fitAll();
   setTimeout(() => { map.invalidateSize(); sparkDirty = true; sparkDraw(); }, 60);
 }
@@ -1421,6 +1421,7 @@ function nodeEl(n, depth){
   cb.addEventListener('change', () => {
     setNodeChecked(n, cb.checked, true);
     syncFolders();
+    if (cb.checked) buildNodeFeats(n);   /* R30：補建未構建要素 */
     refreshTree();
     refreshAll();
   });
@@ -1514,7 +1515,9 @@ function wireTreeTools(){
   $('tnone').onclick = () => { nodes.forEach(n => { n.checked = false; }); repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll(); };
   $('tinv').onclick = () => {
     nodes.forEach(n => { if (n.parent) n.checked = !n.checked; });
-    repaintTreeChecks(); syncFolders(); refreshTree(); refreshAll();
+    repaintTreeChecks(); syncFolders();
+    feats.forEach(f => { if (f.shown) buildFeature(f); });   /* R30：補建未構建要素 */
+    refreshTree(); refreshAll();
   };
   $('tf').addEventListener('input', filterTree);
 }
@@ -1679,7 +1682,7 @@ function applyTime(y){
       if (f.fg){
         if (on) f.folder.group.addLayer(f.fg);
         else f.folder.group.removeLayer(f.fg);
-      } else if (on && f.folder.open){
+      } else if (on && f.folder.checked){   /* R30：折叠不隐藏要素 */
         buildFeature(f);
       }
     }
@@ -2324,11 +2327,19 @@ function buildFeature(f){
   return fg;
 }
 
-function buildOpenFolders(){
+/* R30：语义修正——折叠（open）只影響樹 UI 展開態，可見性只由勾選（checked）決定。
+   Google Earth 匯出的 KML 普遍給資料夾寫 <open>0</open>，若折疊不建層，
+   掛載後既無要素顯示、fitAll 也拿不到邊界（不縮放），兩個症狀同源。 */
+function buildCheckedFolders(){
   nodes.forEach(n => {
-    if (n !== root && n.open && n.checked)
+    if (n !== root && n.checked)
       n.feats.forEach(f => { if (f.shown) buildFeature(f); });
   });
+}
+
+function buildNodeFeats(n){
+  n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+  n.children.forEach(buildNodeFeats);
 }
 
 /* ===================== 21. 轨迹回放动画（R3，并入 Trip Router 逻辑） ===================== */

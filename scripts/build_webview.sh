@@ -1614,6 +1614,163 @@ function openCoordMenu(lat, lng, cx, cy){
 rep("""  if (e.key === 'Escape'){ if (!$('proxymask').hidden) closeProxy(); else closeSetMenu(); }""",
 """  if (e.key === 'Escape'){ if (!$('proxymask').hidden) closeProxy(); else if (coordMenu) closeCoordMenu(); else closeSetMenu(); }""", '2z-3')
 
+# ===== R24：搜尋（座標三格式 + 地名 Nominatim/天地圖）（3a）=====
+
+# 3a-1) 右下按钮列加 🔍（📷 上方一格）
+rep("""  <div id="shotbox"><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
+"""  <div id="shotbox"><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""", '3a-1')
+
+# 3a-2) 搜索浮层 CSS
+rep("""  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}""",
+"""  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
+  /* 3a（R24）：搜尋浮層 */
+  #searchmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:flex-start;justify-content:center}
+  #searchdlg{margin-top:14px;width:min(480px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+  #searchdlg .sttl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
+  #searchdlg .srow{display:flex;gap:6px}
+  #searchdlg input{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;font-size:13px;outline:none}
+  #searchdlg input:focus{border-color:#3d7ef0}
+  #searchdlg button.sgo{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap}
+  #searchdlg button.sgo:hover{border-color:#3d7ef0;color:#fff}
+  #searchtip{margin-top:8px;font-size:12px;color:#8b949e}
+  #searchlist{margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow:auto}
+  #searchlist:empty{display:none}
+  .searchrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;cursor:pointer;text-align:left;font-size:12.5px}
+  .searchrow:hover{border-color:#3d7ef0;color:#fff}
+  .searchrow span{font-size:11px;color:#8b949e}""", '3a-2')
+
+# 3a-3) 搜索浮层 HTML（tip 之前）
+rep("""<div id="tip"></div>""",
+"""<div id="searchmask" hidden><div id="searchdlg">
+  <div class="sttl">搜尋座標或地名（座標支援：22.541215, 114.058391 ／ 度分秒 ／ WKT POINT）</div>
+  <div class="srow"><input id="searchin" placeholder="輸入座標或地名，Enter 搜尋" autocomplete="off"><button id="searchgo" type="button" class="sgo">搜尋</button></div>
+  <div id="searchtip" hidden></div>
+  <div id="searchlist"></div>
+</div></div>
+
+<div id="tip"></div>""", '3a-3')
+
+# 3a-4) 搜索 JS（脚本尾部独立节，Esc 独立监听不改既有链）
+rep("""
+</script>
+</body>""", """
+
+/* ===================== 27. 搜尋：座標解析 + 地名（Nominatim/天地圖） ===================== */
+const searchMarks = L.layerGroup();
+let searchFetching = false;
+function parseCoordQuery(q){
+  q = q.trim();
+  let m = q.match(/^POINT\\s*\\(\\s*([+-]?\\d+(?:\\.\\d+)?)\\s+([+-]?\\d+(?:\\.\\d+)?)\\s*\\)\\s*$/i);
+  if (m){
+    const lng = parseFloat(m[1]), lat = parseFloat(m[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  const dm = q.match(/([+-]?\\d+(?:\\.\\d+)?)\\s*[°度]\\s*(\\d+(?:\\.\\d+)?)?\\s*['′分]?\\s*(\\d+(?:\\.\\d+)?)?\\s*["″秒]?\\s*([NSEW])?[,;\\s]+([+-]?\\d+(?:\\.\\d+)?)\\s*[°度]\\s*(\\d+(?:\\.\\d+)?)?\\s*['′分]?\\s*(\\d+(?:\\.\\d+)?)?\\s*["″秒]?\\s*([NSEW])?/i);
+  if (dm){
+    let lat = parseFloat(dm[1]) + (parseFloat(dm[2]||0))/60 + (parseFloat(dm[3]||0))/3600;
+    let lng = parseFloat(dm[5]) + (parseFloat(dm[6]||0))/60 + (parseFloat(dm[7]||0))/3600;
+    const h1 = (dm[4]||'').toUpperCase(), h2 = (dm[8]||'').toUpperCase();
+    if (h1 === 'S') lat = -lat;
+    if (h2 === 'W') lng = -lng;
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  m = q.match(/^([+-]?\\d+(?:\\.\\d+)?)\\s*[,;\\s]\\s*([+-]?\\d+(?:\\.\\d+)?)$/);
+  if (m){
+    let lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+    if (Math.abs(lat) > 90 && Math.abs(lng) <= 90 && Math.abs(lng) > 0 && Math.abs(lat) <= 180){
+      STATUS('已按「經度,緯度」順序解析');
+      return { lat: lng, lng: lat, swapped: true };
+    }
+  }
+  return null;
+}
+function fmtCoordQ(lat, lng){ return lat.toFixed(6) + ', ' + lng.toFixed(6); }
+async function geocodeNominatim(q){
+  const u = 'https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh&q=' + encodeURIComponent(q);
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const a = await r.json();
+  return (a || []).map(x => ({ name: x.display_name, lat: parseFloat(x.lat), lng: parseFloat(x.lon), src: 'OSM' }));
+}
+async function geocodeTdt(q){
+  const tk = localStorage.getItem(TDT_KEY);
+  if (!tk) return [];
+  const ds = encodeURIComponent(JSON.stringify({ keyWord: q }));
+  const r = await fetch('https://api.tianditu.gov.cn/geocoder?ds=' + ds + '&tk=' + encodeURIComponent(tk));
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (j && j.location) return [{ name: j.formatted_address || q, lat: j.location.lat, lng: j.location.lon, src: '天地圖' }];
+  return [];
+}
+function addSearchRow(it){
+  const row = document.createElement('button');
+  row.className = 'searchrow';
+  const sub = [it.src, it.typeNote].filter(Boolean).join(' · ');
+  row.innerHTML = '<b>' + esc(String(it.name).slice(0, 90)) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
+  row.onclick = () => {
+    if (!searchMarks.map) searchMarks.addTo(map);
+    searchMarks.clearLayers();
+    L.circleMarker([it.lat, it.lng], { radius: 8, color: '#3d7ef0', weight: 2, fillColor: '#3d7ef0', fillOpacity: .25 })
+      .addTo(searchMarks)
+      .bindTooltip(String(it.name).slice(0, 60), { direction: 'top', offset: [0, -8] });
+    const mnz = (BASEMAPS[bmIndex] && BASEMAPS[bmIndex].mnz) || 0;
+    const z = mnz > 0 ? Math.min(13, mnz) : 13;
+    map.flyTo([it.lat, it.lng], z, { duration: .8 });
+    STATUS('已跳轉：' + fmtCoordQ(it.lat, it.lng));
+    closeSearch();
+  };
+  $('searchlist').appendChild(row);
+}
+async function doSearch(){
+  if (searchFetching) return;
+  const q = $('searchin').value.trim();
+  const tip = $('searchtip'), list = $('searchlist');
+  list.innerHTML = '';
+  if (!q){ tip.hidden = false; tip.textContent = '請輸入座標或地名'; return; }
+  const c = parseCoordQuery(q);
+  if (c){
+    tip.hidden = true;
+    addSearchRow({ name: '座標 ' + fmtCoordQ(c.lat, c.lng), lat: c.lat, lng: c.lng, typeNote: c.swapped ? '經度,緯度順序' : '點擊跳轉' });
+    return;
+  }
+  const offline = BASEMAPS[bmIndex] && BASEMAPS[bmIndex].url === null;
+  if (offline){ tip.hidden = false; tip.textContent = '離線底圖模式無法搜尋地名（座標搜尋不受限）'; return; }
+  searchFetching = true;
+  tip.hidden = false; tip.textContent = '搜尋中…';
+  try {
+    const rs = await Promise.all([
+      geocodeNominatim(q).catch(() => []),
+      geocodeTdt(q).catch(() => [])
+    ]);
+    const items = rs[1].concat(rs[0]);
+    if (!items.length){ tip.textContent = '未找到結果'; return; }
+    tip.hidden = true;
+    items.forEach(addSearchRow);
+  } catch (e){
+    tip.textContent = '搜尋失敗：' + e;
+  } finally {
+    searchFetching = false;
+  }
+}
+function openSearch(){
+  $('searchmask').hidden = false;
+  $('searchin').value = '';
+  $('searchlist').innerHTML = '';
+  $('searchtip').hidden = true;
+  $('searchin').focus();
+}
+function closeSearch(){ if ($('searchmask').hidden) return; $('searchmask').hidden = true; $('searchin').blur(); }
+$('searchbtn').onclick = e => { e.stopPropagation(); openSearch(); };
+$('searchgo').onclick = doSearch;
+$('searchin').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+  else if (e.key === 'Escape') closeSearch();
+});
+$('searchmask').addEventListener('click', e => { if (e.target === $('searchmask')) closeSearch(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('searchmask').hidden) closeSearch(); });
+</script>
+</body>""", '3a-4')
 
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
@@ -1719,8 +1876,8 @@ for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;righ
 # R22：⚙ 移右下角截图列校验（原"setbtn 紧邻 bmbtn"断言作废）
 if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t):
     raise SystemExit('R22：setbtn 仍残留在底图行')
-if re.search(r'<div id="shotbox"><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
-    raise SystemExit('R22：右下角按钮列（📷+⚙）缺失')
+if re.search(r'<div id="shotbox"><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
+    raise SystemExit('R22/R24：右下角按钮列（🔍📷⚙）缺失')
 if re.search(r'position:fixed;right:12px;bottom:52px', t) is None:
     raise SystemExit('R22：设置菜单锚点未改为右下角向上展开')
 if re.search(r"left:12px;top:52px", t):
@@ -1736,6 +1893,17 @@ for pat in [r"map\.on\('contextmenu', e => \{", r'e\.originalEvent\.preventDefau
             r"KmlensHost\.copyText\(t\)", r'POINT\(', r'coordMenu\) closeCoordMenu\(\); else closeSetMenu',
             r"['\"]複製座標['\"]", r"['\"]複製 WKT['\"]", r"['\"]複製度分秒['\"]"]:
     if not re.search(pat, t): raise SystemExit('R23 坐标菜单补丁缺失: ' + pat)
+# R24：搜尋補丁校驗
+for pat in [r'id="searchbtn"', r'function parseCoordQuery', r'function geocodeNominatim',
+            r'function geocodeTdt', r'function addSearchRow', r'async function doSearch',
+            r'function openSearch', r'function closeSearch',
+            r'const searchMarks = L\.layerGroup\(\)',
+            r'nominatim\.openstreetmap\.org/search', r'tianditu\.gov\.cn/geocoder',
+            r"\$\(\'searchgo\'\)\.onclick = doSearch",
+            r"e\.key === 'Escape' && !\$\('searchmask'\)\.hidden\) closeSearch"]:
+    if not re.search(pat, t): raise SystemExit('R24 搜尋補丁缺失: ' + pat)
+if re.search(r'tianditu\.gov\.cn/geocoder', t) and 'keyWord' not in t:
+    raise SystemExit('R24：天地图 geocoder ds 参数缺失')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

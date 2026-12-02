@@ -197,6 +197,10 @@ fn build_ui(app: &gtk::Application) {
             if std::env::var("KMLENS_COORDMENU").as_deref() == Ok("1") {
                 push_js("typeof openCoordMenu === 'function' && openCoordMenu(22.541215, 114.058391, Math.round(window.innerWidth*0.62), Math.round(window.innerHeight*0.62))".to_string());
             }
+            // KMLENS_SEARCH=1 时打开搜索浮层并预填坐标（验证渲染用，不触发跳转）
+            if std::env::var("KMLENS_SEARCH").as_deref() == Ok("1") {
+                push_js("if (typeof openSearch === 'function') { openSearch(); document.getElementById('searchin').value = '22.541215, 114.058391'; }".to_string());
+            }
             glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
                 take_screenshot(&shot_path);
                 glib::ControlFlow::Break

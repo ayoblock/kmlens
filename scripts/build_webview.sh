@@ -1908,6 +1908,139 @@ $('reloadbtn').onclick = e => {
 </script>
 </body>""", '3c-4')
 
+# 3d-1) treebar 加「全折/全展」按鈕（R28）
+rep("""          <button id="tinv">反選</button>
+        </div>""",
+"""          <button id="tinv">反選</button>
+          <button id="tfold" title="折疊全部圖層（僅樹列表顯示，不影響地圖顯隱）">全折</button>
+          <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
+        </div>""", '3d-1')
+
+# 3d-2) 29 節：折疊狀態持久化（R28）——按文檔名鍵控 localStorage，name 鏈路徑 best-effort 匹配
+rep("""
+</script>
+</body>""",
+"""
+/* ===================== 29. 圖層折疊（R28） ===================== */
+/* 全折/全展為純 UI 操作（同搜索展開祖先形態），不觸發 buildFeature；
+   折疊狀態按文檔名持久化（localStorage kmlens_fold_v1，保留最近 12 個文檔），
+   路徑為 root→節點 name 鏈（\\u0001 分隔，同層重名 best-effort） */
+function foldPath(n){
+  const parts = [];
+  for (let p = n; p && p !== root && p.name; p = p.parent) parts.unshift(p.name);
+  return parts.join('\\u0001');
+}
+function saveFolds(){
+  if (!root || !window.__kmlensDocKey) return;
+  clearTimeout(saveFolds._t);
+  saveFolds._t = setTimeout(() => {
+    try {
+      const closed = nodes.filter(n => n !== root && n.el && !n.open &&
+        (n.children.length || n.feats.length)).map(foldPath);
+      const all = JSON.parse(localStorage.getItem('kmlens_fold_v1') || '{}');
+      all[window.__kmlensDocKey] = { closed, ts: Date.now() };
+      Object.keys(all).sort((a, b) => (all[b].ts || 0) - (all[a].ts || 0))
+        .slice(12).forEach(k => delete all[k]);
+      localStorage.setItem('kmlens_fold_v1', JSON.stringify(all));
+    } catch(e){}
+  }, 300);
+}
+function applyFolds(){
+  try {
+    if (!root || !window.__kmlensDocKey) return;
+    const all = JSON.parse(localStorage.getItem('kmlens_fold_v1') || '{}');
+    const rec = all[window.__kmlensDocKey];
+    if (!rec || !Array.isArray(rec.closed)) return;
+    const closedSet = new Set(rec.closed);
+    nodes.forEach(n => {
+      if (n === root || !n.el) return;
+      if (closedSet.has(foldPath(n)) && n.open){ n.open = false; n.el.classList.add('closed'); }
+    });
+  } catch(e){}
+}
+$('tfold').onclick = () => {
+  nodes.forEach(n => {
+    if (n !== root && n.el && (n.children.length || n.feats.length)){
+      n.open = false; n.el.classList.add('closed');
+    }
+  });
+  saveFolds();
+};
+$('tunfold').onclick = () => {
+  nodes.forEach(n => {
+    if (n !== root && n.el){ n.open = true; n.el.classList.remove('closed'); }
+  });
+  saveFolds();
+};
+</script>
+</body>""", '3d-2')
+
+# 3d-3) mount 內記錄文檔鍵（setName 之後）
+rep("  setName(parsed.name);",
+    "  setName(parsed.name);\n  window.__kmlensDocKey = parsed.name || '—';", '3d-3')
+
+# 3d-4) mount 內 buildTreeUI 之後恢復持久化折疊狀態
+rep("  buildTreeUI();",
+    "  buildTreeUI();\n  applyFolds();", '3d-4')
+
+# 3d-5) nodeEl 的 .tw 折疊點擊時保存狀態
+rep("""    n.open = !n.open;
+    wrap.classList.toggle('closed', !n.open);
+    if (n.open) n.feats.forEach(f => { if (f.shown) buildFeature(f); });""",
+"""    n.open = !n.open;
+    wrap.classList.toggle('closed', !n.open);
+    if (n.open) n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+    saveFolds();""", '3d-5')
+
+# 3d-6) init 默認示例掛載加宿主喂入預判（R28）：避免後到的 fetch 默認鏈覆蓋宿主文件，
+#       同時穩定 __kmlensDocKey（折疊持久化鍵不再漂移）
+rep("""  if (parsed){
+    try { mount(parsed); }
+    catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
+  }""",
+"""  if (parsed && !window.__kmlensHostFed){
+    /* R28：宿主已喂入（CLI/最近文件/拖放橋）時跳過默認示例掛載，避免後到覆蓋用戶文件 */
+    try { mount(parsed); }
+    catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
+  }""", '3d-6')
+
+# 3d-7) parseData 加 cache 開關（R28）：默認示例 fetch 鏈傳 false，
+#       避免其污染 __kmlensLastFeed（否則 CLI 場景 🔄 快取兜底/折疊恢復會指向默認示例）
+rep("""function parseData(txt, name){
+  /* 3c（R27）：快取最近一次喂入原文，供 🔄 無宿主路徑時快取重掛載 */
+  try { window.__kmlensLastFeed = { t: txt, n: name }; } catch(e){}""",
+"""function parseData(txt, name, cache){
+  /* 3c（R27）：快取最近一次喂入原文，供 🔄 無宿主路徑時快取重掛載；
+     R28：默認示例 fetch 鏈傳 cache=false，不污染當前數據的快取 */
+  if (cache !== false) { try { window.__kmlensLastFeed = { t: txt, n: name }; } catch(e){} }""", '3d-7')
+
+rep("        const parsed = parseData(t, u);",
+    "        const parsed = parseData(t, u, false);", '3d-7b')
+
+rep("        return {parsed, log};",
+    "        return {parsed, log, txt: t, name: u};", '3d-7c')
+
+# 3d-8) init 默認示例掛載成功後補寫快取（R28）：緩存語義 = 當前已掛載數據；
+#       宿主已喂入時跳過掛載亦跳過補寫，快取始終指向用戶當前文件
+rep("""  if (parsed && !window.__kmlensHostFed){
+    /* R28：宿主已喂入（CLI/最近文件/拖放橋）時跳過默認示例掛載，避免後到覆蓋用戶文件 */
+    try { mount(parsed); }
+    catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
+  }""",
+"""  if (parsed && !window.__kmlensHostFed){
+    /* R28：宿主已喂入（CLI/最近文件/拖放橋）時跳過默認示例掛載，避免後到覆蓋用戶文件 */
+    try {
+      mount(parsed);
+      /* 默認示例掛載成功後補寫快取（fetch 鏈 parseData 傳 false 不寫；供 🔄 快取兜底） */
+      if (res && res.txt != null) { try { window.__kmlensLastFeed = { t: res.txt, n: res.name }; } catch(e){} }
+    }
+    catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
+  }""", '3d-8')
+
+# 3d-9) treebar 允許換行（R28）：五按鈕超出面板寬，反選/全折/全展會溢出不可見
+rep("  .treebar{display:flex;gap:6px;align-items:center}",
+    "  .treebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}", '3d-9')
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -2076,6 +2209,22 @@ if len(re.findall(r'__kmlensHostFed = true', t)) != 1 or len(re.findall(r'__kmle
 m28 = re.search(r'/\* ===================== 28\..*?(?=<\/script>)', t, re.S)
 if m28 and (re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m28.group(0), re.M) or re.search(r'^L\.', m28.group(0), re.M)):
     raise SystemExit('R27：28 節存在頂層 L 引用')
+# R28：圖層折疊 + 折疊狀態持久化校驗
+for pat in [r'id="tfold"', r'id="tunfold"', r'function foldPath', r'function saveFolds',
+            r'function applyFolds', r'kmlens_fold_v1', r"parts\.join\('\\u0001'\)",
+            r'__kmlensDocKey = parsed\.name', r'applyFolds\(\);', r"saveFolds\(\);",
+            r'if \(parsed && !window\.__kmlensHostFed\)\{',
+            r'function parseData\(txt, name, cache\)', r'parseData\(t, u, false\)',
+            r'return \{parsed, log, txt: t, name: u\};',
+            r'res\.txt != null', r'res\.txt, n: res\.name']:
+    if not re.search(pat, t): raise SystemExit('R28 折疊補丁缺失: ' + pat)
+m29 = re.search(r'/\* ===================== 29\..*?(?=<\/script>)', t, re.S)
+if not m29:
+    raise SystemExit('R28：29 節缺失')
+if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m29.group(0), re.M) or re.search(r'^L\.', m29.group(0), re.M):
+    raise SystemExit('R28：29 節存在頂層 L 引用')
+if not re.search(r"applyFolds\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
+    raise SystemExit('R28：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

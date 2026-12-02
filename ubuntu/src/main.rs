@@ -274,6 +274,35 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_FOLD=1：程序化点击「全折」→ 缓存重挂载重建树 → 断言折叠状态由 localStorage 恢复
+    //（验证 R28 全折按钮 + 折叠持久化端到端链路）
+    if std::env::var("KMLENS_FOLD").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensFoldLog = []; \
+            try { localStorage.removeItem('kmlens_fold_v1'); } catch(e) {} \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 1)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  var b = document.getElementById('tfold'); \
+                  if (!b) { window.__kmlensFoldLog.push('nobtn'); return; } \
+                  b.click(); \
+                  window.__kmlensFoldLog.push('folded:' + document.querySelectorAll('#tree .tnode.closed').length + ':key:' + window.__kmlensDocKey); \
+                  setTimeout(function(){ \
+                    var r = (typeof __kmlensRemount === 'function') ? __kmlensRemount() : 'nofn'; \
+                    window.__kmlensFoldLog.push('remount:' + r + ':closed:' + document.querySelectorAll('#tree .tnode.closed').length + ':key:' + window.__kmlensDocKey + ':feed:' + (window.__kmlensLastFeed ? window.__kmlensLastFeed.n : null)); \
+                    setTimeout(function(){ \
+                      var u = document.getElementById('tunfold'); \
+                      if (u) u.click(); \
+                      window.__kmlensFoldLog.push('unfolded:' + document.querySelectorAll('#tree .tnode.closed').length); \
+                      window.__kmlensFoldReady = true; \
+                    }, 700); \
+                  }, 900); \
+                } catch(e) { window.__kmlensFoldLog.push('err:' + e); } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_RELOAD=1：程序化真实点击 🔄 重新載入按钮（宿主重读链路 + 内核缓存兜底均可验证）
     // 等待数据挂载（nodes.length>0）后再点击，避免 mount 竞争
     if std::env::var("KMLENS_RELOAD").as_deref() == Ok("1") {
@@ -567,7 +596,8 @@ fn probe_kernel_state() {
     }
     // POPZOOM/RELOAD 模式：弹窗/重载要等数据挂载后才发生（mount 竞争防护），读数延后到 6.5s
     let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
-        || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1") { 6500 } else { 3000 };
+        || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1")
+        || std::env::var("KMLENS_FOLD").as_deref() == Ok("1") { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
@@ -598,7 +628,13 @@ fn probe_kernel_state() {
                    return { ds: d ? d.textContent : null, \
                             fed: window.__kmlensHostFed === true, \
                             feed: !!(window.__kmlensLastFeed && window.__kmlensLastFeed.t), \
-                            log: window.__kmlensReloadLog || null }; })()})",
+                            log: window.__kmlensReloadLog || null }; })(), \
+                 fold: (function(){ \
+                   var rec = 'ERR'; try { rec = localStorage.getItem('kmlens_fold_v1'); } catch(e) {} \
+                   return { closed: document.querySelectorAll('#tree .tnode.closed').length, \
+                            docKey: window.__kmlensDocKey || null, \
+                            rec: rec ? rec.slice(0, 220) : rec, \
+                            log: window.__kmlensFoldLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,

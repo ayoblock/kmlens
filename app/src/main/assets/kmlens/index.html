@@ -106,7 +106,7 @@
   .tleaf .dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
   .tleaf .tname{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tleaf.dim{opacity:.4}
-  .treebar{display:flex;gap:6px;align-items:center}
+  .treebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .treebar button{background:rgba(255,255,255,.05);border:1px solid #30363d;color:#9aa4b2;
                   border-radius:5px;font-size:11px;padding:2px 8px;cursor:pointer;font-family:inherit}
   .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
@@ -416,6 +416,8 @@
           <button id="tall">全開</button>
           <button id="tnone">全關</button>
           <button id="tinv">反選</button>
+          <button id="tfold" title="折疊全部圖層（僅樹列表顯示，不影響地圖顯隱）">全折</button>
+          <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
         </div>
         <input id="tf" type="search" placeholder="篩選圖層 / 要素名稱" autocomplete="off">
       </div>
@@ -750,8 +752,13 @@ let sparkData = null, sparkDirty = true, SW = -1;
     console.log('預設資料載入成功：' + (res.log || []).filter(l => /OK/.test(l)).join(''));
   }
 
-  if (parsed){
-    try { mount(parsed); }
+  if (parsed && !window.__kmlensHostFed){
+    /* R28：宿主已喂入（CLI/最近文件/拖放橋）時跳過默認示例掛載，避免後到覆蓋用戶文件 */
+    try {
+      mount(parsed);
+      /* 默認示例掛載成功後補寫快取（fetch 鏈 parseData 傳 false 不寫；供 🔄 快取兜底） */
+      if (res && res.txt != null) { try { window.__kmlensLastFeed = { t: res.txt, n: res.name }; } catch(e){} }
+    }
     catch(e){ ERR('初始化失敗：' + e.message); console.error(e); }
   }
 
@@ -775,9 +782,9 @@ async function fetchDefault(){
         if (u.endsWith('.geojson') && t.trim().charAt(0) === '<'){
           log.push(`${u} → 回傳 HTML`); continue;
         }
-        const parsed = parseData(t, u);
+        const parsed = parseData(t, u, false);
         log.push(`${u} → OK，${parsed.feats.length} 個要素、${parsed.nodes.length} 個節點`);
-        return {parsed, log};
+        return {parsed, log, txt: t, name: u};
       } catch(err){
         log.push(`${u} → ${err.name}: ${err.message}`);
       }
@@ -787,9 +794,10 @@ async function fetchDefault(){
 }
 
 /* ===================== 5. 解析入口 ===================== */
-function parseData(txt, name){
-  /* 3c（R27）：快取最近一次喂入原文，供 🔄 無宿主路徑時快取重掛載 */
-  try { window.__kmlensLastFeed = { t: txt, n: name }; } catch(e){}
+function parseData(txt, name, cache){
+  /* 3c（R27）：快取最近一次喂入原文，供 🔄 無宿主路徑時快取重掛載；
+     R28：默認示例 fetch 鏈傳 cache=false，不污染當前數據的快取 */
+  if (cache !== false) { try { window.__kmlensLastFeed = { t: txt, n: name }; } catch(e){} }
   const s = txt.replace(/^\uFEFF/, '').trim();
   if (s.charAt(0) === '<') return parseKml(s, name);
   if (/\.(geojsonl|ndjson|jsonl)$/i.test(name || '')) return parseGeoJsonSeq(s, name);
@@ -1233,9 +1241,11 @@ function mount(parsed){
   map.addLayer(root.group);
 
   setName(parsed.name);
+  window.__kmlensDocKey = parsed.name || '—';
   $('dsname').title = parsed.name;
 
   buildTreeUI();
+  applyFolds();
   buildFeatureList();
 
   /* 時間軸範圍 */
@@ -1362,6 +1372,7 @@ function nodeEl(n, depth){
     n.open = !n.open;
     wrap.classList.toggle('closed', !n.open);
     if (n.open) n.feats.forEach(f => { if (f.shown) buildFeature(f); });
+    saveFolds();
   });
 
   /* 勾選 */
@@ -2952,6 +2963,57 @@ $('reloadbtn').onclick = e => {
     return;
   }
   __kmlensRemount();
+};
+/* ===================== 29. 圖層折疊（R28） ===================== */
+/* 全折/全展為純 UI 操作（同搜索展開祖先形態），不觸發 buildFeature；
+   折疊狀態按文檔名持久化（localStorage kmlens_fold_v1，保留最近 12 個文檔），
+   路徑為 root→節點 name 鏈（\u0001 分隔，同層重名 best-effort） */
+function foldPath(n){
+  const parts = [];
+  for (let p = n; p && p !== root && p.name; p = p.parent) parts.unshift(p.name);
+  return parts.join('\u0001');
+}
+function saveFolds(){
+  if (!root || !window.__kmlensDocKey) return;
+  clearTimeout(saveFolds._t);
+  saveFolds._t = setTimeout(() => {
+    try {
+      const closed = nodes.filter(n => n !== root && n.el && !n.open &&
+        (n.children.length || n.feats.length)).map(foldPath);
+      const all = JSON.parse(localStorage.getItem('kmlens_fold_v1') || '{}');
+      all[window.__kmlensDocKey] = { closed, ts: Date.now() };
+      Object.keys(all).sort((a, b) => (all[b].ts || 0) - (all[a].ts || 0))
+        .slice(12).forEach(k => delete all[k]);
+      localStorage.setItem('kmlens_fold_v1', JSON.stringify(all));
+    } catch(e){}
+  }, 300);
+}
+function applyFolds(){
+  try {
+    if (!root || !window.__kmlensDocKey) return;
+    const all = JSON.parse(localStorage.getItem('kmlens_fold_v1') || '{}');
+    const rec = all[window.__kmlensDocKey];
+    if (!rec || !Array.isArray(rec.closed)) return;
+    const closedSet = new Set(rec.closed);
+    nodes.forEach(n => {
+      if (n === root || !n.el) return;
+      if (closedSet.has(foldPath(n)) && n.open){ n.open = false; n.el.classList.add('closed'); }
+    });
+  } catch(e){}
+}
+$('tfold').onclick = () => {
+  nodes.forEach(n => {
+    if (n !== root && n.el && (n.children.length || n.feats.length)){
+      n.open = false; n.el.classList.add('closed');
+    }
+  });
+  saveFolds();
+};
+$('tunfold').onclick = () => {
+  nodes.forEach(n => {
+    if (n !== root && n.el){ n.open = true; n.el.classList.remove('closed'); }
+  });
+  saveFolds();
 };
 </script>
 </body>

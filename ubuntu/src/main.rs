@@ -201,6 +201,10 @@ fn build_ui(app: &gtk::Application) {
             if std::env::var("KMLENS_SEARCH").as_deref() == Ok("1") {
                 push_js("if (typeof openSearch === 'function') { openSearch(); document.getElementById('searchin').value = '22.541215, 114.058391'; }".to_string());
             }
+            // KMLENS_SEARCHCLICK=1 时程序化真实点击 🔍 按钮（走完整 onclick/stopPropagation 链路）
+            if std::env::var("KMLENS_SEARCHCLICK").as_deref() == Ok("1") {
+                push_js("var sb = document.getElementById('searchbtn'); if (sb) sb.click(); else window.__kmlensNoBtn = true;".to_string());
+            }
             glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
                 take_screenshot(&shot_path);
                 glib::ControlFlow::Break
@@ -454,7 +458,12 @@ fn probe_kernel_state() {
                 "JSON.stringify({nodes: (typeof nodes!=='undefined')?nodes.length:-1, \
                  hasTime: (typeof hasTime!=='undefined')?hasTime:null, \
                  mapReady: (typeof map!=='undefined')&&map!==null, \
-                 overlays: Object.keys(window.__kmlensOverlays||{}).length})",
+                 overlays: Object.keys(window.__kmlensOverlays||{}).length, \
+                 search: (typeof openSearch!=='undefined') ? (function(){ \
+                   var b = document.getElementById('searchbtn'); \
+                   var m = document.getElementById('searchmask'); \
+                   return { os: typeof openSearch, btn: !!b, oc: b ? typeof b.onclick : 'nobtn', hid: m ? m.hidden : 'nomask' }; \
+                 })() : null})",
                 None,
                 None,
                 None::<&gio::Cancellable>,

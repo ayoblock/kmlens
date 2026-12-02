@@ -1626,7 +1626,9 @@ rep("""  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#ff
   /* 3a（R24）：搜尋浮層 */
   #searchmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:flex-start;justify-content:center}
   #searchmask[hidden]{display:none}
-  #searchdlg{margin-top:14px;width:min(480px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+  #searchdlg{position:relative;margin-top:52px;width:min(480px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+  #searchx{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  #searchx:hover{border-color:#3d7ef0;color:#fff}
   #searchdlg .sttl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
   #searchdlg .srow{display:flex;gap:6px}
   #searchdlg input{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;font-size:13px;outline:none}
@@ -1643,6 +1645,7 @@ rep("""  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#ff
 # 3a-3) 搜索浮层 HTML（tip 之前）
 rep("""<div id="tip"></div>""",
 """<div id="searchmask" hidden><div id="searchdlg">
+  <button id="searchx" title="關閉（Esc）" aria-label="關閉搜尋">✕</button>
   <div class="sttl">搜尋座標或地名（座標支援：22.541215, 114.058391 ／ 度分秒 ／ WKT POINT）</div>
   <div class="srow"><input id="searchin" placeholder="輸入座標或地名，Enter 搜尋" autocomplete="off"><button id="searchgo" type="button" class="sgo">搜尋</button></div>
   <div id="searchtip" hidden></div>
@@ -1657,7 +1660,12 @@ rep("""
 </body>""", """
 
 /* ===================== 27. 搜尋：座標解析 + 地名（Nominatim/天地圖） ===================== */
-const searchMarks = L.layerGroup();
+/* 注意：主腳本頂層執行時 Leaflet 尚未載入（init 內異步 loadScriptSeq），L 相關一律延遲到點擊時 */
+let searchMarks = null;
+function ensureSearchMarks(){
+  if (!searchMarks) searchMarks = L.layerGroup().addTo(map);
+  return searchMarks;
+}
 let searchFetching = false;
 function parseCoordQuery(q){
   q = q.trim();
@@ -1710,7 +1718,7 @@ function addSearchRow(it){
   const sub = [it.src, it.typeNote].filter(Boolean).join(' · ');
   row.innerHTML = '<b>' + esc(String(it.name).slice(0, 90)) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
   row.onclick = () => {
-    if (!searchMarks.map) searchMarks.addTo(map);
+    ensureSearchMarks();
     searchMarks.clearLayers();
     L.circleMarker([it.lat, it.lng], { radius: 8, color: '#3d7ef0', weight: 2, fillColor: '#3d7ef0', fillOpacity: .25 })
       .addTo(searchMarks)
@@ -1763,6 +1771,14 @@ function openSearch(){
 }
 function closeSearch(){ if ($('searchmask').hidden) return; $('searchmask').hidden = true; $('searchin').blur(); }
 $('searchbtn').onclick = e => { e.stopPropagation(); openSearch(); };
+$('searchx').onclick = e => { e.stopPropagation(); closeSearch(); };
+/* 3a-6（R25）：Ctrl+F / Cmd+F 唤起搜索（阻止浏览器内建查找） */
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'f' || e.key === 'F')){
+    e.preventDefault();
+    if ($('searchmask').hidden) openSearch();
+  }
+});
 $('searchgo').onclick = doSearch;
 $('searchin').addEventListener('keydown', e => {
   if (e.key === 'Enter') doSearch();
@@ -1900,11 +1916,20 @@ if re.search(r'#searchmask\{[^}]*display:flex', t) and '#searchmask[hidden]{disp
 for pat in [r'id="searchbtn"', r'function parseCoordQuery', r'function geocodeNominatim',
             r'function geocodeTdt', r'function addSearchRow', r'async function doSearch',
             r'function openSearch', r'function closeSearch',
-            r'const searchMarks = L\.layerGroup\(\)',
+            r'let searchMarks = null', r'function ensureSearchMarks',
             r'nominatim\.openstreetmap\.org/search', r'tianditu\.gov\.cn/geocoder',
             r"\$\(\'searchgo\'\)\.onclick = doSearch",
-            r"e\.key === 'Escape' && !\$\('searchmask'\)\.hidden\) closeSearch"]:
-    if not re.search(pat, t): raise SystemExit('R24 搜尋補丁缺失: ' + pat)
+            r"e\.key === 'Escape' && !\$\('searchmask'\)\.hidden\) closeSearch",
+            r'\$\(\'searchx\'\)\.onclick', r'e\.ctrlKey \|\| e\.metaKey',
+            r'margin-top:52px']:
+    if not re.search(pat, t): raise SystemExit('R24/R25 搜尋補丁缺失: ' + pat)
+# 27 节顶层禁止裸 L 引用（顶层执行时 Leaflet 尚未加载，R24b 教训）
+m27 = re.search(r'/\* ===================== 27\..*?(?=<\/script>)', t, re.S)
+if m27:
+    sec27 = m27.group(0)
+    if 'function ensureSearchMarks' not in sec27 or 'L.layerGroup().addTo(map)' not in sec27 \
+            or re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', sec27, re.M) or re.search(r'^L\.', sec27, re.M):
+        raise SystemExit('R24b：27 节存在顶层 L 引用或 ensureSearchMarks 惰性化被破坏')
 if re.search(r'tianditu\.gov\.cn/geocoder', t) and 'keyWord' not in t:
     raise SystemExit('R24：天地图 geocoder ds 参数缺失')
 # R9：格式扩展补丁校验

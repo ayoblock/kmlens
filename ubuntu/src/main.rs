@@ -796,6 +796,12 @@ fn probe_kernel_state() {
                  hasTime: (typeof hasTime!=='undefined')?hasTime:null, \
                  mapReady: (typeof map!=='undefined')&&map!==null, \
                  overlays: Object.keys(window.__kmlensOverlays||{}).length, \
+                 ovUrls: Object.keys(window.__kmlensOverlays||{}).map(function(k){return String(window.__kmlensOverlays[k]._url||'').slice(0,46);}), \
+                 leftbar: (function(){ \
+                   return { mbt: !!document.getElementById('mbtbtn'), \
+                            wms: !!document.getElementById('wmsbtn'), \
+                            bar: !!document.getElementById('leftbar'), \
+                            fn: typeof window.__kmlensMbtiles }; })(), \
                  search: (typeof openSearch!=='undefined') ? (function(){ \
                    var b = document.getElementById('searchbtn'); \
                    var m = document.getElementById('searchmask'); \

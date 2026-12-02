@@ -260,8 +260,9 @@ fn build_ui(app: &gtk::Application) {
               if (!(typeof L !== 'undefined' && typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0)) { return setTimeout(w, 120); } \
               setTimeout(function(){ \
                 try { \
-                  L.popup().setLatLng(map.containerPointToLatLng([260, 340])).setContent(\
-                    '<div class=\"kpop\"><div class=\"khd\"><span class=\"kttl\">彈窗縮放驗證</span><button class=\"kz\" title=\"放大／縮小詳情框\">⤢</button></div><div>放大態驗證：內容與屬性表應隨之加寬、字號加大。</div></div>').openOn(map); \
+                          L.popup().setLatLng(map.containerPointToLatLng([300, 620])).setContent(\
+                            '<div class=\"kpop\"><div class=\"khd\"><span class=\"kttl\">彈窗縮放驗證</span><button class=\"kz\" title=\"放大／縮小詳情框\">⤢</button></div>' + \
+                            '<div>' + Array.apply(null, Array(30)).map(function(_, i){ return '驗證行 ' + (i + 1) + '：長內容應出現縱向滾動條，標題行 sticky 釘頂。'; }).join('<br>') + '</div></div>').openOn(map); \
                   window.__kmlensPopLog.push('opened'); \
                   setTimeout(function(){ var b = document.querySelector('.kpop .kz'); if (b) { b.click(); window.__kmlensPopLog.push('clicked'); \
                     var iv = setInterval(function(){ var c = document.querySelector('.leaflet-popup-content'); \
@@ -271,6 +272,30 @@ fn build_ui(app: &gtk::Application) {
                 } catch(e) { window.__kmlensPopLog.push('err:' + e); } \
               }, 700); \
             })();".to_string());
+    }
+
+    // KMLENS_RELOAD=1：程序化真实点击 🔄 重新載入按钮（宿主重读链路 + 内核缓存兜底均可验证）
+    // 等待数据挂载（nodes.length>0）后再点击，避免 mount 竞争
+    if std::env::var("KMLENS_RELOAD").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensReloadLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                var b = document.getElementById('reloadbtn'); \
+                if (b) { b.click(); window.__kmlensReloadLog.push('clicked'); } \
+                else { window.__kmlensReloadLog.push('nobtn'); } \
+              }, 700); \
+            })();".to_string());
+    }
+
+    // KMLENS_PROBE 且无 CLI 文件：connect_open 不会触发 deliver，8s 兜底起探针
+    //（RELOAD 模式验证缓存兜底链路：默认示例由内核自行 fetch mount，不走宿主喂入）
+    if std::env::var("KMLENS_PROBE").is_ok() {
+        glib::timeout_add_local(std::time::Duration::from_millis(8000), move || {
+            probe_kernel_state();
+            glib::ControlFlow::Break
+        });
     }
 
     let win = gtk::ApplicationWindow::builder()
@@ -390,6 +415,20 @@ fn toast(msg: &str) {
     push_js(format!("typeof ERR === 'function' && ERR({})", codec::json_quote(msg)));
 }
 
+// ============ 当前文件追踪（R27 重新載入） ============
+
+/// 最近一次宿主喂入数据的来源路径与名称（🔄 重读磁盘用）。
+/// 拖放/内置示例不经过宿主喂入链，不记录——内核按 __kmlensHostFed 标志自行走缓存重挂载兜底。
+static CURRENT: OnceLock<Mutex<Option<(PathBuf, String)>>> = OnceLock::new();
+
+fn record_current(path: &str, name: &str) {
+    if path.is_empty() {
+        return;
+    }
+    *CURRENT.get_or_init(|| Mutex::new(None)).lock().unwrap() =
+        Some((PathBuf::from(path), name.to_string()));
+}
+
 fn refresh_recents() {
     push_js(format!("window.__kmlensRecents = {}", codec::json_quote(&recents::kernel_json())));
 }
@@ -412,6 +451,7 @@ fn deliver_product(product: convert::Product, persist: bool) {
     match product {
         convert::Product::Vector(loaded) => deliver(loaded, persist),
         convert::Product::Raster { name, layer, path, note } => {
+            record_current(&path, &name);
             if persist && !path.is_empty() {
                 recents::record(&path, &name);
                 refresh_recents();
@@ -434,6 +474,12 @@ fn deliver_product(product: convert::Product, persist: bool) {
             for item in items {
                 deliver_product(item, false);
             }
+            // 递归 items 会覆盖 CURRENT：恢复为工程主路径（刷新 = 重读工程整体重放）
+            let stem = Path::new(&path)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            record_current(&path, &stem);
             if let Some(n) = note {
                 toast(&n);
             }
@@ -492,6 +538,7 @@ l.addTo(m);window.__kmlensOverlays[{name}]=l;}})();"#,
 }
 
 fn deliver(loaded: convert::Loaded, persist: bool) {
+    record_current(&loaded.path, &loaded.name);
     if persist {
         recents::record(&loaded.path, &loaded.name);
         refresh_recents();
@@ -513,8 +560,14 @@ fn probe_kernel_state() {
     if std::env::var("KMLENS_PROBE").is_err() {
         return;
     }
-    // POPZOOM 模式：弹窗要等数据挂载后才开（mount 竞争防护），读数延后到 6.5s
-    let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1") { 6500 } else { 3000 };
+    // 只读一次：deliver 触发后，build_ui 的兜底定时器不再重复读数
+    static PROBE_DONE: AtomicBool = AtomicBool::new(false);
+    if PROBE_DONE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // POPZOOM/RELOAD 模式：弹窗/重载要等数据挂载后才发生（mount 竞争防护），读数延后到 6.5s
+    let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
+        || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1") { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
@@ -539,7 +592,13 @@ fn probe_kernel_state() {
                             offW: c ? c.offsetWidth : null, \
                             html: c ? c.innerHTML.slice(0, 160) : null, \
                             log: window.__kmlensPopLog || null }; \
-                 })() : null})",
+                 })() : null, \
+                 reload: (function(){ \
+                   var d = document.getElementById('dsname'); \
+                   return { ds: d ? d.textContent : null, \
+                            fed: window.__kmlensHostFed === true, \
+                            feed: !!(window.__kmlensLastFeed && window.__kmlensLastFeed.t), \
+                            log: window.__kmlensReloadLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,
@@ -713,6 +772,22 @@ fn handle_host_message(value: &javascriptcore6::Value) {
             });
         }
         "exportSnapshot" => export_snapshot(),
+        "reload" => {
+            // 🔄 重新載入：宿主有来源路径则重读磁盘（外部修改生效）；
+            // 无路径（拖放/内置示例）回推内核缓存重挂载。内核侧已按 __kmlensHostFed 预判来源。
+            let cur = CURRENT.get_or_init(|| Mutex::new(None)).lock().unwrap().clone();
+            match cur {
+                Some((p, name)) if p.exists() => {
+                    eprintln!("[kmlens] 重新載入：{}（{name}）", p.display());
+                    push_js("typeof STATUS === 'function' && STATUS('重新載入中…')".to_string());
+                    open_path_main(&p, false);
+                }
+                Some((p, _)) => toast(&format!("檔案不存在：{}", p.display())),
+                None => {
+                    push_js("typeof __kmlensRemount === 'function' && __kmlensRemount()".to_string());
+                }
+            }
+        }
         "copyText" => {
             if let Some(t) = msg.msg {
                 if let Some(disp) = gtk::gdk::Display::default() {
@@ -868,6 +943,7 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     getProxy: function() {{ return window.__kmlensProxy; }},
     getDecorated: function() {{ return window.__kmlensDecorated; }},
     exportSnapshot: function() {{ send({{m:'exportSnapshot'}}); }},
+    reload: function() {{ send({{m:'reload'}}); }},
     copyText: function(t) {{ send({{m:'copyText', msg:String(t == null ? '' : t)}}); }}
   }};
 }})();"#,

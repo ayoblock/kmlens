@@ -1803,7 +1803,10 @@ rep("""  .kpop hr{border:0;border-top:1px solid #30363d;margin:8px 0}""",
   .leaflet-popup-content.kpop-lg{width:600px!important;max-width:86vw}
   .leaflet-popup-content.kpop-lg .kpop{font-size:14px;line-height:1.6;max-height:60vh;overflow:auto}
   .leaflet-popup-content.kpop-lg .kpop .kttl{font-size:15px}
-  .leaflet-popup-content.kpop-lg .kpop table{font-size:13px}""", '3b-1')
+  .leaflet-popup-content.kpop-lg .kpop table{font-size:13px}
+  /* 3b-4（R27）：標題行 sticky 釘頂（常態滾動容器為 .leaflet-popup-content、放大態為 .kpop，均生效），
+     長內容滾動時 ⤢/⤡ 按鈕不隨內容滾走；padding-right 讓按鈕離開右緣滾動條區（WebKitGTK overlay 滾動條會壓住貼邊按鈕） */
+  .kpop .khd{position:sticky;top:0;z-index:2;background:#161b22;padding:1px 16px 3px 0;box-shadow:0 3px 6px -3px rgba(0,0,0,.5)}""", '3b-1')
 
 # 3b-2) popupHtml：標題行包入 .khd，尾部加 ⤢/⤡ 按鈕（點擊行為見 3b-3 的文檔級委託）
 rep("""function popupHtml(name, desc){
@@ -1844,6 +1847,66 @@ rep("""  map.on('click', () => { if (typeof toggleSide === 'function' && !sidePi
     try { localStorage.setItem('kmlens_poplg', lg ? '1' : '0'); } catch(err){}
     popApplyLg(content, lg);
   }, true);""", '3b-3')
+
+# ===== R27：重新載入按鈕（3c）=====
+
+# 3c-1) shotbox 加 🔄（🔍 上方一格）
+rep("""  <div id="shotbox"><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
+"""  <div id="shotbox"><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""", '3c-1')
+
+# 3c-2) parseData 統一快取：宿主重讀不可用時（拖放/內置示例無宿主路徑）的快取重掛載原料
+rep("""function parseData(txt, name){
+  const s = txt.replace(/^\\uFEFF/, '').trim();""",
+"""function parseData(txt, name){
+  /* 3c（R27）：快取最近一次喂入原文，供 🔄 無宿主路徑時快取重掛載 */
+  try { window.__kmlensLastFeed = { t: txt, n: name }; } catch(e){}
+  const s = txt.replace(/^\\uFEFF/, '').trim();""", '3c-2')
+
+# 3c-3) hostFed 標誌：__onKmlensFile（宿主喂入，可重讀磁盤）置 true；本地 filein/拖放來源置 false
+rep("""window.__onKmlensFile = function(name, text){
+  try {""",
+"""window.__onKmlensFile = function(name, text){
+  window.__kmlensHostFed = true;
+  try {""", '3c-3')
+rep("""async function loadFile(file){
+  if (!file) return;""",
+"""async function loadFile(file){
+  if (!file) return;
+  window.__kmlensHostFed = false;""", '3c-3b')
+rep("""  const f = e.dataTransfer.files[0]; if (!f) return;
+  try {
+    const parsed = await readFile(f);""",
+"""  const f = e.dataTransfer.files[0]; if (!f) return;
+  window.__kmlensHostFed = false;
+  try {
+    const parsed = await readFile(f);""", '3c-3c')
+
+# 3c-4) 28 節：__kmlensRemount（快取兜底）+ reloadbtn 接線（宿主重讀優先，無橋環境走快取）
+rep("""
+</script>
+</body>""",
+"""
+/* ===================== 28. 重新載入（R27） ===================== */
+/* 快取重掛載：parseData 已快取最近一次喂入原文；zip 形態 shapefile（base64 異步鏈）不經 parseData，不覆蓋 */
+function __kmlensRemount(){
+  const feed = window.__kmlensLastFeed;
+  if (!feed){ STATUS('尚無可重新載入的資料'); return false; }
+  try {
+    mount(parseData(feed.t, feed.n));
+    STATUS('已重新載入（快取）');
+    return true;
+  } catch(e){ ERR('重新載入失敗：' + e.message); return false; }
+}
+$('reloadbtn').onclick = e => {
+  e.stopPropagation();
+  if (window.__kmlensHostFed && window.KmlensHost && window.KmlensHost.reload){
+    window.KmlensHost.reload();
+    return;
+  }
+  __kmlensRemount();
+};
+</script>
+</body>""", '3c-4')
 
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
@@ -1949,8 +2012,8 @@ for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;righ
 # R22：⚙ 移右下角截图列校验（原"setbtn 紧邻 bmbtn"断言作废）
 if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t):
     raise SystemExit('R22：setbtn 仍残留在底图行')
-if re.search(r'<div id="shotbox"><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
-    raise SystemExit('R22/R24：右下角按钮列（🔍📷⚙）缺失')
+if re.search(r'<div id="shotbox"><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
+    raise SystemExit('R22/R24/R27：右下角按钮列（🔄🔍📷⚙）缺失')
 if re.search(r'position:fixed;right:12px;bottom:52px', t) is None:
     raise SystemExit('R22：设置菜单锚点未改为右下角向上展开')
 if re.search(r"left:12px;top:52px", t):
@@ -2001,6 +2064,18 @@ if _pos_poplg < 0 or _pos_poplg > t.find('/* ===================== 27.'):
     raise SystemExit('R26：popApplyLg 未落在 27 節之前的 init 函數作用域內')
 if m27 and 'popApplyLg' in m27.group(0):
     raise SystemExit('R26：27 節出現 popApplyLg（頂層 L/map 禁區）')
+# R27：重新載入 + 彈窗標題釘頂校驗
+for pat in [r'id="reloadbtn"', r'function __kmlensRemount', r'__kmlensLastFeed',
+            r'window\.__kmlensHostFed = true', r'__kmlensHostFed = false',
+            r"KmlensHost\.reload\(\)", r"\$\('reloadbtn'\)\.onclick",
+            r'\.kpop \.khd\{position:sticky', r'padding:1px 16px 3px 0']:
+    if not re.search(pat, t): raise SystemExit('R27 重新載入/釘頂補丁缺失: ' + pat)
+if len(re.findall(r'__kmlensHostFed = true', t)) != 1 or len(re.findall(r'__kmlensHostFed = false', t)) != 2:
+    raise SystemExit('R27：hostFed 置點數量異常（true 應 1 處、false 應 2 處：loadFile + drop）')
+# 28 節頂層（reloadbtn 接線）禁裸 L 引用（與 27 節同紀律）
+m28 = re.search(r'/\* ===================== 28\..*?(?=<\/script>)', t, re.S)
+if m28 and (re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m28.group(0), re.M) or re.search(r'^L\.', m28.group(0), re.M)):
+    raise SystemExit('R27：28 節存在頂層 L 引用')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

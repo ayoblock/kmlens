@@ -353,6 +353,9 @@
   .leaflet-popup-content.kpop-lg .kpop{font-size:14px;line-height:1.6;max-height:60vh;overflow:auto}
   .leaflet-popup-content.kpop-lg .kpop .kttl{font-size:15px}
   .leaflet-popup-content.kpop-lg .kpop table{font-size:13px}
+  /* 3b-4（R27）：標題行 sticky 釘頂（常態滾動容器為 .leaflet-popup-content、放大態為 .kpop，均生效），
+     長內容滾動時 ⤢/⤡ 按鈕不隨內容滾走；padding-right 讓按鈕離開右緣滾動條區（WebKitGTK overlay 滾動條會壓住貼邊按鈕） */
+  .kpop .khd{position:sticky;top:0;z-index:2;background:#161b22;padding:1px 16px 3px 0;box-shadow:0 3px 6px -3px rgba(0,0,0,.5)}
 
   body.dragover::after{content:"放開以載入 KML / GeoJSON";position:fixed;inset:0;z-index:6000;
        display:flex;align-items:center;justify-content:center;background:rgba(31,111,235,.18);
@@ -376,7 +379,7 @@
     <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
   </div>
 
-  <div id="shotbox"><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="shotbox"><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
 
   <div id="bmwrap">
     <button id="bmbtn" aria-haspopup="listbox" aria-expanded="false">
@@ -785,6 +788,8 @@ async function fetchDefault(){
 
 /* ===================== 5. 解析入口 ===================== */
 function parseData(txt, name){
+  /* 3c（R27）：快取最近一次喂入原文，供 🔄 無宿主路徑時快取重掛載 */
+  try { window.__kmlensLastFeed = { t: txt, n: name }; } catch(e){}
   const s = txt.replace(/^\uFEFF/, '').trim();
   if (s.charAt(0) === '<') return parseKml(s, name);
   if (/\.(geojsonl|ndjson|jsonl)$/i.test(name || '')) return parseGeoJsonSeq(s, name);
@@ -2031,6 +2036,7 @@ async function readFile(file){
 
 async function loadFile(file){
   if (!file) return;
+  window.__kmlensHostFed = false;
   STATUS('讀取 ' + file.name + ' …');
   try {
     const parsed = await readFile(file);
@@ -2076,6 +2082,7 @@ window.addEventListener('dragleave', e => { if (e.relatedTarget === null) docume
 window.addEventListener('drop', async e => {
   e.preventDefault(); document.body.classList.remove('dragover');
   const f = e.dataTransfer.files[0]; if (!f) return;
+  window.__kmlensHostFed = false;
   try {
     const parsed = await readFile(f);
     $('picker').style.display = 'none';
@@ -2171,6 +2178,7 @@ window.addEventListener('orientationchange', relayout);
 
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
 window.__onKmlensFile = function(name, text){
+  window.__kmlensHostFed = true;
   try {
     if (/\.zip$/i.test(name)){
       /* R6：zip 形态 shapefile，text 为 base64，shpjs 异步解析 */
@@ -2926,6 +2934,25 @@ $('searchin').addEventListener('keydown', e => {
 });
 $('searchmask').addEventListener('click', e => { if (e.target === $('searchmask')) closeSearch(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('searchmask').hidden) closeSearch(); });
+/* ===================== 28. 重新載入（R27） ===================== */
+/* 快取重掛載：parseData 已快取最近一次喂入原文；zip 形態 shapefile（base64 異步鏈）不經 parseData，不覆蓋 */
+function __kmlensRemount(){
+  const feed = window.__kmlensLastFeed;
+  if (!feed){ STATUS('尚無可重新載入的資料'); return false; }
+  try {
+    mount(parseData(feed.t, feed.n));
+    STATUS('已重新載入（快取）');
+    return true;
+  } catch(e){ ERR('重新載入失敗：' + e.message); return false; }
+}
+$('reloadbtn').onclick = e => {
+  e.stopPropagation();
+  if (window.__kmlensHostFed && window.KmlensHost && window.KmlensHost.reload){
+    window.KmlensHost.reload();
+    return;
+  }
+  __kmlensRemount();
+};
 </script>
 </body>
 </html>

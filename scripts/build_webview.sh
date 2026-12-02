@@ -2291,22 +2291,19 @@ rep("""  await loadScriptSeq(['./turf/turf.min.js'])
 
 # ===== R31：正北復位按鈕 + Shift 調整方向與偽3D（leaflet-rotate 0.6.2 本地化） =====
 
-# 3g-1) 插件加載（緊跟 leaflet）+ 右鍵攔截：插件默認右鍵拖拽調姿態與右鍵標註菜單衝突，
-#       覆蓋 ShiftKeyRotate._onMouseDown 攔截 button===2（Ctrl+左鍵拖拽保留）
+# 3g-1) 插件加載（緊跟 leaflet）。R31b：pitchDrag/shiftKeyRotate 均關閉（見 3g-2），
+#       插件的右鍵 pitch 拖拽與 Shift 滾輪處理器不再掛鉤，右鍵標註無衝突、無需覆蓋
 rep("""    await loadScriptSeq(['./leaflet/leaflet.js']);
 """, """    await loadScriptSeq(['./leaflet/leaflet.js']);
     await loadScriptSeq(['./rotate/leaflet-rotate.js'])
-      .catch(() => console.warn('leaflet-rotate 未載入，旋轉/偽3D 停用'));
-    try {
-      const skr = (typeof L !== 'undefined' && L.Map && L.Map.ShiftKeyRotate) ? L.Map.ShiftKeyRotate.prototype : null;
-      if (skr && skr._onMouseDown){
-        const om = skr._onMouseDown;
-        skr._onMouseDown = function(t){ if (t && t.button === 2) return; return om.apply(this, arguments); };
-      }
-    } catch(e) {}
+      .catch(() => console.warn('leaflet-rotate 未載入，旋轉停用'));
 """, '3g-1')
 
-# 3g-2) map 開啟旋轉/傾斜（自管 🧭 按鈕，不用插件 rotateControl）
+# 3g-2) map 開啟旋轉（自管 🧭 按鈕，不用插件 rotateControl）。
+#       R31b：pitchDrag:false + shiftKeyRotate:false——①真機實證 WebKitGTK 對 rotateX 3D 變換的
+#       瓦片合成有缺陷（pitch 大時地面全黑，瓦片已加載不可見），偽3D 暫禁用；②GTK 會把 Shift+滾輪
+#       轉成橫向捲動（deltaX≠0/deltaY=0），插件 _handleShiftScroll 用 sign(deltaY) 恒等無操作，
+#       Shift 滾輪改由 31 節自管（鍵盤 Shift 狀態追蹤 + deltaY||deltaX 取軸向）
 rep("""  map = L.map('map', {
     center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
     zoomControl:false, attributionControl:false, preferCanvas:true
@@ -2314,25 +2311,28 @@ rep("""  map = L.map('map', {
 """, """  map = L.map('map', {
     center:[17.2,-90.2], zoom:6, minZoom:2, maxZoom:20,
     zoomControl:false, attributionControl:false, preferCanvas:true,
-    rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:true, shiftKeyRotate:true   /* R31 */
+    rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:false, shiftKeyRotate:false   /* R31/R31b */
   });
 """, '3g-2')
 
 # 3g-3) shotbox 列加 🧭（🔄 上方一格）+ 未復位態淡化樣式
 rep("""  <div id="shotbox"><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button>""",
-"""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽：旋轉/傾斜；Shift+滾輪：旋轉）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button>""", '3g-3')
+"""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button>""", '3g-3')
 rep("""  body.side-open #side{right:50px}""",
 """  body.side-open #side{right:50px}
   #zoombox button.off{opacity:.45}""", '3g-4')
 
-# 3g-5) 31 節：🧭 接線 + Shift+左鍵拖拽（水平→bearing、垂直→pitch）+ 指針隨向旋轉
+# 3g-5) 31 節：🧭 接線 + Shift+左鍵拖拽（水平→bearing）+ 自管 Shift 滾輪 + 指針隨向旋轉
+#       R31b：去 pitch（WebKitGTK 3D 合成缺陷黑屏）、Shift 滾輪自管（GTK 軸向轉換致插件 handler 無操作）
 rep("""
 </script>
 </body>""",
 """
-/* ===================== 31. 正北復位與姿態（R31） ===================== */
-/* 🧭 點擊 resetNorthPitch（正北+俯仰歸零）；Shift+左鍵拖拽：水平→bearing、垂直→pitch；
-   Shift+滾輪→bearing（插件 shiftKeyRotate 內建）；Ctrl+左鍵拖拽→pitchDrag（右鍵已攔截留給標註） */
+/* ===================== 31. 正北復位與姿態（R31/R31b） ===================== */
+/* 🧭 點擊 resetNorthPitch（正北+俯仰歸零）；Shift+左鍵拖拽：水平→bearing；
+   Shift+滾輪→bearing（31 節自管：鍵盤 Shift 狀態追蹤 + deltaY||deltaX 取軸向，
+   因 GTK 會把 Shift+滾輪轉成橫向捲動 deltaY=0、插件 sign(deltaY) 恒等無操作）；
+   偽3D（pitch）因 WebKitGTK 3D 合成缺陷（真機實證 pitch 大時地面瓦片全黑）暫禁用 */
 (function(){
   const nb = document.getElementById('northbtn');
   function ready(){ return typeof map !== 'undefined' && map && typeof map.getBearing === 'function'; }
@@ -2349,26 +2349,37 @@ rep("""
     map.resetNorthPitch({animate:true});
     setTimeout(updBtn, 700);
   });
-  /* Shift+左鍵拖拽：document 捕獲階段攔截，先於 Leaflet 拖拽 handler，避免同時平移 */
+  /* Shift 狀態追蹤：滾輪事件本身在 GTK 下 shiftKey/軸向不可靠，改用鍵盤態 */
+  let shiftDown = false;
+  window.addEventListener('keydown', e => { if (e.key === 'Shift') shiftDown = true; });
+  window.addEventListener('keyup', e => { if (e.key === 'Shift') shiftDown = false; });
+  window.addEventListener('blur', () => { shiftDown = false; });
+  window.__kmlensShiftDown = () => shiftDown;
+  (function w(){
+    if (!ready()) return setTimeout(w, 120);
+    /* Shift+滾輪旋轉：容器捕獲階段，先於 Leaflet 滾輪縮放 */
+    map.getContainer().addEventListener('wheel', ev => {
+      if (!shiftDown) return;
+      const d = (Math.abs(ev.deltaY) >= Math.abs(ev.deltaX)) ? ev.deltaY : ev.deltaX;
+      if (!d) return;
+      ev.preventDefault(); ev.stopPropagation();
+      map.setBearing(map.getBearing() + Math.sign(d) * 5);
+    }, {passive:false, capture:true});
+    map.on('rotate', updBtn); map.on('pitch', updBtn);
+    updBtn();
+  })();
+  /* Shift+左鍵拖拽（水平→bearing）：document 捕獲階段攔截，先於 Leaflet 拖拽 handler，避免同時平移 */
   document.addEventListener('mousedown', ev => {
     if (!ev.shiftKey || ev.button !== 0) return;
     if (!ready() || !map.options.rotate) return;
     if (!map.getContainer().contains(ev.target)) return;
     ev.preventDefault(); ev.stopPropagation();
-    const x0 = ev.clientX, y0 = ev.clientY, b0 = map.getBearing() || 0, p0 = map.getPitch() || 0;
-    const mv = e => {
-      map.setBearing(b0 + (e.clientX - x0) * .3);
-      map.setPitch(Math.max(0, Math.min(85, p0 - (e.clientY - y0) * .2)));
-    };
+    const x0 = ev.clientX, b0 = map.getBearing() || 0;
+    const mv = e => { map.setBearing(b0 + (e.clientX - x0) * .3); };
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
     document.addEventListener('mousemove', mv);
     document.addEventListener('mouseup', up);
   }, true);
-  (function w(){
-    if (!ready()) return setTimeout(w, 120);
-    map.on('rotate', updBtn); map.on('pitch', updBtn);
-    updBtn();
-  })();
 })();
 </script>
 </body>""", '3g-5')
@@ -2392,14 +2403,13 @@ if re.search(r'f\.folder\.open\)\{', t): raise SystemExit('R30 applyTime 折叠�
 if not re.search(r'f\.folder\.checked\)\{[\s\S]*?buildFeature\(f\);', t): raise SystemExit('R30 applyTime 可见性修正缺失')
 if not re.search(r'if \(cb\.checked\) buildNodeFeats\(n\);', t): raise SystemExit('R30 勾选补建缺失')
 if not re.search(r"buildFeature\(f\); \}\);   /\* R30：補建未構建要素 \*/", t): raise SystemExit('R30 反选补建缺失')
-# R31：旋转/伪3D——插件加载、map 选项、🧭 按钮、右键拦截、31 节接线必须齐全
-missing31 = [m for m in ['rotate/leaflet-rotate\\.js', r"rotate:true, bearing:0, pitch:0, rotateControl:false",
+# R31/R31b：旋转/伪3D——插件加载、map 选项、🧭 按钮、31 节接线必须齐全
+missing31 = [m for m in ['rotate/leaflet-rotate\\.js', r"rotate:true, bearing:0, pitch:0, rotateControl:false, pitchDrag:false, shiftKeyRotate:false",
                          r'id="northbtn"', r'resetNorthPitch', r'正北復位與姿態',
-                         r'if \(t && t\.button === 2\) return', r'#zoombox button\.off']
+                         r'__kmlensShiftDown', r'#zoombox button\.off']
              if not re.search(m, t)]
 if missing31: raise SystemExit('R31 旋转/伪3D 补丁缺失: ' + ', '.join(missing31))
-if re.search(r"t\.button === 2\s*\|\|", t) and not re.search(r'_onMouseDown = function\(t\)\{ if \(t && t\.button === 2\) return', t):
-    raise SystemExit('R31：右键 pitch 拖拽未拦截（与右键标注冲突）')
+if re.search(r'pitchDrag:true|shiftKeyRotate:true', t): raise SystemExit('R31b：插件 pitch/Shift 滾輪未關閉（3D 缺陷+GTK 軸向問題，自管）')
 if not re.search(r'buildCheckedFolders\(\);\s*\n\s*fitAll\(\);', t): raise SystemExit('R30 mount 构建调用缺失')
 if not re.search(r'buildFeature\(f\);\s*if \(!sidePinned\) toggleSide\(false\);', t):
     raise SystemExit('R5 pickItem 收回图层侧栏补丁未生效（R18 钉住守卫）')

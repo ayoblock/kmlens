@@ -383,31 +383,39 @@ fn build_ui(app: &gtk::Application) {
               if (!(typeof map !== 'undefined' && map && typeof map.getBearing === 'function' && typeof feats !== 'undefined' && feats.length > 0)) { return setTimeout(w, 120); } \
               setTimeout(function(){ \
                 try { \
-                  map.setBearing(45); map.setPitch(30); \
+                  var c = map.getContainer(); \
+                  window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true})); \
+                  c.dispatchEvent(new WheelEvent('wheel', {deltaY: 3, cancelable: true, bubbles: true})); \
+                  var b1 = map.getBearing(); \
+                  c.dispatchEvent(new WheelEvent('wheel', {deltaY: 0, deltaX: 3, cancelable: true, bubbles: true})); \
+                  var b2 = map.getBearing(); \
+                  window.__kmlensBearLog.push('wheelY:' + Math.round(b1) + ':wheelX:' + Math.round(b2)); \
+                  window.dispatchEvent(new KeyboardEvent('keyup', {key: 'Shift', bubbles: true})); \
+                  map.setBearing(45); \
                   setTimeout(function(){ \
-                    window.__kmlensBearLog.push('set:b:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch())); \
+                    window.__kmlensBearLog.push('set:' + Math.round(map.getBearing())); \
                     var nb = document.getElementById('northbtn'); \
                     if (nb) nb.click(); else window.__kmlensBearLog.push('nobtn'); \
                     setTimeout(function(){ \
-                      window.__kmlensBearLog.push('reset:b:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch()) + ':off:' + (nb && nb.classList.contains('off'))); \
-                      window.__kmlensBearReady = Math.abs(map.getBearing()) < 0.5 && Math.abs(map.getPitch()) < 0.5; \
+                      window.__kmlensBearLog.push('reset:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch())); \
+                      window.__kmlensBearReady = Math.abs(map.getBearing()) < 0.5 && Math.abs(b1) >= 4 && Math.abs(b2 - b1) >= 4; \
                     }, 1000); \
-                  }, 400); \
+                  }, 300); \
                 } catch(e) { window.__kmlensBearLog.push('err:' + e); window.__kmlensBearReady = false; } \
               }, 500); \
-            })();" } else { "\
+            })();".to_string() } else { "\
             window.__kmlensBearLog = []; \
             (function w(){ \
               if (!(typeof map !== 'undefined' && map && typeof map.getBearing === 'function' && typeof feats !== 'undefined' && feats.length > 0)) { return setTimeout(w, 120); } \
               setTimeout(function(){ \
                 try { \
-                  map.setBearing(45); map.setPitch(30); \
-                  window.__kmlensBearLog.push('vis:b:' + Math.round(map.getBearing()) + ':p:' + Math.round(map.getPitch())); \
+                  map.setBearing(45); \
+                  window.__kmlensBearLog.push('vis:b:' + Math.round(map.getBearing())); \
                   window.__kmlensBearReady = true; \
                 } catch(e) { window.__kmlensBearLog.push('err:' + e); } \
               }, 500); \
-            });" };
-        push_js(js.to_string());
+            });".to_string() };
+        push_js(js);
     }
 
     // KMLENS_PROBE 且无 CLI 文件：connect_open 不会触发 deliver，8s 兜底起探针
@@ -687,7 +695,10 @@ fn probe_kernel_state() {
         return;
     }
     // POPZOOM/RELOAD 模式：弹窗/重载要等数据挂载后才发生（mount 竞争防护），读数延后到 6.5s
-    let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
+    // PDIAG 分 5 檔每檔 1s + 滾輪驗證，讀數延後到 11s
+    let wait_ms = if std::env::var("KMLENS_PDIAG").as_deref() == Ok("1") { 11000 }
+        else if std::env::var("KMLENS_PDIAG").as_deref() == Ok("2") { 8000 }
+        else if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
         || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1")
         || std::env::var("KMLENS_FOLD").as_deref() == Ok("1")
         || std::env::var("KMLENS_FIT").as_deref() == Ok("1")
@@ -731,6 +742,9 @@ fn probe_kernel_state() {
                             docKey: window.__kmlensDocKey || null, \
                             rec: rec ? rec.slice(0, 220) : rec, \
                             log: window.__kmlensFoldLog || null }; })(), \
+                 pdiag: (function(){ \
+                   return { ready: window.__kmlensPdiagReady === true, \
+                            log: window.__kmlensPdiagLog || null }; })(), \
                  bear: (function(){ \
                    var b = null, p = null; \
                    try { if (typeof map !== 'undefined' && map && map.getBearing) { b = map.getBearing(); p = map.getPitch(); } } catch(e) {} \

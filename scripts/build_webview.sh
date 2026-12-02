@@ -1509,6 +1509,112 @@ document.addEventListener('keydown', e => {
 </script>
 </body>""", '2w-7')
 
+# ===== R23：右键坐标菜单（2z）=====
+
+# 2z-1) map contextmenu → 坐标菜单（空白处与要素上统一；preventDefault 阻浏览器默认菜单）
+rep("""  buildBasemapMenu();""",
+"""  /* 2z（R23）：右键弹出坐标复制菜单 */
+  map.on('contextmenu', e => {
+    if (e.originalEvent) e.originalEvent.preventDefault();
+    openCoordMenu(e.latlng.lat, e.latlng.lng,
+                  e.originalEvent ? e.originalEvent.clientX : 0,
+                  e.originalEvent ? e.originalEvent.clientY : 0);
+  });
+
+  buildBasemapMenu();""", '2z-1')
+
+# 2z-2) 坐标菜单逻辑（格式化 + 复制降级链：桥 → navigator.clipboard → execCommand）
+rep("""  sp.addEventListener('click', upd);
+})();
+</script>
+</body>""", """  sp.addEventListener('click', upd);
+})();
+
+/* ===================== 26. 右键坐标复制菜单（R23）===================== */
+function fmtDMS(v, posC, negC){
+  const dir = v >= 0 ? posC : negC;
+  const a = Math.abs(v);
+  const d = Math.floor(a);
+  const mF = (a - d) * 60;
+  const m = Math.floor(mF);
+  const s = ((mF - m) * 60).toFixed(1);
+  return d + '\\u00B0' + String(m).padStart(2,'0') + "'" + s.padStart(4,'0') + '"' + dir;
+}
+function legacyCopy(t){
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch(e){ return false; }
+}
+/* 复制降级链：宿主桥（桌面 gdk 剪贴板）→ navigator.clipboard（安全上下文）→ execCommand */
+function kmlCopyText(t){
+  if (window.KmlensHost && typeof KmlensHost.copyText === 'function'){
+    try { KmlensHost.copyText(t); return true; } catch(e){}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    try { navigator.clipboard.writeText(t).catch(() => legacyCopy(t)); return true; } catch(e){}
+  }
+  return legacyCopy(t);
+}
+let coordMenu = null;
+function closeCoordMenu(){ if (coordMenu){ coordMenu.remove(); coordMenu = null; } }
+function openCoordMenu(lat, lng, cx, cy){
+  closeCoordMenu();
+  const dec = lat.toFixed(6) + ', ' + lng.toFixed(6);
+  const wkt = 'POINT(' + lng.toFixed(6) + ' ' + lat.toFixed(6) + ')';
+  const dms = fmtDMS(lat,'N','S') + ' ' + fmtDMS(lng,'E','W');
+  const mask = document.createElement('div');
+  mask.style.cssText = 'position:fixed;inset:0;z-index:9000;background:transparent';
+  const menu = document.createElement('div');
+  menu.style.cssText = 'position:fixed;z-index:9100;background:#161b22;border:1px solid #30363d;'+
+    'border-radius:10px;padding:6px;min-width:210px;box-shadow:0 12px 32px rgba(0,0,0,.55)';
+  const head = document.createElement('div');
+  head.textContent = dec;
+  head.style.cssText = 'font-size:11px;color:#8b949e;padding:4px 8px 6px;'+
+    'border-bottom:1px solid #21262d;margin-bottom:5px;letter-spacing:.02em';
+  menu.appendChild(head);
+  [ ['複製座標', dec], ['複製 WKT', wkt], ['複製度分秒', dms] ].forEach(it => {
+    const row = document.createElement('button');
+    row.textContent = it[0];
+    row.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#c9d1d9;'+
+      'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+    row.onmouseenter = () => { row.style.background = '#21262d'; row.style.color = '#fff'; };
+    row.onmouseleave = () => { row.style.background = 'none'; row.style.color = '#c9d1d9'; };
+    row.onclick = ev => {
+      ev.stopPropagation();
+      const ok = kmlCopyText(it[1]);
+      closeCoordMenu();
+      STATUS(ok ? ('已複製：' + it[1]) : '複製失敗');
+    };
+    menu.appendChild(row);
+  });
+  mask.addEventListener('click', closeCoordMenu);
+  mask.appendChild(menu);
+  document.body.appendChild(mask);
+  coordMenu = mask;
+  /* 鼠标点弹出，贴近右/下边缘时向内翻转 */
+  const mw = 220, mh = 130;
+  let x = cx + 6, y = cy + 6;
+  if (x + mw > window.innerWidth) x = Math.max(6, window.innerWidth - mw - 6);
+  if (y + mh > window.innerHeight) y = Math.max(6, cy - mh - 6);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+}
+
+</script>
+</body>""", '2z-2')
+
+# 2z-3) Esc 关闭坐标菜单
+rep("""  if (e.key === 'Escape'){ if (!$('proxymask').hidden) closeProxy(); else closeSetMenu(); }""",
+"""  if (e.key === 'Escape'){ if (!$('proxymask').hidden) closeProxy(); else if (coordMenu) closeCoordMenu(); else closeSetMenu(); }""", '2z-3')
+
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -1623,6 +1729,13 @@ if re.search(r"\$\('setbtn'\)\.onclick = openSettings;", t):
     raise SystemExit('R22：wireSettings 仍重复接线 setbtn')
 if re.search(r"#shotbtn\{display:none\}", t) is None or re.search(r"\$\('shotbtn'\)\.style\.display = 'flex'", t) is None:
     raise SystemExit('R22：📷 显隐逻辑未改为按钮级')
+# R23：右键坐标菜单校验
+for pat in [r"map\.on\('contextmenu', e => \{", r'e\.originalEvent\.preventDefault\(\)',
+            r'function fmtDMS', r'function kmlCopyText', r'function legacyCopy',
+            r'function openCoordMenu', r'function closeCoordMenu',
+            r"KmlensHost\.copyText\(t\)", r'POINT\(', r'coordMenu\) closeCoordMenu\(\); else closeSetMenu',
+            r"['\"]複製座標['\"]", r"['\"]複製 WKT['\"]", r"['\"]複製度分秒['\"]"]:
+    if not re.search(pat, t): raise SystemExit('R23 坐标菜单补丁缺失: ' + pat)
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

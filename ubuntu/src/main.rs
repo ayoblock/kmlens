@@ -193,6 +193,10 @@ fn build_ui(app: &gtk::Application) {
             if std::env::var("KMLENS_SIDEBAR").as_deref() == Ok("1") {
                 push_js("typeof toggleSide === 'function' && toggleSide(true)".to_string());
             }
+            // KMLENS_COORDMENU=1 时模拟右键在屏中偏右下弹出坐标菜单（验证渲染用，不触发复制）
+            if std::env::var("KMLENS_COORDMENU").as_deref() == Ok("1") {
+                push_js("typeof openCoordMenu === 'function' && openCoordMenu(22.541215, 114.058391, Math.round(window.innerWidth*0.62), Math.round(window.innerHeight*0.62))".to_string());
+            }
             glib::timeout_add_local(std::time::Duration::from_millis(4500), move || {
                 take_screenshot(&shot_path);
                 glib::ControlFlow::Break
@@ -620,6 +624,13 @@ fn handle_host_message(value: &javascriptcore6::Value) {
             });
         }
         "exportSnapshot" => export_snapshot(),
+        "copyText" => {
+            if let Some(t) = msg.msg {
+                if let Some(disp) = gtk::gdk::Display::default() {
+                    disp.clipboard().set_text(&t);
+                }
+            }
+        }
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
     }
 }
@@ -767,7 +778,8 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     }},
     getProxy: function() {{ return window.__kmlensProxy; }},
     getDecorated: function() {{ return window.__kmlensDecorated; }},
-    exportSnapshot: function() {{ send({{m:'exportSnapshot'}}); }}
+    exportSnapshot: function() {{ send({{m:'exportSnapshot'}}); }},
+    copyText: function(t) {{ send({{m:'copyText', msg:String(t == null ? '' : t)}}); }}
   }};
 }})();"#,
         recents = recents_json_literal,

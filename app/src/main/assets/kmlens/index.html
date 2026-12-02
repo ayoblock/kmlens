@@ -249,6 +249,31 @@
   #setbtn:hover{background:#21262d;border-color:#3d7ef0;color:#fff}
 
   /* 2w（R20）：代理弹框（仅本应用瓦片/资料请求） */
+  #notemask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #notemask[hidden]{display:none}
+  #notedlg{width:min(420px,92vw);max-height:86vh;overflow:auto;background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #notedlg h3{margin:0 0 14px;font-size:16px;color:#e6edf3}
+  #notecoord{font-size:12px;color:#8b949e;background:#0d1117;border:1px solid #30363d;border-radius:8px;
+    padding:8px 10px;margin-bottom:8px;letter-spacing:.02em}
+  #notedlg input,#notedlg textarea{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;
+    border-radius:8px;color:#e6edf3;font-size:13px;padding:8px 10px;outline:none;margin-bottom:8px;font-family:inherit}
+  #notedlg input:focus,#notedlg textarea:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #notedesc{min-height:110px;resize:vertical;line-height:1.5}
+  #noteerr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #noteerr[hidden]{display:none}
+  #notedlg .btnrow{display:flex;gap:10px}
+  #notesave{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+    border:none;border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  #notesave:hover{filter:brightness(1.06)}
+  #notedlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
+  #notedlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  .notecoord{font-size:11px;color:#8b949e;margin-bottom:6px;letter-spacing:.02em}
+  .note-pin{background:transparent;border:0}
+  .note-pin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
   #proxymask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
     background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
   #proxymask[hidden]{display:none}
@@ -486,6 +511,20 @@
         <button id="bmadd" type="button">新增底圖</button>
         <button id="setno" type="button" class="ghost">關閉</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div id="notemask" hidden>
+  <div id="notedlg" role="dialog" aria-modal="true" aria-labelledby="notettl">
+    <h3 id="notettl">新增標註</h3>
+    <div id="notecoord">—</div>
+    <input id="notetitle" type="text" placeholder="標題（可空，預設為座標）" maxlength="80" autocomplete="off">
+    <textarea id="notedesc" placeholder="描述（可空）"></textarea>
+    <p id="noteerr" hidden></p>
+    <div class="btnrow">
+      <button id="notesave" type="button">保存並同步</button>
+      <button id="noteno" type="button" class="ghost">取消</button>
     </div>
   </div>
 </div>
@@ -1246,6 +1285,7 @@ function mount(parsed){
 
   buildTreeUI();
   applyFolds();
+  applyNotes();
   buildFeatureList();
 
   /* 時間軸範圍 */
@@ -2804,12 +2844,20 @@ function openCoordMenu(lat, lng, cx, cy){
     };
     menu.appendChild(row);
   });
+  const noteRow = document.createElement('button');
+  noteRow.textContent = '新增標註';
+  noteRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#c9d1d9;'+
+    'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+  noteRow.onmouseenter = () => { noteRow.style.background = '#21262d'; noteRow.style.color = '#fff'; };
+  noteRow.onmouseleave = () => { noteRow.style.background = 'none'; noteRow.style.color = '#c9d1d9'; };
+  noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openNoteDlg(lat, lng); };
+  menu.appendChild(noteRow);
   mask.addEventListener('click', closeCoordMenu);
   mask.appendChild(menu);
   document.body.appendChild(mask);
   coordMenu = mask;
   /* 鼠标点弹出，贴近右/下边缘时向内翻转 */
-  const mw = 220, mh = 130;
+  const mw = 220, mh = 170;
   let x = cx + 6, y = cy + 6;
   if (x + mw > window.innerWidth) x = Math.max(6, window.innerWidth - mw - 6);
   if (y + mh > window.innerHeight) y = Math.max(6, cy - mh - 6);
@@ -3014,6 +3062,96 @@ $('tunfold').onclick = () => {
     if (n !== root && n.el){ n.open = true; n.el.classList.remove('closed'); }
   });
   saveFolds();
+};
+/* ===================== 30. 標註（R29） ===================== */
+/* 右鍵「新增標註」→ 模態對話框（標題/坐標/描述）→ 落圖 marker（.kpop 結構，復用彈窗縮放/釘頂）+
+   localStorage kmlens_notes_v1 按文檔名持久化 + 橋 captureNote 同步 gscratchpad（CLI append，靜默降級） */
+let annots = null;
+let noteDlgPt = null;
+function ensureAnnots(){
+  if (!annots || (typeof map !== 'undefined' && map && !map.hasLayer(annots)))
+    annots = L.layerGroup().addTo(map);
+  return annots;
+}
+function noteKeyOf(docKey){
+  let k = 'kmlens:' + encodeURIComponent(docKey || 'notes');
+  return k.length > 200 ? k.slice(0, 200) : k;
+}
+function noteListOf(docKey){
+  try {
+    const all = JSON.parse(localStorage.getItem('kmlens_notes_v1') || '{}');
+    return Array.isArray(all[docKey]) ? all[docKey] : [];
+  } catch(e){ return []; }
+}
+function noteSaveList(docKey, arr){
+  try {
+    const all = JSON.parse(localStorage.getItem('kmlens_notes_v1') || '{}');
+    all[docKey] = arr;
+    localStorage.setItem('kmlens_notes_v1', JSON.stringify(all));
+  } catch(e){}
+}
+function openNoteDlg(lat, lng){
+  noteDlgPt = { lat, lng };
+  $('notecoord').textContent = fmtDMS(lat, 'N', 'S') + ' ' + fmtDMS(lng, 'E', 'W') +
+    '  (' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ')';
+  $('notetitle').value = '';
+  $('notedesc').value = '';
+  $('noteerr').hidden = true;
+  $('notemask').hidden = false;
+  setTimeout(() => { try { $('notetitle').focus(); } catch(err){} }, 60);
+}
+function closeNoteDlg(){ $('notemask').hidden = true; noteDlgPt = null; }
+function noteMdText(n){
+  return '### ' + (n.title || ('標註 ' + n.lat.toFixed(5) + ', ' + n.lng.toFixed(5))) + '\n' +
+    '- 座標：' + n.lat.toFixed(6) + ', ' + n.lng.toFixed(6) + '\n' +
+    '- 文件：' + (window.__kmlensDocKey || '—') + '\n' +
+    '- 時間：' + new Date(n.ts).toLocaleString('zh-TW') + '\n' +
+    (n.desc ? '\n' + n.desc + '\n' : '');
+}
+function noteMarker(n){
+  /* R29：DivIcon 內聯 SVG 釘子（無 PNG 資產依賴；自定義 className 避開 leaflet-div-icon 白底默認樣式） */
+  return L.marker([n.lat, n.lng], { title: n.title || '標註', icon: L.divIcon({
+      className: 'note-pin',
+      html: '<svg width="22" height="30" viewBox="0 0 22 30" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M11 0C4.9 0 0 4.9 0 11c0 7.2 8.6 15.4 10.2 19.2a1 1 0 0 0 1.7 0C13.4 26.4 22 18.2 22 11 22 4.9 17.1 0 11 0z" fill="#f0b445" stroke="#1b1206" stroke-width="1.2"/>' +
+        '<circle cx="11" cy="11" r="4.5" fill="#1b1206"/></svg>',
+      iconSize: [22, 30], iconAnchor: [11, 30], popupAnchor: [0, -30]
+  }) }).bindPopup(
+    '<div class="kpop"><div class="khd"><span class="kttl">' + esc(n.title || '標註') +
+    '</span><button class="kz" title="放大／縮小詳情框">⤢</button></div>' +
+    '<div class="notecoord">' + esc(fmtDMS(n.lat, 'N', 'S') + ' ' + fmtDMS(n.lng, 'E', 'W')) + '</div>' +
+    (n.desc ? '<div>' + esc(n.desc) + '</div>' : '') + '</div>');
+}
+function applyNotes(){
+  if (!root || typeof L === 'undefined' || typeof map === 'undefined' || !map) return;
+  const arr = noteListOf(window.__kmlensDocKey || '');
+  annots = L.layerGroup().addTo(map);
+  arr.forEach(n => { try { noteMarker(n).addTo(annots); } catch(err){} });
+}
+$('noteno').onclick = e => { e.stopPropagation(); closeNoteDlg(); };
+$('notemask').addEventListener('click', e => { if (e.target === $('notemask')) closeNoteDlg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('notemask').hidden) closeNoteDlg(); });
+$('notesave').onclick = e => {
+  e.stopPropagation();
+  if (!noteDlgPt) { closeNoteDlg(); return; }
+  const t = $('notetitle').value.trim();
+  const d = $('notedesc').value.trim();
+  const n = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 7),
+              lat: noteDlgPt.lat, lng: noteDlgPt.lng, title: t, desc: d, ts: Date.now() };
+  const docKey = window.__kmlensDocKey || 'notes';
+  const arr = noteListOf(docKey);
+  arr.push(n);
+  noteSaveList(docKey, arr);
+  try { ensureAnnots(); noteMarker(n).addTo(annots); } catch(err){}
+  closeNoteDlg();
+  STATUS('標註已建立');
+  if (window.KmlensHost && typeof window.KmlensHost.captureNote === 'function') {
+    try {
+      window.KmlensHost.captureNote(noteKeyOf(docKey), docKey,
+        n.lat.toFixed(6) + ', ' + n.lng.toFixed(6), noteMdText(n));
+      STATUS('標註已建立並同步');
+    } catch(err){ /* 契約 §6.3：靜默降級 */ }
+  }
 };
 </script>
 </body>

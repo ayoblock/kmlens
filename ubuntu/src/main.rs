@@ -303,6 +303,41 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_NOTE=1：程序化打开标注对话框 → 填标题/描述 → 提交 → 断言 marker + localStorage + 桥调用
+    //（验证 R29 标注全链路；captureNote 会真实写入本机 gscratchpad）
+    if std::env::var("KMLENS_NOTE").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensNoteLog = []; \
+            try { localStorage.removeItem('kmlens_notes_v1'); } catch(e) {} \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0 && typeof openNoteDlg === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  openNoteDlg(22.541215, 114.058391); \
+                  window.__kmlensNoteLog.push('dlg:' + (document.getElementById('notemask').hidden ? 'hidden' : 'open') + ':coord:' + document.getElementById('notecoord').textContent.slice(0, 30)); \
+                  document.getElementById('notetitle').value = '探針標註'; \
+                  document.getElementById('notedesc').value = 'R29 標註鏈路驗證'; \
+                  document.getElementById('notesave').click(); \
+                  window.__kmlensNoteLog.push('saved'); \
+                  window.__kmlensNoteReady = true; \
+                } catch(e) { window.__kmlensNoteLog.push('err:' + e); window.__kmlensNoteReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
+    // KMLENS_NOTEDLG=1：仅打开标注对话框不提交（对话框视觉验证用，配 SHOT）
+    if std::env::var("KMLENS_NOTEDLG").as_deref() == Ok("1") {
+        push_js("\
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof nodes !== 'undefined' && nodes && nodes.length > 0 && typeof openNoteDlg === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                openNoteDlg(22.541215, 114.058391); \
+                document.getElementById('notetitle').value = '福田口岸'; \
+                document.getElementById('notedesc').value = '過境口岸，工作日早高峰人流密集。'; \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_RELOAD=1：程序化真实点击 🔄 重新載入按钮（宿主重读链路 + 内核缓存兜底均可验证）
     // 等待数据挂载（nodes.length>0）后再点击，避免 mount 竞争
     if std::env::var("KMLENS_RELOAD").as_deref() == Ok("1") {
@@ -597,7 +632,8 @@ fn probe_kernel_state() {
     // POPZOOM/RELOAD 模式：弹窗/重载要等数据挂载后才发生（mount 竞争防护），读数延后到 6.5s
     let wait_ms = if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
         || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1")
-        || std::env::var("KMLENS_FOLD").as_deref() == Ok("1") { 6500 } else { 3000 };
+        || std::env::var("KMLENS_FOLD").as_deref() == Ok("1")
+        || std::env::var("KMLENS_NOTE").as_deref() == Ok("1") { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
@@ -634,7 +670,17 @@ fn probe_kernel_state() {
                    return { closed: document.querySelectorAll('#tree .tnode.closed').length, \
                             docKey: window.__kmlensDocKey || null, \
                             rec: rec ? rec.slice(0, 220) : rec, \
-                            log: window.__kmlensFoldLog || null }; })()})",
+                            log: window.__kmlensFoldLog || null }; })(), \
+                 note: (function(){ \
+                   var arr = []; \
+                   try { var all = JSON.parse(localStorage.getItem('kmlens_notes_v1') || '{}'); \
+                         arr = all[window.__kmlensDocKey || ''] || []; } catch(e) {} \
+                   var markers = 0; \
+                   try { if (typeof annots !== 'undefined' && annots) annots.eachLayer(function(){ markers++; }); } catch(e) {} \
+                   return { dlgHidden: document.getElementById('notemask') ? document.getElementById('notemask').hidden : null, \
+                            count: arr.length, markers: markers, \
+                            first: arr.length ? { t: arr[0].title, lat: arr[0].lat, d: !!arr[0].desc } : null, \
+                            log: window.__kmlensNoteLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,
@@ -759,6 +805,12 @@ struct HostMsg {
     host: Option<String>,
     #[serde(default)]
     port: Option<String>,
+    #[serde(default)]
+    key: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
 }
 
 fn handle_host_message(value: &javascriptcore6::Value) {
@@ -831,7 +883,95 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                 }
             }
         }
+        // R29：标注同步 gscratchpad（契约 scratchpad-capture v1.2，CLI 通道、mode=append 自动建档）
+        "captureNote" => {
+            let (key, title, page, text) = match (&msg.key, &msg.title, &msg.page, &msg.msg) {
+                (Some(k), Some(t), Some(p), Some(x)) => (k.clone(), t.clone(), p.clone(), x.clone()),
+                _ => {
+                    eprintln!("[kmlens] captureNote 缺参数（key/title/page/msg）");
+                    return;
+                }
+            };
+            // 工作线程执行 CLI（实例运行时走 D-Bus 转发，通常毫秒级；未运行时落盘也快，仍不占 UI 线程）
+            std::thread::spawn(move || {
+                if text.contains('\0') || text.len() > 1_048_576 {
+                    eprintln!("[kmlens] captureNote 正文校验失败（NUL 或 >1MB），已跳过");
+                    return;
+                }
+                let res = std::process::Command::new("gscratchpad")
+                    .arg("--capture-title").arg(&title)
+                    .arg("--capture-book").arg("Kmlens")
+                    .arg("--capture-page").arg(&page)
+                    .arg("--capture-key").arg(&key)
+                    .arg("--capture-mode").arg("append")
+                    .arg("--capture-text").arg(&text)
+                    .output();
+                glib::MainContext::default().invoke(move || handle_capture_result(res));
+            });
+        }
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
+    }
+}
+
+// ============ gscratchpad 同步（R29，契约 scratchpad-capture v1.2） ============
+
+/// CLI 退出码 → 处置动作（契约 §5）。纯函数便于单测。
+#[derive(Debug, PartialEq, Eq)]
+enum CaptureAction {
+    /// 同步成功：内核 STATUS 轻提示
+    Synced,
+    /// 服务不可达（exit 2）：静默降级，不弹错、不得直写数据目录
+    Silent,
+    /// 校验失败（exit 3）：内核 ERR 提示
+    ErrUser,
+    /// 落盘异常（exit 4）：内核 ERR 提示（带 stderr 原因）
+    ErrDisk,
+    /// 其余（exit 1 / 未知码 / 无退出码）：stderr 记录
+    Log,
+}
+
+fn capture_exit_action(code: Option<i32>) -> CaptureAction {
+    match code {
+        Some(0) => CaptureAction::Synced,
+        Some(2) => CaptureAction::Silent,
+        Some(3) => CaptureAction::ErrUser,
+        Some(4) => CaptureAction::ErrDisk,
+        _ => CaptureAction::Log,
+    }
+}
+
+/// CLI 输出 → 退出码处置（主线程）。
+/// 实测结论（2026-12-03）：append 到不存在的 key 会自动建档（exit 0），故全程 append，
+/// 无需记忆 create 状态、无跨进程首笔丢正文问题。
+fn handle_capture_result(res: Result<std::process::Output, std::io::Error>) {
+    let out = match res {
+        Ok(o) => o,
+        Err(e) => {
+            // CLI 不存在等启动失败：契约 §6.3 静默降级
+            eprintln!("[kmlens] gscratchpad 启动失败（静默降级）：{e}");
+            return;
+        }
+    };
+    match capture_exit_action(out.status.code()) {
+        CaptureAction::Synced => {
+            push_js("typeof STATUS === 'function' && STATUS('標註已同步 gscratchpad')".to_string())
+        }
+        CaptureAction::Silent => {
+            eprintln!("[kmlens] gscratchpad 服務不可達（靜默降級，exit 2）")
+        }
+        CaptureAction::ErrUser => push_js(format!(
+            "typeof ERR === 'function' && ERR({})",
+            codec::json_quote("標註同步失敗：gscratchpad 校驗拒絕（exit 3）")
+        )),
+        CaptureAction::ErrDisk => push_js(format!(
+            "typeof ERR === 'function' && ERR({})",
+            codec::json_quote(&format!(
+                "標註同步失敗：gscratchpad 落盤異常（exit 4）：{}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ))
+        )),
+        CaptureAction::Log => eprintln!("[kmlens] gscratchpad 意外退出碼 {:?}：{}",
+            out.status.code(), String::from_utf8_lossy(&out.stderr).trim()),
     }
 }
 
@@ -980,11 +1120,43 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     getDecorated: function() {{ return window.__kmlensDecorated; }},
     exportSnapshot: function() {{ send({{m:'exportSnapshot'}}); }},
     reload: function() {{ send({{m:'reload'}}); }},
-    copyText: function(t) {{ send({{m:'copyText', msg:String(t == null ? '' : t)}}); }}
+    copyText: function(t) {{ send({{m:'copyText', msg:String(t == null ? '' : t)}}); }},
+    captureNote: function(key, title, page, text) {{
+      send({{m:'captureNote', key:String(key == null ? '' : key), title:String(title == null ? '' : title),
+             page:String(page == null ? '' : page), msg:String(text == null ? '' : text)}});
+    }}
   }};
 }})();"#,
         recents = recents_json_literal,
         decorated = decorated,
         proxy = proxy_json_literal
     )
+}
+
+#[cfg(test)]
+mod tests_capture {
+    use super::{capture_exit_action, CaptureAction};
+
+    #[test]
+    fn exit_0_maps_to_synced() {
+        assert_eq!(capture_exit_action(Some(0)), CaptureAction::Synced);
+    }
+    #[test]
+    fn exit_2_maps_to_silent() {
+        assert_eq!(capture_exit_action(Some(2)), CaptureAction::Silent);
+    }
+    #[test]
+    fn exit_3_maps_to_err_user() {
+        assert_eq!(capture_exit_action(Some(3)), CaptureAction::ErrUser);
+    }
+    #[test]
+    fn exit_4_maps_to_err_disk() {
+        assert_eq!(capture_exit_action(Some(4)), CaptureAction::ErrDisk);
+    }
+    #[test]
+    fn exit_1_and_unknown_map_to_log() {
+        assert_eq!(capture_exit_action(Some(1)), CaptureAction::Log);
+        assert_eq!(capture_exit_action(Some(7)), CaptureAction::Log);
+        assert_eq!(capture_exit_action(None), CaptureAction::Log);
+    }
 }

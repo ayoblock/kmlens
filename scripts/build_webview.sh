@@ -2041,6 +2041,172 @@ rep("""  if (parsed && !window.__kmlensHostFed){
 rep("  .treebar{display:flex;gap:6px;align-items:center}",
     "  .treebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}", '3d-9')
 
+# 3e-1) 標註對話框 CSS（R29，仿 setmask/setdlg）
+rep("""  #proxymask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;""",
+"""  #notemask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #notemask[hidden]{display:none}
+  #notedlg{width:min(420px,92vw);max-height:86vh;overflow:auto;background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #notedlg h3{margin:0 0 14px;font-size:16px;color:#e6edf3}
+  #notecoord{font-size:12px;color:#8b949e;background:#0d1117;border:1px solid #30363d;border-radius:8px;
+    padding:8px 10px;margin-bottom:8px;letter-spacing:.02em}
+  #notedlg input,#notedlg textarea{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;
+    border-radius:8px;color:#e6edf3;font-size:13px;padding:8px 10px;outline:none;margin-bottom:8px;font-family:inherit}
+  #notedlg input:focus,#notedlg textarea:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #notedesc{min-height:110px;resize:vertical;line-height:1.5}
+  #noteerr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #noteerr[hidden]{display:none}
+  #notedlg .btnrow{display:flex;gap:10px}
+  #notesave{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+    border:none;border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  #notesave:hover{filter:brightness(1.06)}
+  #notedlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
+  #notedlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  .notecoord{font-size:11px;color:#8b949e;margin-bottom:6px;letter-spacing:.02em}
+  .note-pin{background:transparent;border:0}
+  .note-pin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+  #proxymask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;""", '3e-1')
+
+# 3e-2) 標註對話框 HTML（R29，插在 proxymask 前）
+rep("""<div id="proxymask" hidden>""",
+"""<div id="notemask" hidden>
+  <div id="notedlg" role="dialog" aria-modal="true" aria-labelledby="notettl">
+    <h3 id="notettl">新增標註</h3>
+    <div id="notecoord">—</div>
+    <input id="notetitle" type="text" placeholder="標題（可空，預設為座標）" maxlength="80" autocomplete="off">
+    <textarea id="notedesc" placeholder="描述（可空）"></textarea>
+    <p id="noteerr" hidden></p>
+    <div class="btnrow">
+      <button id="notesave" type="button">保存並同步</button>
+      <button id="noteno" type="button" class="ghost">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="proxymask" hidden>""", '3e-2')
+
+# 3e-3) 右鍵菜單加「新增標註」行（R29）+ 菜單高度調整
+rep("""  });
+  mask.addEventListener('click', closeCoordMenu);""",
+"""  });
+  const noteRow = document.createElement('button');
+  noteRow.textContent = '新增標註';
+  noteRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#c9d1d9;'+
+    'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+  noteRow.onmouseenter = () => { noteRow.style.background = '#21262d'; noteRow.style.color = '#fff'; };
+  noteRow.onmouseleave = () => { noteRow.style.background = 'none'; noteRow.style.color = '#c9d1d9'; };
+  noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openNoteDlg(lat, lng); };
+  menu.appendChild(noteRow);
+  mask.addEventListener('click', closeCoordMenu);""", '3e-3')
+
+rep("  const mw = 220, mh = 130;",
+    "  const mw = 220, mh = 170;", '3e-3b')
+
+# 3e-4) mount 內掛載後恢復標註（R29）
+rep("  applyFolds();",
+    "  applyFolds();\n  applyNotes();", '3e-4')
+
+# 3e-5) 30 節：標註（R29）——對話框 + 標註圖層 + localStorage 持久化 + 橋同步 gscratchpad
+rep("""
+</script>
+</body>""",
+"""
+/* ===================== 30. 標註（R29） ===================== */
+/* 右鍵「新增標註」→ 模態對話框（標題/坐標/描述）→ 落圖 marker（.kpop 結構，復用彈窗縮放/釘頂）+
+   localStorage kmlens_notes_v1 按文檔名持久化 + 橋 captureNote 同步 gscratchpad（CLI append，靜默降級） */
+let annots = null;
+let noteDlgPt = null;
+function ensureAnnots(){
+  if (!annots || (typeof map !== 'undefined' && map && !map.hasLayer(annots)))
+    annots = L.layerGroup().addTo(map);
+  return annots;
+}
+function noteKeyOf(docKey){
+  let k = 'kmlens:' + encodeURIComponent(docKey || 'notes');
+  return k.length > 200 ? k.slice(0, 200) : k;
+}
+function noteListOf(docKey){
+  try {
+    const all = JSON.parse(localStorage.getItem('kmlens_notes_v1') || '{}');
+    return Array.isArray(all[docKey]) ? all[docKey] : [];
+  } catch(e){ return []; }
+}
+function noteSaveList(docKey, arr){
+  try {
+    const all = JSON.parse(localStorage.getItem('kmlens_notes_v1') || '{}');
+    all[docKey] = arr;
+    localStorage.setItem('kmlens_notes_v1', JSON.stringify(all));
+  } catch(e){}
+}
+function openNoteDlg(lat, lng){
+  noteDlgPt = { lat, lng };
+  $('notecoord').textContent = fmtDMS(lat, 'N', 'S') + ' ' + fmtDMS(lng, 'E', 'W') +
+    '  (' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ')';
+  $('notetitle').value = '';
+  $('notedesc').value = '';
+  $('noteerr').hidden = true;
+  $('notemask').hidden = false;
+  setTimeout(() => { try { $('notetitle').focus(); } catch(err){} }, 60);
+}
+function closeNoteDlg(){ $('notemask').hidden = true; noteDlgPt = null; }
+function noteMdText(n){
+  return '### ' + (n.title || ('標註 ' + n.lat.toFixed(5) + ', ' + n.lng.toFixed(5))) + '\\n' +
+    '- 座標：' + n.lat.toFixed(6) + ', ' + n.lng.toFixed(6) + '\\n' +
+    '- 文件：' + (window.__kmlensDocKey || '—') + '\\n' +
+    '- 時間：' + new Date(n.ts).toLocaleString('zh-TW') + '\\n' +
+    (n.desc ? '\\n' + n.desc + '\\n' : '');
+}
+function noteMarker(n){
+  /* R29：DivIcon 內聯 SVG 釘子（無 PNG 資產依賴；自定義 className 避開 leaflet-div-icon 白底默認樣式） */
+  return L.marker([n.lat, n.lng], { title: n.title || '標註', icon: L.divIcon({
+      className: 'note-pin',
+      html: '<svg width="22" height="30" viewBox="0 0 22 30" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M11 0C4.9 0 0 4.9 0 11c0 7.2 8.6 15.4 10.2 19.2a1 1 0 0 0 1.7 0C13.4 26.4 22 18.2 22 11 22 4.9 17.1 0 11 0z" fill="#f0b445" stroke="#1b1206" stroke-width="1.2"/>' +
+        '<circle cx="11" cy="11" r="4.5" fill="#1b1206"/></svg>',
+      iconSize: [22, 30], iconAnchor: [11, 30], popupAnchor: [0, -30]
+  }) }).bindPopup(
+    '<div class="kpop"><div class="khd"><span class="kttl">' + esc(n.title || '標註') +
+    '</span><button class="kz" title="放大／縮小詳情框">⤢</button></div>' +
+    '<div class="notecoord">' + esc(fmtDMS(n.lat, 'N', 'S') + ' ' + fmtDMS(n.lng, 'E', 'W')) + '</div>' +
+    (n.desc ? '<div>' + esc(n.desc) + '</div>' : '') + '</div>');
+}
+function applyNotes(){
+  if (!root || typeof L === 'undefined' || typeof map === 'undefined' || !map) return;
+  const arr = noteListOf(window.__kmlensDocKey || '');
+  annots = L.layerGroup().addTo(map);
+  arr.forEach(n => { try { noteMarker(n).addTo(annots); } catch(err){} });
+}
+$('noteno').onclick = e => { e.stopPropagation(); closeNoteDlg(); };
+$('notemask').addEventListener('click', e => { if (e.target === $('notemask')) closeNoteDlg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('notemask').hidden) closeNoteDlg(); });
+$('notesave').onclick = e => {
+  e.stopPropagation();
+  if (!noteDlgPt) { closeNoteDlg(); return; }
+  const t = $('notetitle').value.trim();
+  const d = $('notedesc').value.trim();
+  const n = { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 7),
+              lat: noteDlgPt.lat, lng: noteDlgPt.lng, title: t, desc: d, ts: Date.now() };
+  const docKey = window.__kmlensDocKey || 'notes';
+  const arr = noteListOf(docKey);
+  arr.push(n);
+  noteSaveList(docKey, arr);
+  try { ensureAnnots(); noteMarker(n).addTo(annots); } catch(err){}
+  closeNoteDlg();
+  STATUS('標註已建立');
+  if (window.KmlensHost && typeof window.KmlensHost.captureNote === 'function') {
+    try {
+      window.KmlensHost.captureNote(noteKeyOf(docKey), docKey,
+        n.lat.toFixed(6) + ', ' + n.lng.toFixed(6), noteMdText(n));
+      STATUS('標註已建立並同步');
+    } catch(err){ /* 契約 §6.3：靜默降級 */ }
+  }
+};
+</script>
+</body>""", '3e-5')
+
 # CSS / JS 本地化
 rep("""  await loadCssSeq([
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -2218,12 +2384,28 @@ for pat in [r'id="tfold"', r'id="tunfold"', r'function foldPath', r'function sav
             r'return \{parsed, log, txt: t, name: u\};',
             r'res\.txt != null', r'res\.txt, n: res\.name']:
     if not re.search(pat, t): raise SystemExit('R28 折疊補丁缺失: ' + pat)
+# R29：標註 + gscratchpad 同步校驗
+for pat in [r'id="notemask"', r'id="notedlg"', r'id="notesave"', r'id="notetitle"',
+            r'id="notedesc"', r'id="notecoord"', r'function openNoteDlg', r'function applyNotes',
+            r'function ensureAnnots', r'function noteKeyOf', r'function noteMdText',
+            r'function noteMarker', r"kmlens_notes_v1", r'KmlensHost\.captureNote\(',
+            r'新增標註', r'capture-mode|captureNote']:
+    if not re.search(pat, t): raise SystemExit('R29 標註補丁缺失: ' + pat)
+m30 = re.search(r'/\* ===================== 30\..*?(?=<\/script>)', t, re.S)
+if not m30:
+    raise SystemExit('R29：30 節缺失')
+if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m30.group(0), re.M) or re.search(r'^L\.', m30.group(0), re.M):
+    raise SystemExit('R29：30 節存在頂層 L 引用')
+if t.count('applyNotes();') != 1:
+    raise SystemExit('R29：applyNotes 應恰在 mount 內調用 1 處')
+if not re.search(r'mh = 170', t):
+    raise SystemExit('R29：右鍵菜單高度未調整（新增標註行溢出）')
 m29 = re.search(r'/\* ===================== 29\..*?(?=<\/script>)', t, re.S)
 if not m29:
     raise SystemExit('R28：29 節缺失')
 if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m29.group(0), re.M) or re.search(r'^L\.', m29.group(0), re.M):
     raise SystemExit('R28：29 節存在頂層 L 引用')
-if not re.search(r"applyFolds\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
+if not re.search(r"applyFolds\(\);\n  applyNotes\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
     raise SystemExit('R28：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',

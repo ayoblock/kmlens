@@ -3,7 +3,7 @@
 # 用法：
 #   curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/scripts/install.sh | sh
 # 可选环境变量：
-#   KMLENS_VERSION=0.22.0        指定版本（默认取最新 desktop-v* release）
+#   KMLENS_VERSION=0.22.1        指定版本（默认取最新 desktop-v* release）
 #   GH_PROXY=https://mirror.ghproxy.com   GitHub 加速镜像（前缀式，需同时支持 github.com 与 api.github.com）
 # 产物：/usr/bin/kmlens + /usr/share/kmlens/（内核资产）；应用菜单「Kmlens」或命令行 kmlens 启动
 
@@ -60,7 +60,7 @@ if [ -z "$ver" ]; then
         grep -o '"tag_name": *"desktop-v[0-9][0-9.]*"' "$TMP/rel.json" | head -1 | \
         sed 's/.*desktop-v//;s/"//') || true
     if [ -z "$ver" ]; then
-        echo "错误：未找到桌面版 release（标签形如 desktop-v0.22.0）" >&2
+        echo "错误：未找到桌面版 release（标签形如 desktop-v0.22.1）" >&2
         exit 1
     fi
 fi

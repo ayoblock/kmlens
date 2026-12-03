@@ -944,9 +944,23 @@ window.__kmlensOverlays[{name}]=l;}})();"#,
                 r#"(function(){{var m=(typeof map!=='undefined')?map:null;if(!m||!window.L)return;
 window.__kmlensOverlays=window.__kmlensOverlays||{{}};
 var prev=window.__kmlensOverlays[{name}];if(prev)m.removeLayer(prev);
-var l=L.tileLayer({url},{{minZoom:{min},maxZoom:{max},maxNativeZoom:{max},opacity:0.85}});
-l.addTo(m);if({fit})m.fitBounds({fit});
-window.__kmlensOverlays[{name}]=l;}})();"#,
+var U={url};var opts={{minZoom:{min},maxZoom:{max},maxNativeZoom:{max},opacity:0.85}};
+try{{
+  var l;
+  if(U.indexOf('{{q}}')>=0){{
+    /* Bing quadkey：L.Util.template 只认 z/x/y，q 需自展开（R44b） */
+    var Q=L.TileLayer.extend({{getTileUrl:function(c){{
+      var q='',x=c.x,y=c.y;
+      for(var i=c.z;i>0;i--){{var d=1<<(i-1);q+=((x&d?1:0)+(y&d?2:0));}}
+      return L.Util.template(this._url,{{q:q,s:this._getSubdomain(c)}});
+    }}}});
+    l=new Q(U,opts);
+  }} else {{
+    l=L.tileLayer(U,opts);
+  }}
+  l.addTo(m);if({fit})m.fitBounds({fit});
+  window.__kmlensOverlays[{name}]=l;
+}}catch(e){{}}}})();"#,
                 name = name_js, url = url_js, min = min_zoom, max = max_zoom, fit = fit
             )
         }

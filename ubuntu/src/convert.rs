@@ -126,6 +126,9 @@ pub fn load_file(path: &Path) -> Result<Product, String> {
 }
 
 /// QGIS 工程 → Multi 产物：逐层分发（矢量 ogr / 栅格 gdal / WMS / delimitedtext）。
+/// R44b：真实工程一文件多子层（QGIS 对 KML/GPKG 按子层各记一个 maplayer，
+/// reming.qgz 210 个 KML 子层实际仅 11 个文件）——ogr 层按清洗后路径去重，
+/// 同文件只读一次（内核全量读该文件，子层信息不丢失），checked 取「任一子层可见」。
 fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) -> Result<Product, String> {
     let xml = qgis::read_project(path, zipped)?;
     let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
@@ -135,19 +138,42 @@ fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) ->
     }
     let mut items: Vec<Product> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashMap<PathBuf, usize> = std::collections::HashMap::new();
     for l in &layers {
+        if l.provider == "ogr" {
+            if let Some(&idx) = seen.get(&l.path) {
+                /* 同文件多子层：checked 任一可见即显示；首层名已定，跳过重复读取 */
+                if l.checked {
+                    if let Some(Product::Vector(ld)) = items.get_mut(idx) {
+                        ld.checked = true;
+                    }
+                }
+                continue;
+            }
+        }
         match resolve_qgis_layer(l, &base) {
-            Ok(p) => items.push(p),
+            Ok(p) => {
+                if l.provider == "ogr" {
+                    seen.insert(l.path.clone(), items.len());
+                }
+                items.push(p);
+            }
             Err(e) => errors.push(format!("[{}] {e}", l.name)),
         }
     }
     if items.is_empty() {
         return Err(format!("{name}：{layers_len} 層全部失敗：{errs}", layers_len = layers.len(), errs = errors.join("；")));
     }
+    /* R44b：真实工程未载入列表可达百条，toast 只列前 5 条 */
+    let err_note = if errors.len() > 5 {
+        format!("{}；等 {} 項", errors[..5].join("；"), errors.len())
+    } else {
+        errors.join("；")
+    };
     let note = if errors.is_empty() {
         Some(format!("已載入 {} / {} 層", items.len(), layers.len()))
     } else {
-        Some(format!("已載入 {} / {} 層；未載入：{}", items.len(), layers.len(), errors.join("；")))
+        Some(format!("已載入 {} / {} 層；未載入：{}", items.len(), layers.len(), err_note))
     };
     Ok(Product::Multi { path: path_str, items, note })
 }
@@ -157,7 +183,10 @@ fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
     match l.provider.as_str() {
         "ogr" => {
             let p = qgis::resolve_path(&l.path, base)?;
-            let display = format!("{}.geojson", l.name);
+            /* R44b：display 用文件 stem（去重后一个文件对应多个 QGIS 子层，
+               取任一子层名会误导；文件名中立且与树/最近文件一致） */
+            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let display = format!("{stem}.geojson");
             Ok(Product::Vector(load_ogr(&p, &display, l.checked)?))
         }
         "gdal" => {
@@ -171,7 +200,12 @@ fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
             Ok(Product::Raster { name: l.name.clone(), layer, path: p.to_string_lossy().into_owned(), note: None })
         }
         "wms" => {
-            let layer = qgis::parse_wms(&l.datasource)?;
+            /* R44b：QGIS 的 XYZ 层 provider 也记 wms，datasource 为 query 形态 */
+            let layer = if l.datasource.to_ascii_lowercase().contains("type=xyz") {
+                qgis::parse_xyz(&l.datasource)?
+            } else {
+                qgis::parse_wms(&l.datasource)?
+            };
             Ok(Product::Raster { name: l.name.clone(), layer, path: String::new(), note: None })
         }
         "delimitedtext" => {
@@ -542,6 +576,40 @@ pub fn convert_wkt(name: &str, text: &str) -> Result<GdalResult, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qgis_dedupes_ogr_layers_by_path() {
+        /* R44b：真实工程一文件多子层（KML/GPKG），同路径只读一次、checked 任一可见 */
+        let tmp = std::env::temp_dir().join(format!("kmlens-dedupe-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let kml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>t</name>
+<Placemark><name>P1</name><Point><coordinates>114.0,22.5,0</coordinates></Point></Placemark>
+</Document></kml>"#;
+        std::fs::write(tmp.join("a.kml"), kml).unwrap();
+        let qgs = format!(
+            r#"<qgis><projectlayers>
+<maplayer><id>i1</id><layername>子層甲</layername><provider encoding="UTF-8">ogr</provider><datasource>{p}|layername=甲</datasource></maplayer>
+<maplayer><id>i2</id><layername>子層乙</layername><provider>ogr</provider><datasource>{p}|layername=乙</datasource></maplayer>
+</projectlayers></qgis>"#,
+            p = tmp.join("a.kml").to_string_lossy()
+        );
+        let f = tmp.join("p.qgs");
+        std::fs::write(&f, &qgs).unwrap();
+        match load_file(&f).unwrap() {
+            Product::Multi { items, note, .. } => {
+                assert_eq!(items.len(), 1, "同文件兩子層應去重為一");
+                if let Product::Vector(ld) = &items[0] {
+                    assert_eq!(ld.checked, true, "任一子層可見即顯示");
+                } else {
+                    panic!("應為 Vector");
+                }
+                assert!(note.unwrap().starts_with("已載入 1 / 2 層"));
+            }
+            other => panic!("應為 Multi"),
+        }
+        std::fs::remove_dir_all(&tmp).ok();
+    }
 
     #[test]
     fn route_mapping() {

@@ -66,7 +66,7 @@ pub fn parse_layers(xml: &str) -> Vec<QgsLayer> {
         let Some(gt) = after.find('>') else { break };
         let attrs = &after[..gt];
         let id = xml_attr(attrs, "id").unwrap_or_default();
-        let checked = xml_attr(attrs, "checked").map(|v| v != "false").unwrap_or(true);
+        let checked = xml_attr(attrs, "checked").map(|v| qt_checked(&v)).unwrap_or(true);
         if !id.is_empty() {
             tree_order.push((id, checked));
         }
@@ -208,6 +208,57 @@ pub fn parse_wms(datasource: &str) -> Result<crate::raster::RasterLayer, String>
     }
 }
 
+/// XYZ 瓦片 datasource（R44b：QGIS 的 XYZ 层 datasource 为 query 形态
+/// `crs=EPSG%3A3857&format&type=xyz&url=https%3A%2F%2F...&zmax=19&zmin=1`，
+/// provider 仍记 wms；键值逐对 percent-decode，url 内编码的 %26 不误拆）。
+pub fn parse_xyz(ds: &str) -> Result<crate::raster::RasterLayer, String> {
+    let mut url = None;
+    let mut zmax = 18u8;
+    let mut zmin = 0u8;
+    for kv in ds.split('&') {
+        let Some((k, v)) = kv.split_once('=') else { continue };
+        match percent_decode(&k.trim().to_ascii_lowercase()).as_str() {
+            "url" => url = Some(percent_decode(v.trim())),
+            "zmax" => zmax = v.trim().parse().unwrap_or(18),
+            "zmin" => zmin = v.trim().parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    match url {
+        Some(u) if !u.is_empty() && (u.contains("{q}") || (u.contains("{z}") && u.contains("{x}"))) => {
+            Ok(crate::raster::RasterLayer::Tiles { url: sanitize_xyz_url(&u), min_zoom: zmin, max_zoom: zmax, bounds: None })
+        }
+        _ => Err(format!("XYZ 圖層缺少 url 或非瓦片模板：{ds}")),
+    }
+}
+
+/// XYZ URL 清洗：剥 `{z}/{x}/{y}/{s}/{q}` 之外的 `{var}` 段。
+/// QGIS 的 maptiler 等 URL 会带 `{usage}`/`{key}` 等宿主占位符，Leaflet
+/// `L.Util.template` 遇未知变量直接抛错中断挂载（R44b 真机实证），故剥除。
+fn sanitize_xyz_url(u: &str) -> String {
+    let mut out = String::with_capacity(u.len());
+    let mut rest = u;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i..];
+        match after.find('}') {
+            Some(j) => {
+                let var = &after[1..j];
+                if matches!(var, "z" | "x" | "y" | "s" | "q") {
+                    out.push_str(&after[..=j]);
+                }
+                rest = &after[j + 1..];
+            }
+            None => {
+                /* 孤立 `{`：丢弃 `{` 及其后（残缺变量名不应泄漏进 URL） */
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// delimitedtext datasource（`file:///path/x.csv?type=csv&...`）→ 本地文件路径。
 /// 百分号解码后返回；非 file: 前缀返回 None。
 pub fn parse_delimitedtext(ds: &str) -> Option<PathBuf> {
@@ -304,13 +355,28 @@ pub fn decode_entities(s: &str) -> String {
     out
 }
 
-/// 取首个纯文本子元素 `<tag>...</tag>`。
+/// 取首个纯文本子元素 `<tag ...>...</tag>`（R44b：开标签允许带属性——
+/// 真实 QGIS 工程中 `<provider encoding="UTF-8">` 等形态占多数，裸 `<provider>`
+/// 精确匹配会导致 provider 全空、252 层全部「暫不支援提供程序」）。
 fn tag(block: &str, name: &str) -> Option<String> {
-    let open = format!("<{name}>");
+    let open = format!("<{name}");
     let close = format!("</{name}>");
-    let s = block.find(&open)? + open.len();
-    let e = block[s..].find(&close)? + s;
-    Some(block[s..e].trim().to_string())
+    let s0 = block.find(&open)?;
+    let after = &block[s0 + open.len()..];
+    /* 误匹配防护：<providerX 不算 <provider */
+    let c = after.chars().next()?;
+    if c != '>' && !c.is_whitespace() {
+        return None;
+    }
+    let gt = after.find('>')? + 1;
+    let body = &after[gt..];
+    let e = body.find(&close)?;
+    Some(body[..e].trim().to_string())
+}
+
+/// layer-tree-layer 的 checked 属性判定（R44b：QGIS 存 Qt 枚举串）。
+fn qt_checked(v: &str) -> bool {
+    !(v.contains("Unchecked") || v == "false" || v == "0")
 }
 
 #[cfg(test)]
@@ -400,6 +466,86 @@ mod tests {
         assert_eq!(sub.as_deref(), Some("站點"));
         let (p, _) = clean_datasource("file:///home/u/x.csv?type=csv&detectTypes=yes");
         assert_eq!(p, PathBuf::from("/home/u/x.csv"));
+    }
+
+    #[test]
+    fn tag_allows_attributed_open_tag() {
+        /* R44b：真实 QGIS 工程 <provider encoding="UTF-8"> 形态占多数 */
+        let xml = r#"<maplayer>
+  <layername>漢</layername>
+  <provider encoding="UTF-8">ogr</provider>
+  <datasource>./x.kml|layername=漢</datasource>
+</maplayer>"#;
+        let layers = parse_layers(xml);
+        assert_eq!(layers.len(), 1);
+        assert_eq!(layers[0].provider, "ogr", "帶屬性 provider 開標籤應可解析");
+    }
+
+    #[test]
+    fn qt_checked_enum_values() {
+        /* R44b：QGIS 存 Qt::Checked/Qt::Unchecked 而非 true/false */
+        assert!(!qt_checked("Qt::Unchecked"));
+        assert!(qt_checked("Qt::Checked"));
+        assert!(!qt_checked("false"));
+        assert!(!qt_checked("0"));
+        assert!(qt_checked("true"));
+    }
+
+    #[test]
+    fn parse_xyz_query_form() {
+        /* R44b：QGIS XYZ 层 datasource 为 query 形态（provider 记 wms） */
+        let ds = "crs=EPSG%3A3857&format&type=xyz&url=https%3A%2F%2Ftiles.example%2F%7Bz%7D%2F%7By%7D%2F%7Bx%7D&zmax=19&zmin=2";
+        match parse_xyz(ds).unwrap() {
+            crate::raster::RasterLayer::Tiles { url, min_zoom, max_zoom, bounds } => {
+                assert_eq!(url, "https://tiles.example/{z}/{y}/{x}");
+                assert_eq!(min_zoom, 2);
+                assert_eq!(max_zoom, 19);
+                assert!(bounds.is_none());
+            }
+            _ => panic!("應為 Tiles"),
+        }
+        /* url 内编码 %26/%3F 不误拆 */
+        let ds2 = "type=xyz&url=https%3A%2F%2Fa.example%2F%7Bz%7D%2F%7Bx%7D%3Fy%3D1%26tok%3D2";
+        match parse_xyz(ds2).unwrap() {
+            crate::raster::RasterLayer::Tiles { url, .. } => {
+                assert_eq!(url, "https://a.example/{z}/{x}?y=1&tok=2");
+            }
+            _ => panic!("應為 Tiles"),
+        }
+        assert!(parse_xyz("type=xyz&url=").is_err());
+    }
+
+    #[test]
+    fn sanitize_xyz_url_strips_unknown_vars() {
+        /* R44b：maptiler 式 URL 的 {usage}/{key} 等宿主占位符剥除（Leaflet 抛错防御），
+           标准变量保留；孤立 { 不吞后续文本 */
+        let u = "https://api.maptiler.com/tiles/contours/{z}/{x}/{y}?usage={usage}&authcfg=6z78x5e";
+        assert_eq!(sanitize_xyz_url(u),
+            "https://api.maptiler.com/tiles/contours/{z}/{x}/{y}?usage=&authcfg=6z78x5e");
+        assert_eq!(sanitize_xyz_url("https://a.com/{q}.jpeg?g=0"), "https://a.com/{q}.jpeg?g=0");
+        assert_eq!(sanitize_xyz_url("https://a.com/{x}{y}{z}{s}"), "https://a.com/{x}{y}{z}{s}");
+        assert_eq!(sanitize_xyz_url("https://a.com/{x"), "https://a.com/");
+    }
+
+    #[test]
+    fn parse_xyz_accepts_bing_quadkey() {
+        /* R44b：Bing 的 {q} quadkey 模板放行（挂载端自展开） */
+        let ds = "crs=EPSG:3857&format&type=xyz&url=https%3A%2F%2Fecn.t3.tiles.virtualearth.net%2Ftiles%2Fa%7Bq%7D.jpeg%3Fg%3D0&zmax=19";
+        match parse_xyz(ds).unwrap() {
+            crate::raster::RasterLayer::Tiles { url, max_zoom, .. } => {
+                assert_eq!(url, "https://ecn.t3.tiles.virtualearth.net/tiles/a{q}.jpeg?g=0");
+                assert_eq!(max_zoom, 19);
+            }
+            _ => panic!("應為 Tiles"),
+        }
+        /* {usage} 占位符 URL 清洗后放行 */
+        let ds2 = "type=xyz&url=https%3A%2F%2Fapi.maptiler.com%2Ftiles%2Fcontours%2F%7Bz%7D%2F%7Bx%7D%2F%7By%7D%3Fusage%3D%7Busage%7D";
+        match parse_xyz(ds2).unwrap() {
+            crate::raster::RasterLayer::Tiles { url, .. } => {
+                assert_eq!(url, "https://api.maptiler.com/tiles/contours/{z}/{x}/{y}?usage=");
+            }
+            _ => panic!("應為 Tiles"),
+        }
     }
 
     #[test]

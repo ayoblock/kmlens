@@ -1,6 +1,11 @@
 # Kmlens: KML KMZ Viewer
 
-轻量 Android 应用，在手机上**点开即看**本地地图数据文件：从文件管理器经"打开方式"直达，无 CDN 等待；支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile 等多格式，内置图层树、时间轴筛选与轨迹回放动画。
+轻量地图数据**快速查看器**，双端同核：
+
+- **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
+- **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
+
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.7.2` / 桌面 `0.19.1`。
 
 | 主界面 | 图层树 | 要素弹窗 | 轨迹回放 |
 |---|---|---|---|
@@ -9,7 +14,7 @@
 ## 功能
 
 - **秒开本地文件**：系统"打开方式"接管 `.kml` / `.kmz`（标准 MIME 注册），应用内也可经 SAF 选择文件；KMZ 由原生解压（优先 `doc.kml`，否则取最大 `.kml` 条目）
-- **多格式支持**：KML/KMZ、GeoJSON、GeoJSONSeq（`.geojsonl`/`.ndjson`/`.jsonl`）、GeoPackage（WGS84/Web Mercator/CGCS2000）、GPX（waypoints/路线/轨迹，含 gx:Track）、CSV 坐标表（表头自动嗅探，UTF-8/GBK 自动判别）、CSV-WKT 几何列（QGIS 导出形态）与 `.wkt` 文件、shapefile（zip 打包或散文件 `.shp`+`.dbf`+`.prj`，多选/绑定文件夹配对）；中文属性自动编码探测
+- **多格式支持**：KML/KMZ、GeoJSON、GeoJSONSeq（`.geojsonl`/`.ndjson`/`.jsonl`）、GeoPackage（WGS84/Web Mercator/CGCS2000）、GPX（waypoints/路线/轨迹，含 gx:Track）、CSV 坐标表（表头自动嗅探，UTF-8/GBK 自动判别）、CSV-WKT 几何列（QGIS 导出形态）与 `.wkt` 文件、shapefile（zip 打包或散文件 `.shp`+`.dbf`+`.prj`，多选/绑定文件夹配对）、TopoJSON（`.topojson`）、ESRIJSON（`.esrijson`）；中文属性自动编码探测
 - **要素属性**：KML ExtendedData 与 shapefile/CSV 属性表随弹窗展示；shapefile 要素名从常见名称栏位（NAME/TITLE/*_LABEL 等）智能取名
 - **全要素渲染**：Point / LineString / Polygon / MultiGeometry，Style / StyleMap 解析，Leaflet 渲染
 - **图层树**：Folder 层级勾选、全开/全关/反选、名称筛选、点选缩放
@@ -19,11 +24,15 @@
 - **底图**：Esri 深灰/影像/地形/浅灰/街道、天地图（国家官方 WGS84，与数据坐标完全对齐，首次选择时填入免费 Key，仅存本机）、离线模式（世界陆块轮廓 + 自适应经纬网格，无网络可用，无任何政区表达）
 - **最近文件**：持久化授权，上限 10 条，底栏「最近」直达
 - **懒渲染**：折叠的 Folder 不构建图层，大文件流畅展开
+- **WMS 图层**（Android/桌面）：贴入含 `LAYERS` 参数的 WMS 地址即挂为叠加层
+- **MBTiles 栅格底图**（Android/桌面）：本地 `.mbtiles` 瓦片包（XYZ/TMS 自动翻转），Android 经 SAF、桌面经文件选择
+- **实用工具**：截图导出相册/文件（Android/桌面）、坐标或地名搜索跳转、文件重载、双指旋转手势（Android）/ Shift 拖拽旋转（桌面）
 
 ## 系统要求
 
 - Android 7.0（API 24）及以上
-- 在线底图需联网；不联网时仍可渲染无底图的 KML
+- 桌面版：Linux（deb 包，GTK4 + WebKitGTK）
+- 在线底图需联网；不联网时仍可渲染无底图的 KML，或使用离线模式
 
 ## 安装
 
@@ -31,6 +40,12 @@
 
 ```bash
 adb install -r kmlens-release-<版本>.apk
+```
+
+桌面版（Linux）：
+
+```bash
+sudo apt install ./kmlens_<版本>_amd64.deb
 ```
 
 ## 构建
@@ -58,8 +73,8 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 | [docs/00-立项书.md](docs/00-立项书.md) | 立项背景与可行性评估（已归档） |
 | [docs/01-工程文档.md](docs/01-工程文档.md) | 模块划分、门禁体系、产物表 |
 | [docs/02-实现文档.md](docs/02-实现文档.md) | 内核与桥接实现要点 |
-| [docs/03-决策文档.md](docs/03-决策文档.md) | D1–D15 决策登记 |
-| [docs/04-R9格式扩展方案.md](docs/04-R9格式扩展方案.md) | R9 格式扩展设计依据与实施偏差 |
+| [docs/03-决策文档.md](docs/03-决策文档.md) | D1–D19 决策登记 |
+| [docs/04-R9格式扩展方案.md](docs/04-R9格式扩展方案.md) | R9 格式扩展设计依据与实施偏差（已归档） |
 
 ## License
 

@@ -2481,6 +2481,15 @@ rep("""const PRESETS = {
 """const PRESETS = {
   late:""", '3l-2b')
 
+# 3l-3) 刪除「年份 xxxx」重複文本（R39，用戶拍板）：setYear 同步更新 #year 與 #jump，
+#       輸入框恆為當前年份，文本無獨立信息量；保留「年份」標籤與輸入框
+#       （負數年份輸入框顯示 -2000，不再有「前2000」形態）
+rep("""  <span>年份 <b id="year">—</b></span>""",
+"""  <span>年份</span>""", '3l-3')
+rep("""  $('year').textContent = year < 0 ? '前' + (-year) : year;
+  $('jump').value = year;""",
+"""  $('jump').value = year;""", '3l-3b')
+
 # 3j-2) leftbar HTML（shotbox 行後追加，不動 shotbox 行本身——R22 校驗正則依賴其原樣）
 rep("""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
 """  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
@@ -2739,6 +2748,12 @@ if len(re.findall(r"R38.*?Android 版權精簡", t, re.S)) != 1:
     raise SystemExit('R38：#attr 版權精簡代碼應恰一份')
 if len(re.findall(r'Source: Esri, Maxar', t)) != 2:
     raise SystemExit('R38：桌面長版權應原樣保留（恰兩份：#attr HTML + ESRI_ATTR_HTML 常量）')
+
+# R39：「年份 xxxx」重複文本應已移除（#year 元素與 setYear 更新行），跳轉框保留
+if re.search(r'id="year"', t) or re.search(r"\$\('year'\)", t) or re.search(r"<b id=.year.", t):
+    raise SystemExit('R39：#year 文本應已全部移除')
+if re.search(r'id="jump"', t) is None or re.search(r"\$\('jump'\)\.value = year", t) is None:
+    raise SystemExit('R39：#jump 跳轉框及其同步更新應保留')
 
 # R37：「全期」固定預設應已整體移除（按鈕 + PRESETS.all，兩端共享）
 if re.search(r'data-preset="all"', t) or re.search(r"all\s*:\s*\{min:-2000", t) or '全期' in t:

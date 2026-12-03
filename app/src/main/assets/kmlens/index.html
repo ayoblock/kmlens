@@ -496,7 +496,7 @@
 </div>
 
 <div id="bar">
-  <span>年份 <b id="year">—</b></span>
+  <span>年份</span>
   <input id="jump" type="number" value="1491" min="-3000" max="2000">
   <button id="go">跳至</button>
   <button id="loadbtn" title="載入本機 KML / GeoJSON">開啟檔案</button>
@@ -1738,7 +1738,6 @@ function setYear(y, opt = {}){
   if (next === year && opt.skipIfSame) return;
   year = next;
 
-  $('year').textContent = year < 0 ? '前' + (-year) : year;
   $('jump').value = year;
 
   if (!opt.silent){

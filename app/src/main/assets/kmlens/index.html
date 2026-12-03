@@ -306,16 +306,18 @@
   #leftbar{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:8px}
   #leftbar button{width:34px;height:34px;border-radius:9px;border:1px solid #30363d;background:rgba(22,27,34,.8);color:#c9d1d9;cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
   #leftbar button:hover{border-color:#3d7ef0;color:#fff}
-  /* 3k（R35）：Android edge-to-edge —— 側欄延伸至狀態欄、圖標原位補償
+  /* 3k（R35）：Android edge-to-edge —— 顶层元素避讓狀態欄、圖標原位
      （html.kmlens-edge 類由宿主 insets 橋啟用；桌面 WebKitGTK 無類注入，零回歸）
-     頂部不避讓：#main 頂到屏幕頂（地圖繪入狀態欄底下），側欄 top:0 貼頂擴展；
+     頂部不避讓：#main 頂到屏幕頂（地圖繪入狀態欄底下），側欄等浮層 top 各自補償；
      底部經 body padding-bottom 避讓導航條/鍵盤，shotbox 相對 #main 底邊自動原位 */
   html.kmlens-edge body{padding-bottom:var(--kmlens-bottom,0px)}
-  html.kmlens-edge #side{top:0}
-  html.kmlens-edge .sidehd{padding-top:calc(22px + var(--kmlens-top,0px))}
+  html.kmlens-edge #side{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #zoombox{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #bmwrap{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}
+  /* 3l（R36）：#attr 版權行 Android 特改——獨佔 #bar 最底一行、居左
+     （#bar 為 flex-wrap 容器，basis:100% 強制換行；桌面保持右下角內聯原樣） */
+  html.kmlens-edge #attr{flex:0 0 100%;max-width:100%;margin-left:0;text-align:left}
   #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}

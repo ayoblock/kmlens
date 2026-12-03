@@ -10,14 +10,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * R35：edge-to-edge——側欄延伸至狀態欄（html.kmlens-edge）且圖標原位。
+ * R35/R36：edge-to-edge——頂部元素整體避讓狀態欄（html.kmlens-edge）且圖標原位；
+ * R36 修訂：側欄不再延伸進狀態欄（top:0 + 標頭 padding 拉伸改為整體 top 補償），
+ *          #attr 版權行獨佔 #bar 最底一行居左（Android 特改）。
  *
  * 斷言鏈（探針輪詢內核就緒後取數；probe 不可放進 onActivity——會卡死主線程致
  * evaluateJavascript 回調無法投遞，同 R34 教訓）：
  *  1. html 具 kmlens-edge 類、--kmlens-top/--kmlens-bottom 為宿主推送的 CSS px 值（>0，真機狀態欄可見）
- *  2. 📌 sidepin 屏幕 y ≈ topInset + 22（原位補償：老位置 = statusBar + 12(面板邊距) + 10(標頭 padding)）
- *  3. zoombox 屏幕 y ≈ topInset + 12（右上 ±/⤢/☰ 原位）
- *  4. shotbox 底邊 ≈ viewport 高 - bottomInset - 12（body padding-bottom 避讓導航條後自動原位）
+ *  2. 側欄 top ≈ topInset + 12（整體避讓，標頭 padding 恢復默認 10px——R36 撤銷 R35 的拉伸）
+ *  3. 📌 sidepin 相對側欄頂 ≈ 11（1px 邊框 + 10px 標頭 padding，原位）
+ *  4. zoombox / bmwrap 屏幕 y ≈ topInset + 12（浮層原位）
+ *  5. shotbox 底邊 ≈ viewport 高 - bottomInset - 12（body padding-bottom 避讓導航條後自動原位）
+ *  6. #attr 獨佔行居左：位於 #bar 首行之下、左緣貼 #bar 內容區、寬度佔滿整行
  */
 @RunWith(AndroidJUnit4::class)
 class R35EdgeInsetTest {
@@ -47,14 +51,22 @@ class R35EdgeInsetTest {
                 "typeof window.__kmlensSetInset!=='function')return JSON.stringify({waiting:1});" +
                 "var d=document.documentElement;" +
                 "var pin=document.getElementById('sidepin').getBoundingClientRect();" +
+                "var side=document.getElementById('side').getBoundingClientRect();" +
+                "var hd=document.querySelector('.sidehd');" +
                 "var zb=document.getElementById('zoombox').getBoundingClientRect();" +
                 "var sb=document.getElementById('shotbox').getBoundingClientRect();" +
                 "var lb=document.getElementById('leftbar').getBoundingClientRect();" +
                 "var bw=document.getElementById('bmwrap').getBoundingClientRect();" +
+                "var bar=document.getElementById('bar').getBoundingClientRect();" +
+                "var at=document.getElementById('attr').getBoundingClientRect();" +
                 "return JSON.stringify({cls:d.classList.contains('kmlens-edge')," +
                 "topVar:parseFloat(getComputedStyle(d).getPropertyValue('--kmlens-top'))," +
                 "botVar:parseFloat(getComputedStyle(d).getPropertyValue('--kmlens-bottom'))," +
-                "pinTop:pin.top,zbTop:zb.top,lbTop:lb.top,bwTop:bw.top,sbBottom:sb.bottom," +
+                "sideTop:side.top,pinTop:pin.top," +
+                "hdPad:parseFloat(getComputedStyle(hd).paddingTop)," +
+                "zbTop:zb.top,lbTop:lb.top,bwTop:bw.top,sbBottom:sb.bottom," +
+                "barTop:bar.top,barLeft:bar.left,barRight:bar.right," +
+                "atTop:at.top,atLeft:at.left,atRight:at.right," +
                 "mainBottom:document.getElementById('main').getBoundingClientRect().bottom," +
                 "barBottom:document.getElementById('bar').getBoundingClientRect().bottom," +
                 "vh:d.clientHeight});})()"
@@ -87,9 +99,15 @@ class R35EdgeInsetTest {
                 Math.abs(json.getDouble("topVar") - topCss) < 1.0)
             assertTrue("botVar 應等於宿主推送值: $msg",
                 Math.abs(json.getDouble("botVar") - bottomCss) < 1.0)
-            // 圖標原位：老屏位 = topInset + 22（📌 在側欄標頭）
-            assertTrue("sidepin 未原位: $msg",
-                Math.abs(json.getDouble("pinTop") - (topCss + 22)) < 4.0)
+            // R36：側欄整體避讓——top = topInset + 12（不再延伸進狀態欄）
+            assertTrue("側欄未避讓狀態欄（top 應為 topInset+12）: $msg",
+                Math.abs(json.getDouble("sideTop") - (topCss + 12)) < 4.0)
+            // R36：標頭 padding 恢復默認 10px（R35 的 22px+top 拉伸已撤銷）
+            assertTrue("側欄標頭 padding 未恢復默認: $msg",
+                Math.abs(json.getDouble("hdPad") - 10.0) < 3.0)
+            // 📌 原位：相對側欄頂 ≈ 11（1px 邊框 + 10px 標頭 padding）
+            val pinOffset = json.getDouble("pinTop") - json.getDouble("sideTop")
+            assertTrue("sidepin 未原位: $msg", Math.abs(pinOffset - 11.0) < 6.0)
             // zoombox 原位：topInset + 12
             assertTrue("zoombox 未原位: $msg",
                 Math.abs(json.getDouble("zbTop") - (topCss + 12)) < 4.0)
@@ -107,6 +125,14 @@ class R35EdgeInsetTest {
             // 左列圖標居中補償生效（精確值受 #panel 高度影響，斷言下界）
             assertTrue("leftbar 居中補償未生效: $msg",
                 json.getDouble("lbTop") >= topCss * 0.4)
+            // R36：#attr 獨佔最底一行——位於 #bar 首行之下（下行），左緣貼內容區，寬度佔滿整行
+            assertTrue("#attr 未換行到獨立行: $msg",
+                json.getDouble("atTop") > json.getDouble("barTop") + 10.0)
+            assertTrue("#attr 未居左（應貼 #bar 內容區左緣）: $msg",
+                json.getDouble("atLeft") - json.getDouble("barLeft") < 24.0)
+            assertTrue("#attr 未佔滿整行: $msg",
+                (json.getDouble("atRight") - json.getDouble("atLeft")) >
+                    (json.getDouble("barRight") - json.getDouble("barLeft")) * 0.7)
         }
     }
 }

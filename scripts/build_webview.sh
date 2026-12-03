@@ -2459,16 +2459,18 @@ rep("""  #zoombox button.off{opacity:.45}""", """  #zoombox button.off{opacity:.
   #leftbar{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:8px}
   #leftbar button{width:34px;height:34px;border-radius:9px;border:1px solid #30363d;background:rgba(22,27,34,.8);color:#c9d1d9;cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
   #leftbar button:hover{border-color:#3d7ef0;color:#fff}
-  /* 3k（R35）：Android edge-to-edge —— 側欄延伸至狀態欄、圖標原位補償
+  /* 3k（R35）：Android edge-to-edge —— 顶层元素避讓狀態欄、圖標原位
      （html.kmlens-edge 類由宿主 insets 橋啟用；桌面 WebKitGTK 無類注入，零回歸）
-     頂部不避讓：#main 頂到屏幕頂（地圖繪入狀態欄底下），側欄 top:0 貼頂擴展；
+     頂部不避讓：#main 頂到屏幕頂（地圖繪入狀態欄底下），側欄等浮層 top 各自補償；
      底部經 body padding-bottom 避讓導航條/鍵盤，shotbox 相對 #main 底邊自動原位 */
   html.kmlens-edge body{padding-bottom:var(--kmlens-bottom,0px)}
-  html.kmlens-edge #side{top:0}
-  html.kmlens-edge .sidehd{padding-top:calc(22px + var(--kmlens-top,0px))}
+  html.kmlens-edge #side{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #zoombox{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #bmwrap{top:calc(12px + var(--kmlens-top,0px))}
-  html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}""", '3k-1')
+  html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}
+  /* 3l（R36）：#attr 版權行 Android 特改——獨佔 #bar 最底一行、居左
+     （#bar 為 flex-wrap 容器，basis:100% 強制換行；桌面保持右下角內聯原樣） */
+  html.kmlens-edge #attr{flex:0 0 100%;max-width:100%;margin-left:0;text-align:left}""", '3k-1')
 
 # 3j-2) leftbar HTML（shotbox 行後追加，不動 shotbox 行本身——R22 校驗正則依賴其原樣）
 rep("""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
@@ -2706,13 +2708,15 @@ if missing34: raise SystemExit('R34 左列/WMS/MBTiles/旋轉補丁缺失: ' + '
 # R35：edge-to-edge insets 補償（樁+接管各一份，CSS 補償規則齊備）
 missing35 = [m for m in [r'__kmlensSetInset', r'__kmlensSetInsetArgs', r'kmlens-edge',
                          r'--kmlens-top', r'--kmlens-bottom',
-                         r'html\.kmlens-edge #side\{top:0\}',
-                         r'html\.kmlens-edge \.sidehd\{padding-top:calc\(22px',
+                         r'html\.kmlens-edge #side\{top:calc\(12px',
                          r'html\.kmlens-edge #zoombox\{top:calc\(12px',
                          r'html\.kmlens-edge #bmwrap\{top:calc\(12px',
                          r'html\.kmlens-edge #leftbar\{top:calc\(50%',
-                         r'html\.kmlens-edge body\{padding-bottom'] if re.search(m, t) is None]
-if missing35: raise SystemExit('R35 edge-to-edge 補丁缺失: ' + ', '.join(missing35))
+                         r'html\.kmlens-edge body\{padding-bottom',
+                         r'html\.kmlens-edge #attr\{flex:0 0 100%'] if re.search(m, t) is None]
+if missing35: raise SystemExit('R35/R36 edge-to-edge 補丁缺失: ' + ', '.join(missing35))
+if re.search(r'html\.kmlens-edge \.sidehd\{padding-top', t):
+    raise SystemExit('R36：側欄標頭 padding-top 補償應已移除（側欄改為整體避讓狀態欄）')
 if len(re.findall(r'window\.__kmlensSetInset = function', t)) != 2:
     raise SystemExit('R35：__kmlensSetInset 樁+接管應恰好各一份')
 if len(re.findall(r'__kmlensHostFed = true', t)) != 2:

@@ -1345,11 +1345,30 @@ function popupHtml(name, desc){
 
 /* ===================== 6. 掛載 ===================== */
 function mount(parsed){
+  /* 3o：薄殼——單文檔走 mountDocs（與舊掛載等價，零行為變化） */
+  mountDocs([{root: parsed.root, feats: parsed.feats, hasTime: parsed.hasTime, checked: true}], parsed.name);
+}
+/* 3o（R44）：多文檔合併掛載——QGIS 工程逐層 parse 後各文檔根掛到虛擬根下，一次建樹。
+   checked=false 文檔（QGIS 圖層樹隱藏層）經 f.folder.checked 語義天然跳過建層 */
+function mountDocs(docs, docName){
   clearAll();
 
-  root = parsed.root;
-  feats = parsed.feats;
-  hasTime = parsed.hasTime;
+  const multi = docs.length > 1;
+  let rt;
+  if (multi){
+    rt = newNode(docName || '工程', null);
+  } else {
+    rt = docs[0].root;
+  }
+  docs.forEach(d => {
+    d.root.checked = d.checked !== false;
+    if (multi){ d.root.parent = rt; rt.children.push(d.root); rt.group.addLayer(d.root.group); }
+  });
+
+  root = rt;
+  feats = [];   /* 3o：多文檔 feats 合併 */
+  docs.forEach(d => feats.push(...d.feats));
+  hasTime = docs.some(d => d.hasTime);
 
   nodes.length = 0;
   (function collect(n){ nodes.push(n); n.children.forEach(collect); })(root);
@@ -1359,9 +1378,9 @@ function mount(parsed){
 
   map.addLayer(root.group);
 
-  setName(parsed.name);
-  window.__kmlensDocKey = parsed.name || '—';
-  $('dsname').title = parsed.name;
+  setName(docName);
+  window.__kmlensDocKey = docName || '—';
+  $('dsname').title = docName;
 
   buildTreeUI();
   applyFolds();
@@ -2332,6 +2351,26 @@ window.__onKmlensFile = function(name, text){
     ERR('無法載入 ' + name + '：' + e.message);
     if (window.KmlensHost && window.KmlensHost.openExternalError)
       window.KmlensHost.openExternalError('解析失敗：' + e.message);
+  }
+};
+window.__onKmlensMulti = function(docs, projName){
+  /* 3o（R44）：QGIS 工程 → 多文檔合併掛載（宿主單次 evaluateJavascript 注入，
+     保證側車 notes 注入先於掛載的時序，與 __onKmlensFile 同款約定） */
+  window.__kmlensHostFed = true;
+  try {
+    if (!Array.isArray(docs) || !docs.length){ ERR('工程無可用圖層'); return; }
+    const ds = [];
+    docs.forEach(d => {
+      if (/\.zip$/i.test(d.name || '')){ ERR('工程內 zip 圖層暫不支援：' + (d.name || '')); return; }
+      const p = parseData(d.text, d.name);
+      p.checked = d.checked !== false;
+      ds.push({root: p.root, feats: p.feats, hasTime: p.hasTime, checked: d.checked !== false});
+    });
+    if (!ds.length){ ERR('工程圖層全部不可用'); return; }
+    mountDocs(ds, projName || (ds.length === 1 ? ds[0].root.name : '工程'));
+    toggleSide(true);
+  } catch(e){
+    ERR('無法載入工程：' + e.message);
   }
 };
 window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };

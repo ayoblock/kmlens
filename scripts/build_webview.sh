@@ -2847,11 +2847,102 @@ rep("""  return {
     skipped: j.features.length - feats.length
   };""", '3n-6')
 
+# ===== R44：QGIS 工程多文檔合併掛載（3o）=====
+# 錨點為全補丁後的最終文本（R32 docKey 行已插入），故必須位於 3h/3n 之後。
+# mount 改薄殼走 mountDocs（單文檔路徑與舊掛載逐語句等價，零行為變化）；
+# mountDocs 支持多文檔合併：各文檔根掛到虛擬根下（工程名），一次建樹/時間軸/fitAll。
+# QGIS 圖層樹 checked=false 的層 → 子文檔根 checked=false →
+# buildCheckedFolders/applyTime 的 f.folder.checked 語義天然跳過建層（R30 語義）。
+rep("""function mount(parsed){
+  clearAll();
+
+  root = parsed.root;
+  feats = parsed.feats;
+  hasTime = parsed.hasTime;
+
+  nodes.length = 0;
+  (function collect(n){ nodes.push(n); n.children.forEach(collect); })(root);
+
+  byKey = new Map(); keyOf = new Map();
+  feats.forEach(f => { byKey.set(f.key, f); keyOf.set(f.fg, f.key); });
+
+  map.addLayer(root.group);
+
+  setName(parsed.name);
+  window.__kmlensDocKey = parsed.name || '—';
+  $('dsname').title = parsed.name;""", """function mount(parsed){
+  /* 3o：薄殼——單文檔走 mountDocs（與舊掛載等價，零行為變化） */
+  mountDocs([{root: parsed.root, feats: parsed.feats, hasTime: parsed.hasTime, checked: true}], parsed.name);
+}
+/* 3o（R44）：多文檔合併掛載——QGIS 工程逐層 parse 後各文檔根掛到虛擬根下，一次建樹。
+   checked=false 文檔（QGIS 圖層樹隱藏層）經 f.folder.checked 語義天然跳過建層 */
+function mountDocs(docs, docName){
+  clearAll();
+
+  const multi = docs.length > 1;
+  let rt;
+  if (multi){
+    rt = newNode(docName || '工程', null);
+  } else {
+    rt = docs[0].root;
+  }
+  docs.forEach(d => {
+    d.root.checked = d.checked !== false;
+    if (multi){ d.root.parent = rt; rt.children.push(d.root); rt.group.addLayer(d.root.group); }
+  });
+
+  root = rt;
+  feats = [];   /* 3o：多文檔 feats 合併 */
+  docs.forEach(d => feats.push(...d.feats));
+  hasTime = docs.some(d => d.hasTime);
+
+  nodes.length = 0;
+  (function collect(n){ nodes.push(n); n.children.forEach(collect); })(root);
+
+  byKey = new Map(); keyOf = new Map();
+  feats.forEach(f => { byKey.set(f.key, f); keyOf.set(f.fg, f.key); });
+
+  map.addLayer(root.group);
+
+  setName(docName);
+  window.__kmlensDocKey = docName || '—';
+  $('dsname').title = docName;""", '3o-1')
+
+# 3o-2：__onKmlensMulti 宿主入口（QGIS 工程整體注入：docs=[{name,text,checked}], projName）
+rep("""window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };""", """window.__onKmlensMulti = function(docs, projName){
+  /* 3o（R44）：QGIS 工程 → 多文檔合併掛載（宿主單次 evaluateJavascript 注入，
+     保證側車 notes 注入先於掛載的時序，與 __onKmlensFile 同款約定） */
+  window.__kmlensHostFed = true;
+  try {
+    if (!Array.isArray(docs) || !docs.length){ ERR('工程無可用圖層'); return; }
+    const ds = [];
+    docs.forEach(d => {
+      if (/\\.zip$/i.test(d.name || '')){ ERR('工程內 zip 圖層暫不支援：' + (d.name || '')); return; }
+      const p = parseData(d.text, d.name);
+      p.checked = d.checked !== false;
+      ds.push({root: p.root, feats: p.feats, hasTime: p.hasTime, checked: d.checked !== false});
+    });
+    if (!ds.length){ ERR('工程圖層全部不可用'); return; }
+    mountDocs(ds, projName || (ds.length === 1 ? ds[0].root.name : '工程'));
+    toggleSide(true);
+  } catch(e){
+    ERR('無法載入工程：' + e.message);
+  }
+};
+window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };""", '3o-2')
+
 # 校验
-# R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文仅剩 clearAll 一处
+# R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
+# clearAll 與 3o mountDocs 兩處（R44 起為 2）
 bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
-if len(bare_feats) != 1:
-    raise SystemExit('3n：全局 feats 裸赋值应为 1 处（clearAll），实际 %d' % len(bare_feats))
+if len(bare_feats) != 2:
+    raise SystemExit('3n/3o：全局 feats 裸赋值应为 2 处（clearAll+mountDocs），实际 %d' % len(bare_feats))
+if 'function mountDocs' not in t:
+    raise SystemExit('3o：mountDocs 定義缺失')
+if '__onKmlensMulti' not in t:
+    raise SystemExit('3o：__onKmlensMulti 定義缺失')
+if not re.search(r'function mount\(parsed\)\{\s*\n\s*/\* 3o：薄殼', t):
+    raise SystemExit('3o：mount 未改為薄殼')
 if re.search(r'nodes\.push\(n\);\s*\n\s*return n;', t):
     raise SystemExit('3n：newNode 仍在推全局 nodes')
 if 'function collectTreeNodes' not in t:
@@ -2956,8 +3047,8 @@ if re.search(r'data-preset="data"', t) is None or re.search(r"PRESETS\.data\s*="
     raise SystemExit('R37：「資料全距」預設應保留')
 if len(re.findall(r'window\.__kmlensSetInset = function', t)) != 2:
     raise SystemExit('R35：__kmlensSetInset 樁+接管應恰好各一份')
-if len(re.findall(r'__kmlensHostFed = true', t)) != 2:
-    raise SystemExit('R34：hostFed 計數異常（應為 2：__onKmlensFile + __kmlensMbtiles）')
+if len(re.findall(r'__kmlensHostFed = true', t)) != 3:
+    raise SystemExit('R34/3o：hostFed 計數異常（應為 3：__onKmlensFile + __kmlensMbtiles + __onKmlensMulti）')
 if re.search(r'touchmove', t) and not re.search(r"\{passive:true\}", t):
     raise SystemExit('R34：觸屏手勢未用 passive 監聽（會攔截捏合縮放）')
 if not re.search(r'buildCheckedFolders\(\);\s*\n\s*fitAll\(\);', t): raise SystemExit('R30 mount 构建调用缺失')
@@ -3066,9 +3157,9 @@ for pat in [r'id="reloadbtn"', r'function __kmlensRemount', r'__kmlensLastFeed',
             r"KmlensHost\.reload\(\)", r"\$\('reloadbtn'\)\.onclick",
             r'\.kpop \.khd\{position:sticky', r'padding:1px 16px 3px 0']:
     if not re.search(pat, t): raise SystemExit('R27 重新載入/釘頂補丁缺失: ' + pat)
-if len(re.findall(r'__kmlensHostFed = true', t)) != 2 or len(re.findall(r'__kmlensHostFed = false', t)) != 2:
-    # R34：true 计数 = __onKmlensFile + __kmlensMbtiles（两处宿主链入口）
-    raise SystemExit('R27：hostFed 置點數量異常（true 應 1 處、false 應 2 處：loadFile + drop）')
+if len(re.findall(r'__kmlensHostFed = true', t)) != 3 or len(re.findall(r'__kmlensHostFed = false', t)) != 2:
+    # R34：true 计数 = __onKmlensFile + __kmlensMbtiles + __onKmlensMulti（3o，R44 起）
+    raise SystemExit('R27：hostFed 置點數量異常（true 應 3 處、false 應 2 處：loadFile + drop）')
 # 28 節頂層（reloadbtn 接線）禁裸 L 引用（與 27 節同紀律）
 m28 = re.search(r'/\* ===================== 28\..*?(?=<\/script>)', t, re.S)
 if m28 and (re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m28.group(0), re.M) or re.search(r'^L\.', m28.group(0), re.M)):
@@ -3076,7 +3167,7 @@ if m28 and (re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m28.group(0), re.M) o
 # R28：圖層折疊 + 折疊狀態持久化校驗
 for pat in [r'id="tfold"', r'id="tunfold"', r'function foldPath', r'function saveFolds',
             r'function applyFolds', r'kmlens_fold_v1', r"parts\.join\('\\u0001'\)",
-            r'__kmlensDocKey = parsed\.name', r'applyFolds\(\);', r"saveFolds\(\);",
+            r'__kmlensDocKey = docName \|\| \'—\'', r'applyFolds\(\);', r"saveFolds\(\);",
             r'if \(parsed && !window\.__kmlensHostFed\)\{',
             r'function parseData\(txt, name, cache\)', r'parseData\(t, u, false\)',
             r'return \{parsed, log, txt: t, name: u\};',

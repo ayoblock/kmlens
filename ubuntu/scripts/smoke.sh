@@ -137,8 +137,8 @@ mb.commit(); mb.close()
 QGS = """<!DOCTYPE qgis>
 <qgis version="3.34" projectname="smoke">
 <projectlayers>
-<maplayer><layername>标记点</layername><provider>ogr</provider><datasource>./mark.shp</datasource></maplayer>
-<maplayer><layername>轨迹</layername><provider>ogr</provider><datasource>./track.shp</datasource></maplayer>
+<maplayer><layername>标记点</layername><provider>ogr</provider><datasource>./mark.shp|layername=Markers|geometrytype=Point</datasource></maplayer>
+<maplayer><layername>轨迹</layername><provider>ogr</provider><datasource>./track.shp|layername=Track</datasource></maplayer>
 <maplayer><layername>底图影像</layername><provider>gdal</provider><datasource>./sample.tif</datasource></maplayer>
 <maplayer><layername>网络图层</layername><provider>wms</provider><datasource>WMS;url=https://localhost/wms;layers=probe;styles=;format=image/png;crs=EPSG:4326</datasource></maplayer>
 <maplayer><layername>丢失层</layername><provider>ogr</provider><datasource>./missing.geojson</datasource></maplayer>

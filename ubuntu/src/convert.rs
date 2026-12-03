@@ -83,6 +83,8 @@ pub struct Loaded {
     pub payload: String,
     pub path: String,
     pub note: Option<String>,
+    /// QGIS 工程层的图层树可见性（R44 增强）；单文件恒 true。
+    pub checked: bool,
 }
 
 /// 打开产物：矢量喂内核 `__onKmlensFile`，栅格由宿主挂 L.imageOverlay / L.tileLayer，
@@ -154,12 +156,12 @@ fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) ->
 fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
     match l.provider.as_str() {
         "ogr" => {
-            let p = qgis::resolve_path(&l.datasource, base)?;
+            let p = qgis::resolve_path(&l.path, base)?;
             let display = format!("{}.geojson", l.name);
-            Ok(Product::Vector(load_ogr(&p, &display)?))
+            Ok(Product::Vector(load_ogr(&p, &display, l.checked)?))
         }
         "gdal" => {
-            let p = qgis::resolve_path(&l.datasource, base)?;
+            let p = qgis::resolve_path(&l.path, base)?;
             let fname = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let layer = match route(&fname) {
                 Some(Route::Tiff) => raster::load_geotiff(&p)?,
@@ -176,14 +178,14 @@ fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
             let p = qgis::parse_delimitedtext(&l.datasource)
                 .ok_or_else(|| format!("暫不支援的資料源：{}", l.datasource))?;
             let display = format!("{}.geojson", l.name);
-            Ok(Product::Vector(load_ogr(&p, &display)?))
+            Ok(Product::Vector(load_ogr(&p, &display, l.checked)?))
         }
         other => Err(format!("暫不支援提供程序 {other}")),
     }
 }
 
 /// 按源文件扩展名路由的矢量层加载（QGIS ogr 层用），内核显示名由 display 指定。
-fn load_ogr(path: &Path, display: &str) -> Result<Loaded, String> {
+fn load_ogr(path: &Path, display: &str, checked: bool) -> Result<Loaded, String> {
     let fname = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -191,6 +193,7 @@ fn load_ogr(path: &Path, display: &str) -> Result<Loaded, String> {
     let r = route(&fname).ok_or_else(|| format!("暫不支援的矢量格式：{fname}"))?;
     let mut loaded = load_routed(path, &fname, r)?;
     loaded.name = display.to_string();
+    loaded.checked = checked;
     Ok(loaded)
 }
 
@@ -202,12 +205,12 @@ fn load_routed(path: &Path, name: &str, r: Route) -> Result<Loaded, String> {
             let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
             let (text, charset) = decode_text(&bytes);
             let note = note_charset(name, charset);
-            Ok(Loaded { name: name.to_string(), payload: text, path: path_str, note })
+            Ok(Loaded { name: name.to_string(), payload: text, path: path_str, note, checked: true })
         }
         Route::Kmz => {
             let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
             let (_, text) = extract_kmz(&bytes)?;
-            Ok(Loaded { name: name.to_string(), payload: text, path: path_str, note: None })
+            Ok(Loaded { name: name.to_string(), payload: text, path: path_str, note: None, checked: true })
         }
         Route::WktWrap => {
             let bytes = std::fs::read(path).map_err(|e| format!("无法读取 {name}：{e}"))?;
@@ -219,6 +222,7 @@ fn load_routed(path: &Path, name: &str, r: Route) -> Result<Loaded, String> {
                 payload: r2.payload,
                 path: path_str,
                 note,
+                checked: true,
             })
         }
         Route::Gdal { csv_opts } => {
@@ -229,6 +233,7 @@ fn load_routed(path: &Path, name: &str, r: Route) -> Result<Loaded, String> {
                 payload: r2.payload,
                 path: path_str,
                 note,
+                checked: true,
             })
         }
         Route::Tiff | Route::Mbtiles | Route::Qgis { .. } => {

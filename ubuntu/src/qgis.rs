@@ -12,7 +12,15 @@ use std::path::{Path, PathBuf};
 pub struct QgsLayer {
     pub name: String,
     pub provider: String,
+    /// 原始 datasource（WMS/delimitedtext 解析仍需原串）。
     pub datasource: String,
+    /// 清洗后的本地路径（已剥 `|key=value` 子层参数、`file://` URI 已解码）。
+    pub path: PathBuf,
+    /// ogr 子层名（`|layername=` 的值），信息性字段（内核全量读 KML，不做子层过滤）。
+    #[allow(dead_code)]
+    pub sublayer: Option<String>,
+    /// layer-tree-layer 的 checked 属性（QGIS 图层树可见性，缺省 true）。
+    pub checked: bool,
 }
 
 /// 读工程 XML：.qgz 先解包取首个 .qgs 条目，.qgs 直读。
@@ -45,10 +53,28 @@ pub fn read_project(path: &Path, zipped: bool) -> Result<String, String> {
     Ok(text)
 }
 
-/// 扫出全部 `<maplayer>` 块的 layername / provider / datasource。
-/// 仅提取纯文本子元素；空 datasource 的层（如内嵌 grouping）跳过。
+/// 扫出全部 `<maplayer>` 块，按 `<layer-tree-layer>` 的显示顺序排列并取 checked。
+/// R44 修复：datasource 经 clean_datasource 清洗（剥 `|key=value` 子层参数、`file://`
+/// URI 解码——QGIS 对 KML 等多子层容器恒记子层名，原实现拿整串找文件必失败）；
+/// 增强：层序与可见性取自图层树（QGIS 显示顺序的权威来源），无 tree 项的 maplayer 附尾。
 pub fn parse_layers(xml: &str) -> Vec<QgsLayer> {
-    let mut out = Vec::new();
+    /* 1. 图层树顺序与可见性：按文档顺序扫 <layer-tree-layer ...> 首个 '>' 内的属性 */
+    let mut tree_order: Vec<(String, bool)> = Vec::new(); // (id, checked)
+    let mut rest = xml;
+    while let Some(rel) = rest.find("<layer-tree-layer") {
+        let after = &rest[rel..];
+        let Some(gt) = after.find('>') else { break };
+        let attrs = &after[..gt];
+        let id = xml_attr(attrs, "id").unwrap_or_default();
+        let checked = xml_attr(attrs, "checked").map(|v| v != "false").unwrap_or(true);
+        if !id.is_empty() {
+            tree_order.push((id, checked));
+        }
+        rest = &after[gt..];
+    }
+    /* 2. maplayer 块：id / layername / provider / datasource */
+    let mut by_id: Vec<(String, RawLayer)> = Vec::new();
+    let mut tail: Vec<RawLayer> = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find("<maplayer") {
         let after = &rest[start..];
@@ -63,9 +89,97 @@ pub fn parse_layers(xml: &str) -> Vec<QgsLayer> {
         let name = tag(block, "layername")
             .map(|s| decode_entities(&s))
             .unwrap_or_else(|| "圖層".to_string());
-        out.push(QgsLayer { name, provider: provider.trim().to_ascii_lowercase(), datasource: datasource.trim().to_string() });
+        let id = tag(block, "id").map(|s| decode_entities(&s)).unwrap_or_default();
+        let raw = RawLayer { name, provider, datasource };
+        if id.is_empty() {
+            tail.push(raw);
+        } else {
+            by_id.push((id, raw));
+        }
     }
-    out
+    /* 3. 组装：tree 顺序优先（id 匹配），未上树的附尾保持原顺序 */
+    let mut out = Vec::new();
+    let mut used: Vec<bool> = vec![false; by_id.len()];
+    for (tid, checked) in &tree_order {
+        if let Some(pos) = by_id.iter().position(|(id, _)| id == tid) {
+            used[pos] = true;
+            out.push((by_id[pos].1.clone(), *checked));
+        }
+    }
+    for (i, (_, raw)) in by_id.iter().enumerate() {
+        if !used[i] {
+            out.push((raw.clone(), true));
+        }
+    }
+    for raw in tail {
+        out.push((raw, true));
+    }
+    /* 4. 清洗 datasource */
+    out.into_iter()
+        .map(|(raw, checked)| {
+            let (path, sublayer) = clean_datasource(&raw.datasource);
+            QgsLayer { name: raw.name, provider: raw.provider.trim().to_ascii_lowercase(), datasource: raw.datasource.clone(), path, sublayer, checked }
+        })
+        .collect()
+}
+
+/// maplayer 原始字段（清洗前）。
+#[derive(Debug, Clone)]
+struct RawLayer {
+    name: String,
+    provider: String,
+    datasource: String,
+}
+
+/// 取 XML 标签属性值（双/单引号）。
+fn xml_attr(attrs: &str, name: &str) -> Option<String> {
+    let needle = format!("{name}=");
+    let pos = attrs.find(&needle)? + needle.len();
+    let rest = &attrs[pos..];
+    let (q, body) = match rest.chars().next()? {
+        '"' => ('"', &rest[1..]),
+        '\'' => ('\'', &rest[1..]),
+        _ => return None,
+    };
+    let end = body.find(q)?;
+    Some(body[..end].to_string())
+}
+
+/// R44：OGR datasource 清洗——剥 `|key=value` 子层参数、`file://` URI 解码为本地路径。
+/// QGIS 对 KML/GML 等多子层容器恒记 `|layername=子层名`（可能连 `|geometrytype=`/`|subset=`）。
+pub fn clean_datasource(ds: &str) -> (PathBuf, Option<String>) {
+    let ds = ds.trim();
+    if let Some(rest) = ds.strip_prefix("file://") {
+        /* file:///path/x.kml|layername=Points → path 段找 '?' 截断后 percent-decode */
+        let (raw_path, params) = match rest.find('|') {
+            Some(p) => (&rest[..p], Some(&rest[p + 1..])),
+            None => (rest, None),
+        };
+        let path_end = raw_path.find(['?', '&']).unwrap_or(raw_path.len());
+        let path = PathBuf::from(percent_decode(&raw_path[..path_end]));
+        (path, sublayer_of(params.unwrap_or("")))
+    } else {
+        let (raw_path, params) = match ds.find('|') {
+            Some(p) => (&ds[..p], Some(&ds[p + 1..])),
+            None => (ds, None),
+        };
+        (PathBuf::from(raw_path.trim()), sublayer_of(params.unwrap_or("")))
+    }
+}
+
+/// 从 `|` 后参数段取 layername。
+fn sublayer_of(params: &str) -> Option<String> {
+    params
+        .split('|')
+        .find_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            if k.trim().eq_ignore_ascii_case("layername") {
+                Some(v.trim().to_string())
+            } else {
+                None
+            }
+        })
+        .filter(|s| !s.is_empty())
 }
 
 /// 解析 WMS datasource：`WMS;url=...;layers=...;styles=...;format=...;crs=...`。
@@ -103,26 +217,25 @@ pub fn parse_delimitedtext(ds: &str) -> Option<PathBuf> {
     Some(PathBuf::from(percent_decode(raw)))
 }
 
-/// 路径解码：resolve 之前还原 XML 实体已做，这里处理 QGIS 存储的 `./` 前缀与空格。
-pub fn resolve_path(ds: &str, base: &Path) -> Result<PathBuf, String> {
-    let ds = ds.trim();
-    if ds.contains("://") {
-        return Err(format!("遠端資料源暫不支援：{ds}"));
+/// 解析清洗后的本地路径：绝对直用，相对基于工程目录。找不到报错。
+/// R44：入参已是 clean_datasource 的产物（无 `|` 参数、无 file:// 前缀）。
+pub fn resolve_path(path: &Path, base: &Path) -> Result<PathBuf, String> {
+    let s = path.to_string_lossy();
+    if s.contains("://") {
+        return Err(format!("遠端資料源暫不支援：{s}"));
     }
-    let p = Path::new(ds);
-    let candidate = if p.is_absolute() {
-        p.to_path_buf()
+    let candidate = if path.is_absolute() {
+        path.to_path_buf()
     } else {
-        base.join(p)
+        base.join(path)
     };
     if candidate.exists() {
         return Ok(candidate);
     }
-    let raw = PathBuf::from(ds);
-    if raw.exists() {
-        return Ok(raw);
+    if path.exists() {
+        return Ok(path.to_path_buf());
     }
-    Err(format!("找不到圖層數據：{ds}"))
+    Err(format!("找不到圖層數據：{s}"))
 }
 
 fn percent_decode(s: &str) -> String {
@@ -228,8 +341,65 @@ mod tests {
         assert_eq!(layers[0].name, "标记点");
         assert_eq!(layers[0].provider, "ogr");
         assert_eq!(layers[0].datasource, "./mark.shp");
+        assert_eq!(layers[0].path, PathBuf::from("./mark.shp"));
+        assert_eq!(layers[0].checked, true);
         assert_eq!(layers[1].provider, "gdal");
         assert_eq!(layers[2].datasource, "WMS;url=https://example.com/wms;layers=abc;styles=;format=image/png;crs=EPSG:4326");
+    }
+
+    #[test]
+    fn parse_layers_tree_order_and_checked() {
+        /* R44 增强：layer-tree-layer 是显示顺序与可见性的权威来源；
+           tree 顺序（b→a）与 maplayer 文档顺序（a→b）刻意相反 */
+        let xml = r#"<layer-tree-group>
+<layer-tree-layer id="id-b" source="../other/b.kml|layername=Points" checked="false" expanded="true"/>
+<layer-tree-layer id="id-a" source="./a.kml|layername=Markers" checked="true"/>
+</layer-tree-group>
+<projectlayers>
+<maplayer>
+  <id>id-a</id>
+  <layername>A</layername>
+  <datasource>./a.kml|layername=Markers</datasource>
+  <provider>ogr</provider>
+</maplayer>
+<maplayer>
+  <id>id-b</id>
+  <layername>B</layername>
+  <datasource>../other/b.kml|layername=Points</datasource>
+  <provider>ogr</provider>
+</maplayer>
+</projectlayers>"#;
+        let layers = parse_layers(xml);
+        assert_eq!(layers.len(), 2);
+        assert_eq!(layers[0].name, "B", "tree 順序應為 B 在前");
+        assert_eq!(layers[0].checked, false);
+        assert_eq!(layers[0].path, PathBuf::from("../other/b.kml"));
+        assert_eq!(layers[0].sublayer.as_deref(), Some("Points"));
+        assert_eq!(layers[1].name, "A");
+        assert_eq!(layers[1].checked, true);
+        assert_eq!(layers[1].sublayer.as_deref(), Some("Markers"));
+    }
+
+    #[test]
+    fn clean_datasource_strips_pipe_params() {
+        let (p, sub) = clean_datasource("/data/x.kml|layername=Points|geometrytype=Point");
+        assert_eq!(p, PathBuf::from("/data/x.kml"));
+        assert_eq!(sub.as_deref(), Some("Points"));
+        let (p, sub) = clean_datasource("/data/plain.kml");
+        assert_eq!(p, PathBuf::from("/data/plain.kml"));
+        assert!(sub.is_none());
+        let (p, sub) = clean_datasource("  /data/space.kml|layername=  ");
+        assert_eq!(p, PathBuf::from("/data/space.kml"));
+        assert!(sub.is_none(), "空 layername 不算子層");
+    }
+
+    #[test]
+    fn clean_datasource_file_uri() {
+        let (p, sub) = clean_datasource("file:///home/u/my%20dir/x.kml|layername=站點");
+        assert_eq!(p, PathBuf::from("/home/u/my dir/x.kml"));
+        assert_eq!(sub.as_deref(), Some("站點"));
+        let (p, _) = clean_datasource("file:///home/u/x.csv?type=csv&detectTypes=yes");
+        assert_eq!(p, PathBuf::from("/home/u/x.csv"));
     }
 
     #[test]
@@ -272,9 +442,9 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("kmlens-qgis-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         std::fs::write(tmp.join("l.geojson"), "{}").unwrap();
-        let got = resolve_path("./l.geojson", &tmp).unwrap();
-        assert_eq!(got, tmp.join("l.geojson"));
-        assert!(resolve_path("./missing.geojson", &tmp).is_err());
+        let got = resolve_path(Path::new("./l.geojson"), &tmp).unwrap();
+        assert_eq!(got, tmp.join("./l.geojson").canonicalize().unwrap_or(tmp.join("./l.geojson")));
+        assert!(resolve_path(Path::new("./missing.geojson"), &tmp).is_err());
         std::fs::remove_dir_all(&tmp).ok();
     }
 }

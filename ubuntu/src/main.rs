@@ -273,6 +273,26 @@ fn build_ui(app: &gtk::Application) {
         }
     }
 
+    // KMLENS_QGIS=<qgz/qgs 绝对路径>：R44 工程链路探针——convert::load_file QGIS 分支
+    // → Product::Multi → deliver_multi 合并挂载全链路（跨目录层解析/层序/可见性）
+    if let Ok(p) = std::env::var("KMLENS_QGIS") {
+        if !p.is_empty() {
+            let pb = PathBuf::from(&p);
+            if pb.is_file() {
+                eprintln!("[kmlens] KMLENS_QGIS 工程链路探针：{p}");
+                std::thread::spawn(move || {
+                    let res = convert::load_file(&pb);
+                    glib::MainContext::default().invoke(move || match res {
+                        Ok(product) => deliver_product(product, false),
+                        Err(e) => eprintln!("[kmlens] KMLENS_QGIS 失败：{e}"),
+                    });
+                });
+            } else {
+                eprintln!("[kmlens] KMLENS_QGIS 文件不存在：{p}");
+            }
+        }
+    }
+
     // 截图模式（KMLENS_SHOT=<png 绝对路径>）：喂入渲染完成后截可视区存 PNG 再退出，
     // 供 README/软件中心使用（本机无 xwd/grim，GNOME 截图 DBus 被会话安全层拒绝）；
     // KMLENS_SIDEBAR=1 时先展开图层侧栏再截图（验证侧栏让位布局用）
@@ -837,20 +857,64 @@ fn deliver_product(product: convert::Product, persist: bool) {
                 recents::record(&path, &stem);
                 refresh_recents();
             }
-            for item in items {
-                deliver_product(item, false);
-            }
-            // 递归 items 会覆盖 CURRENT：恢复为工程主路径（刷新 = 重读工程整体重放）
-            let stem = Path::new(&path)
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            record_current(&path, &stem);
+            deliver_multi(&path, &items);
             if let Some(n) = note {
                 toast(&n);
             }
         }
     }
+}
+
+/// R44：QGIS 工程 Multi 产物单次注入——矢量层合成 `__onKmlensMulti` 多文档合并挂载
+/// （内核 mountDocs：各层根挂虚拟根下，一次建树/时间轴/fitAll；checked=false 层不建层），
+/// 栅格/WMS 层即时 mount_raster（叠加通道，与矢量互不干扰）。
+/// 侧车 notes 权威序：工程侧车（`<proj>.notes.json`）优先，无则合并子文档侧车
+/// （合并后保存写工程侧车；子文档侧车文件保留但不再读取）。
+/// 单次 evaluateJavascript 注入保时序（与 deliver 同款约定）。
+fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
+    let mut docs: Vec<String> = Vec::new();
+    let mut merged_notes: Vec<serde_json::Value> = Vec::new();
+    for item in items {
+        match item {
+            convert::Product::Vector(loaded) => {
+                if let Some(s) = read_sidecar_notes(&loaded.path) {
+                    if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&s) {
+                        merged_notes.extend(arr);
+                    }
+                }
+                docs.push(format!(
+                    "{{name:{},text:{},checked:{}}}",
+                    codec::json_quote(&loaded.name),
+                    codec::json_quote(&loaded.payload),
+                    loaded.checked
+                ));
+            }
+            convert::Product::Raster { name, layer, path, .. } => {
+                record_current(path, name);
+                mount_raster(name, layer);
+            }
+            convert::Product::Multi { .. } => {} /* 嵌套工程不存在，容错忽略 */
+        }
+    }
+    let stem = Path::new(proj_path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !docs.is_empty() {
+        let sidecar_lit = match read_sidecar_notes(proj_path) {
+            Some(s) => s,
+            None => serde_json::to_string(&merged_notes).unwrap_or_else(|_| "[]".to_string()),
+        };
+        push_js(format!(
+            "window.__kmlensSidecarNotes = {}; window.__onKmlensMulti([{}], {})",
+            sidecar_lit,
+            docs.join(","),
+            codec::json_quote(&stem)
+        ));
+    }
+    // 恢复 CURRENT 为工程主路径（saveNotes 写工程侧车；🔄 重读工程整体重放）
+    record_current(proj_path, &stem);
+    probe_kernel_state();
 }
 
 /// L2 栅格挂载：直接调页面主世界的 L.imageOverlay / L.tileLayer（内核零改动）。
@@ -950,11 +1014,15 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
         || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3"))
-        || std::env::var("KMLENS_EXT").as_deref() == Ok("1") { 6500 } else { 3000 };
+        || std::env::var("KMLENS_EXT").as_deref() == Ok("1")
+        || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
                 "JSON.stringify({nodes: (typeof nodes!=='undefined')?nodes.length:-1, \
+                 built: (typeof feats!=='undefined'&&feats)?feats.filter(function(f){return !!f.fg;}).length:-1, \
+                 rootKids: (typeof root!=='undefined'&&root)?root.children.length:-1, \
+                 docKey: (typeof window.__kmlensDocKey!=='undefined')?window.__kmlensDocKey:null, \
                  hasTime: (typeof hasTime!=='undefined')?hasTime:null, \
                  mapReady: (typeof map!=='undefined')&&map!==null, \
                  overlays: Object.keys(window.__kmlensOverlays||{}).length, \

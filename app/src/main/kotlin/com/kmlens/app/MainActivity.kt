@@ -24,6 +24,9 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import com.kmlens.domain.CsvConverter
@@ -157,9 +160,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 深色主题打磨（R3）：系统栏随内核底色
-        window.statusBarColor = 0xFF0D1117.toInt()
-        window.navigationBarColor = 0xFF0D1117.toInt()
+        // 深色主題打磨（R3）；R35 改 edge-to-edge：系統欄透明，內容繪入狀態欄底下，
+        // 側欄經內核 3k 補償規則（html.kmlens-edge）延伸至狀態欄且圖標原位
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -180,6 +187,19 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this)
         setContentView(webView)
+
+        // R35：insets 橋——狀態欄/導航條/鍵盤高度（CSS px）推給內核 __kmlensSetInset；
+        // 旋轉/分屏/鍵盤彈出時系統重派 insets 自動重推。鍵盤可見時 bottom 取 ime 與導航條較大者，
+        // 內核 body padding-bottom 抬升時間軸條保輸入框可見
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val density = resources.displayMetrics.density
+            val top = (bars.top / density).toInt()
+            val bottom = (maxOf(bars.bottom, ime.bottom) / density).toInt()
+            pushJs("__kmlensSetInset($top,$bottom)")
+            insets
+        }
 
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true

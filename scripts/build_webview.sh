@@ -2439,6 +2439,18 @@ window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
 };
 window.__onKmlensFile = function(name, text){""", '3j-0')
 
+# 3k-0) edge-to-edge insets 入口樁：真實現在 32 節接管後套用最後一次參數
+#       （insets 是狀態而非事件，樁僅記錄；onPageFinished 可能早於主腳本尾段，同 3j-0 教訓）
+rep("""window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
+  (window.__kmlensMbtilesQueue = window.__kmlensMbtilesQueue || []).push([name, url, bounds, minzoom, maxzoom]);
+};""",
+"""window.__kmlensSetInset = function(top, bottom){
+  window.__kmlensSetInsetArgs = [top, bottom];
+};
+window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
+  (window.__kmlensMbtilesQueue = window.__kmlensMbtilesQueue || []).push([name, url, bounds, minzoom, maxzoom]);
+};""", '3k-0')
+
 # ===== R34：左側圖標豎列（WMS / MBTiles）+ WMS 對話框 + MBTiles 疊層 + 觸屏雙指旋轉 =====
 
 # 3j-1) 左側居中豎列圖標欄 CSS（錨 3g-4 引入的 zoombox off 樣式）
@@ -2446,7 +2458,17 @@ rep("""  #zoombox button.off{opacity:.45}""", """  #zoombox button.off{opacity:.
   /* 3j（R34）：左側居中豎列圖標欄（WMS / MBTiles） */
   #leftbar{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:8px}
   #leftbar button{width:34px;height:34px;border-radius:9px;border:1px solid #30363d;background:rgba(22,27,34,.8);color:#c9d1d9;cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
-  #leftbar button:hover{border-color:#3d7ef0;color:#fff}""", '3j-1')
+  #leftbar button:hover{border-color:#3d7ef0;color:#fff}
+  /* 3k（R35）：Android edge-to-edge —— 側欄延伸至狀態欄、圖標原位補償
+     （html.kmlens-edge 類由宿主 insets 橋啟用；桌面 WebKitGTK 無類注入，零回歸）
+     頂部不避讓：#main 頂到屏幕頂（地圖繪入狀態欄底下），側欄 top:0 貼頂擴展；
+     底部經 body padding-bottom 避讓導航條/鍵盤，shotbox 相對 #main 底邊自動原位 */
+  html.kmlens-edge body{padding-bottom:var(--kmlens-bottom,0px)}
+  html.kmlens-edge #side{top:0}
+  html.kmlens-edge .sidehd{padding-top:calc(22px + var(--kmlens-top,0px))}
+  html.kmlens-edge #zoombox{top:calc(12px + var(--kmlens-top,0px))}
+  html.kmlens-edge #bmwrap{top:calc(12px + var(--kmlens-top,0px))}
+  html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}""", '3k-1')
 
 # 3j-2) leftbar HTML（shotbox 行後追加，不動 shotbox 行本身——R22 校驗正則依賴其原樣）
 rep("""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
@@ -2569,6 +2591,32 @@ rep("""
 </script>
 </body>""", '3j-5')
 
+# 3k-2) edge-to-edge insets 接管：狀態欄/導航條/鍵盤高度進 CSS 變量，html.kmlens-edge 啟用補償
+#       （插在 3j-5 尾段，腳本尾段執行時接管；3k-0 樁記錄的最後參數在此套用）
+rep("""  $('mbtbtn').onclick = e => {
+    e.stopPropagation();
+    if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();
+  };""",
+"""  /* 3k（R35）：edge-to-edge insets 接管——宿主 insets 橋調用；樁記錄的最後參數套用 */
+  window.__kmlensSetInset = function(top, bottom){
+    try {
+      const d = document.documentElement;
+      d.style.setProperty('--kmlens-top', (top || 0) + 'px');
+      d.style.setProperty('--kmlens-bottom', (bottom || 0) + 'px');
+      if ((top || 0) > 0 || (bottom || 0) > 0) d.classList.add('kmlens-edge');
+      else d.classList.remove('kmlens-edge');
+    } catch(e){}
+  };
+  if (window.__kmlensSetInsetArgs){
+    const a = window.__kmlensSetInsetArgs;
+    window.__kmlensSetInset(a[0], a[1]);
+    delete window.__kmlensSetInsetArgs;
+  }
+  $('mbtbtn').onclick = e => {
+    e.stopPropagation();
+    if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();
+  };""", '3k-2')
+
 # 3j-6) 33 節：觸屏雙指旋轉（兩指角度差 → bearing；不 preventDefault，捏合縮放並行）
 rep("""
 </script>
@@ -2654,6 +2702,19 @@ missing34 = [m for m in [r'id="leftbar"', r'id="wmsbtn"', r'id="mbtbtn"', r'id="
                          r'__kmlensHostFed = true']
              if not re.search(m, t)]
 if missing34: raise SystemExit('R34 左列/WMS/MBTiles/旋轉補丁缺失: ' + ', '.join(missing34))
+
+# R35：edge-to-edge insets 補償（樁+接管各一份，CSS 補償規則齊備）
+missing35 = [m for m in [r'__kmlensSetInset', r'__kmlensSetInsetArgs', r'kmlens-edge',
+                         r'--kmlens-top', r'--kmlens-bottom',
+                         r'html\.kmlens-edge #side\{top:0\}',
+                         r'html\.kmlens-edge \.sidehd\{padding-top:calc\(22px',
+                         r'html\.kmlens-edge #zoombox\{top:calc\(12px',
+                         r'html\.kmlens-edge #bmwrap\{top:calc\(12px',
+                         r'html\.kmlens-edge #leftbar\{top:calc\(50%',
+                         r'html\.kmlens-edge body\{padding-bottom'] if re.search(m, t) is None]
+if missing35: raise SystemExit('R35 edge-to-edge 補丁缺失: ' + ', '.join(missing35))
+if len(re.findall(r'window\.__kmlensSetInset = function', t)) != 2:
+    raise SystemExit('R35：__kmlensSetInset 樁+接管應恰好各一份')
 if len(re.findall(r'__kmlensHostFed = true', t)) != 2:
     raise SystemExit('R34：hostFed 計數異常（應為 2：__onKmlensFile + __kmlensMbtiles）')
 if re.search(r'touchmove', t) and not re.search(r"\{passive:true\}", t):

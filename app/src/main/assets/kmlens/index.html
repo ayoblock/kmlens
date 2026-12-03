@@ -306,6 +306,16 @@
   #leftbar{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:8px}
   #leftbar button{width:34px;height:34px;border-radius:9px;border:1px solid #30363d;background:rgba(22,27,34,.8);color:#c9d1d9;cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
   #leftbar button:hover{border-color:#3d7ef0;color:#fff}
+  /* 3k（R35）：Android edge-to-edge —— 側欄延伸至狀態欄、圖標原位補償
+     （html.kmlens-edge 類由宿主 insets 橋啟用；桌面 WebKitGTK 無類注入，零回歸）
+     頂部不避讓：#main 頂到屏幕頂（地圖繪入狀態欄底下），側欄 top:0 貼頂擴展；
+     底部經 body padding-bottom 避讓導航條/鍵盤，shotbox 相對 #main 底邊自動原位 */
+  html.kmlens-edge body{padding-bottom:var(--kmlens-bottom,0px)}
+  html.kmlens-edge #side{top:0}
+  html.kmlens-edge .sidehd{padding-top:calc(22px + var(--kmlens-top,0px))}
+  html.kmlens-edge #zoombox{top:calc(12px + var(--kmlens-top,0px))}
+  html.kmlens-edge #bmwrap{top:calc(12px + var(--kmlens-top,0px))}
+  html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}
   #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
@@ -2264,6 +2274,9 @@ window.addEventListener('orientationchange', relayout);
 
 /* ===================== 19. Kmlens 原生桥（R2） ===================== */
 /* 3j（R34）：MBTiles 入口隊列樁（真實現在 32 節接管並 drain） */
+window.__kmlensSetInset = function(top, bottom){
+  window.__kmlensSetInsetArgs = [top, bottom];
+};
 window.__kmlensMbtiles = function(name, url, bounds, minzoom, maxzoom){
   (window.__kmlensMbtilesQueue = window.__kmlensMbtilesQueue || []).push([name, url, bounds, minzoom, maxzoom]);
 };
@@ -3367,6 +3380,21 @@ $('notesave').onclick = e => {
   (window.__kmlensMbtilesQueue || []).forEach(function(a){
     window.__kmlensMbtiles(a[0], a[1], a[2], a[3], a[4]);
   });
+  /* 3k（R35）：edge-to-edge insets 接管——宿主 insets 橋調用；樁記錄的最後參數套用 */
+  window.__kmlensSetInset = function(top, bottom){
+    try {
+      const d = document.documentElement;
+      d.style.setProperty('--kmlens-top', (top || 0) + 'px');
+      d.style.setProperty('--kmlens-bottom', (bottom || 0) + 'px');
+      if ((top || 0) > 0 || (bottom || 0) > 0) d.classList.add('kmlens-edge');
+      else d.classList.remove('kmlens-edge');
+    } catch(e){}
+  };
+  if (window.__kmlensSetInsetArgs){
+    const a = window.__kmlensSetInsetArgs;
+    window.__kmlensSetInset(a[0], a[1]);
+    delete window.__kmlensSetInsetArgs;
+  }
   $('mbtbtn').onclick = e => {
     e.stopPropagation();
     if (window.KmlensHost && window.KmlensHost.pickFile) window.KmlensHost.pickFile();

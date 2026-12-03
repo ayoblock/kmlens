@@ -70,7 +70,7 @@ bash gradlew testDebugUnitTest coverageGate lintRelease verifyReleaseBudget stag
 bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 ```
 
-`scripts/env.sh` 自动探测本机 Android 环境：优先 `~/Downloads/android`（SDK + JDK 21 + Gradle 缓存），否则回退 Windows D 盘路径。图标资产如需重建：`bash scripts/make_icons.sh`（依赖 Python Pillow）。
+`scripts/env.sh` 自动探测本机 Android 环境（SDK + JDK 21 + Gradle 缓存）。图标资产如需重建：`bash scripts/make_icons.sh`（依赖 Python Pillow）。
 
 ## 技术栈
 
@@ -81,11 +81,8 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 | 文档 | 内容 |
 |---|---|
 | [docs/KANBAN.md](docs/KANBAN.md) | **权威看板**：逐轮变更流水账（版本对、门禁数据、验证边界、产物哈希） |
-| [docs/00-立项书.md](docs/00-立项书.md) | 立项背景与可行性评估（已归档） |
 | [docs/01-工程文档.md](docs/01-工程文档.md) | 模块划分、门禁体系、产物表 |
 | [docs/02-实现文档.md](docs/02-实现文档.md) | 内核与桥接实现要点 |
-| [docs/03-决策文档.md](docs/03-决策文档.md) | D1–D19 决策登记 |
-| [docs/04-R9格式扩展方案.md](docs/04-R9格式扩展方案.md) | R9 格式扩展设计依据与实施偏差（已归档） |
 
 ## License
 

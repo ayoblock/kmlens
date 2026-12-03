@@ -42,11 +42,14 @@
 adb install -r kmlens-release-<版本>.apk
 ```
 
-桌面版（Linux）：
+桌面版（Linux，Debian/Ubuntu 系）一键安装：
 
 ```bash
-sudo apt install ./kmlens_<版本>_amd64.deb
+curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/scripts/install.sh | sh
 ```
+
+> 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com sh`（镜像需同时代理 github.com 与 api.github.com）。
+> 指定版本：`KMLENS_VERSION=0.19.1`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
 
 ## 构建
 

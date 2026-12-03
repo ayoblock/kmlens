@@ -120,7 +120,7 @@ pub fn load_file(path: &Path) -> Result<Product, String> {
             let layer = raster::load_mbtiles(path)?;
             Ok(Product::Raster { name: file_stem(&name), layer, path: path_str, note: None })
         }
-        Route::Qgis { zipped } => load_qgis_project(path, zipped, &name, path_str),
+        Route::Qgis { zipped } => load_qgis_project(path, zipped, &name, path_str, &QgisLoadOpts::from_env()),
         _ => Ok(Product::Vector(load_routed(path, &name, r)?)),
     }
 }
@@ -129,7 +129,41 @@ pub fn load_file(path: &Path) -> Result<Product, String> {
 /// R44b：真实工程一文件多子层（QGIS 对 KML/GPKG 按子层各记一个 maplayer，
 /// reming.qgz 210 个 KML 子层实际仅 11 个文件）——ogr 层按清洗后路径去重，
 /// 同文件只读一次（内核全量读该文件，子层信息不丢失），checked 取「任一子层可见」。
-fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) -> Result<Product, String> {
+/// QGZ 载入选项（R45：默认只载数据层，网络底图跳过；开关见 from_env）。
+#[derive(Debug, Clone)]
+pub struct QgisLoadOpts {
+    /// 载入网络底图层（WMS / XYZ）。默认 false：内核自带 7 底图按钮覆盖此需求，
+    /// R45 评估实证 QGZ 网络底图挂载不可见（ming 29 层）且浪费瓦片请求。
+    pub basemap: bool,
+    /// 本地栅格（gdal）大小阈值（字节）：超过跳过并提示，0 = 不限。
+    /// 默认 50MB——reming 381MB GeoTIFF 全量解码 31.5s 期间零反馈，观感=打不开。
+    pub raster_max_bytes: u64,
+}
+
+impl Default for QgisLoadOpts {
+    fn default() -> Self {
+        QgisLoadOpts { basemap: false, raster_max_bytes: 50 * 1024 * 1024 }
+    }
+}
+
+impl QgisLoadOpts {
+    /// 环境变量：KMLENS_QGIS_BASEMAP=1 开启网络底图载入；
+    /// KMLENS_QGIS_RASTER_MAX=<MB> 调整栅格阈值（0 不限）。
+    pub fn from_env() -> Self {
+        let mut o = Self::default();
+        if std::env::var("KMLENS_QGIS_BASEMAP").as_deref() == Ok("1") {
+            o.basemap = true;
+        }
+        if let Ok(v) = std::env::var("KMLENS_QGIS_RASTER_MAX") {
+            if let Ok(mb) = v.trim().parse::<u64>() {
+                o.raster_max_bytes = mb.saturating_mul(1024 * 1024);
+            }
+        }
+        o
+    }
+}
+
+fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String, opts: &QgisLoadOpts) -> Result<Product, String> {
     let xml = qgis::read_project(path, zipped)?;
     let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
     let layers = qgis::parse_layers(&xml);
@@ -138,8 +172,14 @@ fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) ->
     }
     let mut items: Vec<Product> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
+    let mut basemap_skipped: usize = 0;
     let mut seen: std::collections::HashMap<PathBuf, usize> = std::collections::HashMap::new();
     for l in &layers {
+        /* R45：WMS/XYZ 网络底图默认跳过（basemap 开关开启才载入） */
+        if l.provider == "wms" && !opts.basemap {
+            basemap_skipped += 1;
+            continue;
+        }
         if l.provider == "ogr" {
             if let Some(&idx) = seen.get(&l.path) {
                 /* 同文件多子层：checked 任一可见即显示；首层名已定，跳过重复读取 */
@@ -151,7 +191,7 @@ fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) ->
                 continue;
             }
         }
-        match resolve_qgis_layer(l, &base) {
+        match resolve_qgis_layer(l, &base, opts) {
             Ok(p) => {
                 if l.provider == "ogr" {
                     seen.insert(l.path.clone(), items.len());
@@ -170,16 +210,22 @@ fn load_qgis_project(path: &Path, zipped: bool, name: &str, path_str: String) ->
     } else {
         errors.join("；")
     };
-    let note = if errors.is_empty() {
-        Some(format!("已載入 {} / {} 層", items.len(), layers.len()))
+    let mut note = if errors.is_empty() {
+        format!("已載入 {} / {} 層", items.len(), layers.len())
     } else {
-        Some(format!("已載入 {} / {} 層；未載入：{}", items.len(), layers.len(), err_note))
+        format!("已載入 {} / {} 層；未載入：{}", items.len(), layers.len(), err_note)
     };
-    Ok(Product::Multi { path: path_str, items, note })
+    if basemap_skipped > 0 {
+        note.push_str(&format!(
+            "；網絡底圖 {} 層未載入（KMLENS_QGIS_BASEMAP=1 開啟，或用底欄按鈕切換內置底圖）",
+            basemap_skipped
+        ));
+    }
+    Ok(Product::Multi { path: path_str, items, note: Some(note) })
 }
 
 /// 单个 QGIS 图层 → Product（矢量 / 栅格 / WMS / delimitedtext）。
-fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
+fn resolve_qgis_layer(l: &QgsLayer, base: &Path, opts: &QgisLoadOpts) -> Result<Product, String> {
     match l.provider.as_str() {
         "ogr" => {
             let p = qgis::resolve_path(&l.path, base)?;
@@ -191,6 +237,18 @@ fn resolve_qgis_layer(l: &QgsLayer, base: &Path) -> Result<Product, String> {
         }
         "gdal" => {
             let p = qgis::resolve_path(&l.path, base)?;
+            /* R45：大栅格阈值——全量解码耗时与体积线性相关（381MB tif 31.5s），超限跳过 */
+            if opts.raster_max_bytes > 0 {
+                if let Ok(m) = std::fs::metadata(&p) {
+                    if m.len() > opts.raster_max_bytes {
+                        let mb = m.len() as f64 / 1048576.0;
+                        let cap = opts.raster_max_bytes as f64 / 1048576.0;
+                        let mb_s = if mb >= 1.0 { format!("{mb:.0}") } else { format!("{mb:.1}") };
+                        let cap_s = if cap >= 1.0 { format!("{cap:.0}") } else { format!("{cap:.1}") };
+                        return Err(format!("柵格 {mb_s}MB 超過 {cap_s}MB 閾值（KMLENS_QGIS_RASTER_MAX=<MB> 調整）"));
+                    }
+                }
+            }
             let fname = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let layer = match route(&fname) {
                 Some(Route::Tiff) => raster::load_geotiff(&p)?,
@@ -605,6 +663,62 @@ mod tests {
                     panic!("應為 Vector");
                 }
                 assert!(note.unwrap().starts_with("已載入 1 / 2 層"));
+            }
+            other => panic!("應為 Multi"),
+        }
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn qgis_basemap_toggle_and_raster_threshold() {
+        /* R45：QGZ 默认只载数据层——WMS/XYZ 网络底图跳过并在 note 计数；
+           KMLENS_QGIS_BASEMAP=1 开启后载入；gdal 阈值超限跳过 */
+        let tmp = std::env::temp_dir().join(format!("kmlens-basemap-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let qgs = r#"<qgis><projectlayers>
+<maplayer><id>i1</id><layername>點</layername><provider>ogr</provider><datasource>DS_OGR</datasource></maplayer>
+<maplayer><id>i2</id><layername>網絡</layername><provider>wms</provider><datasource>WMS;url=https://example.com/wms;layers=probe;styles=;format=image/png;crs=EPSG:4326</datasource></maplayer>
+<maplayer><id>i3</id><layername>大柵格</layername><provider>gdal</provider><datasource>DS_BIG</datasource></maplayer>
+</projectlayers></qgis>"#;
+        let kml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>t</name>
+<Placemark><name>P1</name><Point><coordinates>114.0,22.5,0</coordinates></Point></Placemark>
+</Document></kml>"#;
+        std::fs::write(tmp.join("a.kml"), kml).unwrap();
+        std::fs::write(tmp.join("big.tif"), vec![0u8; 2048]).unwrap();
+        let qgs_p = tmp.join("p.qgs");
+        let qgs2 = qgs.replace("DS_OGR", "DS_OGR").replace("DS_BIG", "DS_BIG");
+        /* 路径在 XML 里原样替换为绝对路径 */
+        let qgs2 = qgs2.replace("DS_OGR", &tmp.join("a.kml").to_string_lossy());
+        let qgs2 = qgs2.replace("DS_BIG", &tmp.join("big.tif").to_string_lossy());
+        std::fs::write(&qgs_p, qgs2).unwrap();
+
+        /* 默认：底图跳过 + 大栅格（阈值压到 1KB 测试）跳过 */
+        let opts = QgisLoadOpts { basemap: false, raster_max_bytes: 1024 }; /* 2048B > 1KB */
+        match load_qgis_project(&qgs_p, false, "p.qgs", String::new(), &opts).unwrap() {
+            Product::Multi { items, note, .. } => {
+                let kinds: Vec<&str> = items.iter().map(|i| match i {
+                    Product::Vector(_) => "vector",
+                    Product::Raster { .. } => "raster",
+                    Product::Multi { .. } => "multi",
+                }).collect();
+                assert_eq!(kinds, vec!["vector"], "僅剩數據矢量層");
+                let n = note.unwrap();
+                assert!(n.contains("已載入 1 / 3 層"), "note={n}");
+                assert!(n.contains("網絡底圖 1 層未載入"), "note={n}");
+                assert!(n.contains("超過") && n.contains("閾值"), "note={n}");
+            }
+            other => panic!("應為 Multi"),
+        }
+
+        /* 开关开启 + 阈值 0 不限：WMS 载入、栅格保留 */
+        let opts2 = QgisLoadOpts { basemap: true, raster_max_bytes: 0 };
+        match load_qgis_project(&qgs_p, false, "p.qgs", String::new(), &opts2).unwrap() {
+            Product::Multi { items, note, .. } => {
+                /* 2 = ogr + wms（big.tif 非法 tif 由 gdalwarp 報錯，與本測試無關） */
+                assert_eq!(items.len(), 2, "底圖開啟應載 WMS");
+                let n = note.unwrap();
+                assert!(!n.contains("網絡底圖"), "note={n}");
             }
             other => panic!("應為 Multi"),
         }

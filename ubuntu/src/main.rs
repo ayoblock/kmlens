@@ -1029,7 +1029,9 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
         || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3"))
         || std::env::var("KMLENS_EXT").as_deref() == Ok("1")
-        || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) { 6500 } else { 3000 };
+        || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) {
+            std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
+        } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(

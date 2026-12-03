@@ -210,8 +210,18 @@ check sample.wkt merge
 
 check_summary sample.tif image 'assert d["url"].startswith("kmlens://raster/"); assert d["bounds"][0][0] < d["bounds"][1][0];'
 check_summary sample.mbtiles tiles 'assert d["url"].startswith("kmlens://mbtiles/"); assert d["maxZoom"] == 10;'
-check_summary sample.qgs multi 'assert len(d["items"]) == 4, d; kinds=sorted(i["kind"] for i in d["items"]); assert kinds == ["image","vector","vector","wms"], kinds;'
-check_summary sample.qgz multi 'assert len(d["items"]) == 4, d; kinds=sorted(i["kind"] for i in d["items"]); assert kinds == ["image","vector","vector","wms"], kinds;'
+check_summary sample.qgs multi 'assert len(d["items"]) == 3, d; kinds=sorted(i["kind"] for i in d["items"]); assert kinds == ["image","vector","vector"], kinds;'
+# R45：默认只载数据层（wms 底图跳过；image 保留）
+check_summary sample.qgz multi 'assert len(d["items"]) == 3, d; kinds=sorted(i["kind"] for i in d["items"]); assert kinds == ["image","vector","vector"], kinds;'
+# R45：底图开关——KMLENS_QGIS_BASEMAP=1 时 WMS 载入
+KMLENS_QGIS_BASEMAP=1 "$BIN" --convert "$OUT/sample.qgz" > "$OUT/sample.qgz.bm.out.json" 2>/dev/null
+python3 -c "
+import json,sys
+d = json.load(open(sys.argv[1]))
+kinds = sorted(i['kind'] for i in d['items'])
+assert kinds == ['image','vector','vector','wms'], kinds
+assert '網絡底圖' not in (d.get('note') or ''), d.get('note')
+" "$OUT/sample.qgz.bm.out.json" && echo "  PASS  sample.qgz 底图开关（KMLENS_QGIS_BASEMAP=1 → 含 wms）" && pass=$((pass+1)) || { echo "  FAIL  sample.qgz 底图开关"; fail=$((fail+1)); }
 
 echo ""
 echo "结果：$pass 通过 / $fail 失败（数据在 $OUT）"

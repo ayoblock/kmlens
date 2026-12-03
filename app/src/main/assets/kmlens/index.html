@@ -356,7 +356,8 @@
   #wmsdlg button.wgo{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap}
   #wmsdlg button.wgo:hover{border-color:#3d7ef0;color:#fff}
   #wmstip{margin-top:8px;font-size:12px;color:#8b949e}
-  #extdlg{position:relative;width:min(92vw,340px);max-height:78vh;overflow:auto}
+  #extmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:center;justify-content:center}
+  #extdlg{position:relative;width:min(92vw,340px);max-height:78vh;overflow:auto;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
   #extx{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0}
   #extx:hover{border-color:#3d7ef0;color:#fff}
   #extdlg .ettl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
@@ -364,13 +365,9 @@
   #extdlg .elb{flex:0 0 34px;font-size:12.5px;color:#8b949e}
   #extdlg code.ev{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;padding:6px 9px;font-size:12.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #extdlg code.ev:hover{border-color:#3d7ef0;color:#fff}
-  #extdlg .ettl2{font-size:12.5px;color:#8b949e;margin:10px 0 6px}
-  #extdlg .egrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  #extdlg .ecell{display:flex;flex-direction:column;gap:2px}
-  #extdlg .ecell span{font-size:11px;color:#8b949e}
-  #extdlg .ecell code{font-size:12px;color:#c9d1d9;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:5px 8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #extdlg .ecell code:hover{border-color:#3d7ef0;color:#fff}
-  #extdlg button.ecopy{margin-top:10px;width:100%;background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 12px;cursor:pointer;font-size:12.5px}
+  #extdlg .ettl2{font-size:12.5px;color:#8b949e;margin:12px 0 8px}
+  #extdlg .ewrap{display:flex;justify-content:flex-end;margin-top:8px}
+  #extdlg button.ecopy{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap}
   #extdlg button.ecopy:hover{border-color:#3d7ef0;color:#fff}
   #exttip{margin-top:8px;font-size:12px;color:#3fb950}
   #shotbtn{display:none}
@@ -613,14 +610,13 @@
   <div class="erow"><span class="elb">南</span><code class="ev" id="exts">—</code></div>
   <div class="erow"><span class="elb">西</span><code class="ev" id="extw">—</code></div>
   <div class="erow"><span class="elb">東</span><code class="ev" id="exte">—</code></div>
-  <div class="ettl2">四角（旋轉後螢幕角點，緯度,經度）</div>
-  <div class="egrid">
-    <div class="ecell"><span>西北</span><code id="extnw">—</code></div>
-    <div class="ecell"><span>東北</span><code id="extne">—</code></div>
-    <div class="ecell"><span>西南</span><code id="extsw">—</code></div>
-    <div class="ecell"><span>東南</span><code id="extse">—</code></div>
-  </div>
-  <button id="extcopy" type="button" class="ecopy">複製 N,S,W,E</button>
+  <div class="ewrap"><button id="extcopyn" type="button" class="ecopy">複製 N,S,W,E</button></div>
+  <div class="ettl2">四角（旋轉後螢幕角點，緯度,經度）——順序 NW,NE,SW,SE</div>
+  <div class="erow"><span class="elb">西北</span><code class="ev" id="extnw">—</code></div>
+  <div class="erow"><span class="elb">東北</span><code class="ev" id="extne">—</code></div>
+  <div class="erow"><span class="elb">西南</span><code class="ev" id="extsw">—</code></div>
+  <div class="erow"><span class="elb">東南</span><code class="ev" id="extse">—</code></div>
+  <div class="ewrap"><button id="extcopyc" type="button" class="ecopy">複製四角</button></div>
   <div id="exttip" hidden></div>
 </div></div>
 
@@ -3478,10 +3474,11 @@ $('notesave').onclick = e => {
     $('extsw').textContent = fmt(sw.lat) + ',' + fmt(sw.lng);
     $('extse').textContent = fmt(se.lat) + ',' + fmt(se.lng);
     window.__kmlensExtCsv = [n, s, w, e].map(fmt).join(',');
+    window.__kmlensExtCsvC = [nw, ne, sw, se].map(p => fmt(p.lat) + ',' + fmt(p.lng)).join(',');
     return window.__kmlensExtCsv;
   }
   function copyText(s, okMsg){
-    const done = () => { const t = $('exttip'); t.textContent = okMsg + s; t.hidden = false; };
+    const done = () => { const t = $('exttip'); t.textContent = okMsg; t.hidden = false; };
     const fallback = () => {
       const ta = document.createElement('textarea');
       ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -3503,9 +3500,14 @@ $('notesave').onclick = e => {
   $('extbtn').addEventListener('click', e => { e.stopPropagation(); openExt(); });
   $('extx').addEventListener('click', closeExt);
   $('extmask').addEventListener('mousedown', e => { if (e.target === $('extmask')) closeExt(); });
-  $('extcopy').addEventListener('click', () => {
+  $('extcopyn').addEventListener('click', () => {
     if (!ready()) return;
     copyText(fill(), '已複製 N,S,W,E：');
+  });
+  $('extcopyc').addEventListener('click', () => {
+    if (!ready()) return;
+    fill();
+    copyText(window.__kmlensExtCsvC, '已複製四角 NW,NE,SW,SE：');
   });
   /* 單值點擊複製（data 源為 textContent，避免額外狀態） */
   ['extn','exts','extw','exte','extnw','extne','extsw','extse'].forEach(id => {

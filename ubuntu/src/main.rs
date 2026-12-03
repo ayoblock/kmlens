@@ -398,10 +398,14 @@ fn build_ui(app: &gtk::Application) {
                       var b0 = csv0.split(','), b1 = csv45.split(','); \
                       var grown = (parseFloat(b1[0]) > parseFloat(b0[0])) && (parseFloat(b1[2]) < parseFloat(b0[2])); \
                       window.__kmlensExtLog.push('grown:' + grown + ':nw:' + document.getElementById('extnw').textContent); \
-                      document.getElementById('extcopy').click(); \
+                      document.getElementById('extcopyn').click(); \
                       setTimeout(function(){ \
-                        window.__kmlensExtLog.push('tip:' + document.getElementById('exttip').textContent.slice(0, 24)); \
-                        window.__kmlensExtReady = shown && grown; \
+                        window.__kmlensExtLog.push('tipN:' + document.getElementById('exttip').textContent.slice(0, 24)); \
+                        document.getElementById('extcopyc').click(); \
+                        setTimeout(function(){ \
+                          window.__kmlensExtLog.push('tipC:' + document.getElementById('exttip').textContent.slice(0, 24)); \
+                          window.__kmlensExtReady = shown && grown; \
+                        }, 400); \
                       }, 400); \
                     }, 500); \
                   }, 400); \
@@ -872,9 +876,10 @@ fn probe_kernel_state() {
                    return { ready: window.__kmlensPdiagReady === true, \
                             log: window.__kmlensPdiagLog || null }; })(), \
                  ext: (function(){ \
-                   var csv = null; try { csv = window.__kmlensExtCsv || null; } catch(e) {} \
+                   var csv = null, csvC = null; \
+                   try { csv = window.__kmlensExtCsv || null; csvC = window.__kmlensExtCsvC || null; } catch(e) {} \
                    return { hidden: document.getElementById('extmask') ? document.getElementById('extmask').hidden : null, \
-                            csv: csv, \
+                            csv: csv, csvC: csvC, \
                             ready: window.__kmlensExtReady === true, \
                             log: window.__kmlensExtLog || null }; })(), \
                  bear: (function(){ \

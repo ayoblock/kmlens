@@ -2676,6 +2676,9 @@ rep("""
 
 # 3m-1) CSS（復用 WMS 對話框視覺風格）
 rep("""  #wmstip{margin-top:8px;font-size:12px;color:#8b949e}""", """  #wmstip{margin-top:8px;font-size:12px;color:#8b949e}
+  /* R42b：作者 display:flex 會壓過 UA 的 [hidden]{display:none}（特異性 1,0,0 > 0,1,0），
+     導致 mask 類彈窗默認打開且 hidden=true 關不掉——全局 !important 規則一次性修正所有彈窗 */
+  [hidden]{display:none!important}
   #extmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8800;display:flex;align-items:center;justify-content:center}
   #extdlg{position:relative;width:min(92vw,340px);max-height:78vh;overflow:auto;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
   #extx{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0}

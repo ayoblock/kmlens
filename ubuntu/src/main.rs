@@ -384,13 +384,15 @@ fn build_ui(app: &gtk::Application) {
               if (!(typeof map !== 'undefined' && map && typeof window.__kmlensExtFill === 'function')) { return setTimeout(w, 120); } \
               setTimeout(function(){ \
                 try { \
+                  var disp = function(id){ var el = document.getElementById(id); return el ? getComputedStyle(el).display : null; }; \
+                  window.__kmlensExtLog.push('init:' + disp('extmask')); \
                   map.setView([22.55, 114.06], 11); \
                   setTimeout(function(){ \
                     var csv0 = window.__kmlensExtFill(); \
                     document.getElementById('extbtn').click(); \
                     var shown = !document.getElementById('extmask').hidden; \
                     var n0 = document.getElementById('extn').textContent; \
-                    window.__kmlensExtLog.push('open:' + shown + ':n:' + n0 + ':csv:' + csv0); \
+                    window.__kmlensExtLog.push('open:' + shown + ':n:' + n0 + ':disp:' + disp('extmask') + ':csv:' + csv0); \
                     map.setBearing(45); \
                     setTimeout(function(){ \
                       var csv45 = window.__kmlensExtFill(); \
@@ -404,7 +406,11 @@ fn build_ui(app: &gtk::Application) {
                         document.getElementById('extcopyc').click(); \
                         setTimeout(function(){ \
                           window.__kmlensExtLog.push('tipC:' + document.getElementById('exttip').textContent.slice(0, 24)); \
-                          window.__kmlensExtReady = shown && grown; \
+                          document.getElementById('extx').click(); \
+                          setTimeout(function(){ \
+                            window.__kmlensExtLog.push('closed:' + disp('extmask')); \
+                            window.__kmlensExtReady = shown && grown && disp('extmask') === 'none'; \
+                          }, 300); \
                         }, 400); \
                       }, 400); \
                     }, 500); \

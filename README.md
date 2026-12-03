@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.7.2` / 桌面 `0.20.1`。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.7.2` / 桌面 `0.20.2`。
 
 **Android**（1.7.2，720×1600 真机）
 
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | ![主界面](docs/screenshots/screenshot-android-home.webp) | ![图层树](docs/screenshots/screenshot-android-layers.webp) | ![要素弹窗](docs/screenshots/screenshot-android-popup.webp) | ![轨迹回放](docs/screenshots/screenshot-android-playback.webp) |
 
-**Desktop**（0.20.1，GTK4）
+**Desktop**（0.20.2，GTK4）
 
 | 主界面（侧栏 + 底图行） | 坐标/地名搜索 |
 |---|---|
@@ -57,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/scripts/instal
 ```
 
 > 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com sh`（镜像需同时代理 github.com 与 api.github.com）。
-> 指定版本：`KMLENS_VERSION=0.20.1`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
+> 指定版本：`KMLENS_VERSION=0.20.2`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
 
 ## 构建
 

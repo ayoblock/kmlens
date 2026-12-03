@@ -2883,6 +2883,10 @@ missing42 = [m for m in [r'id="extbtn"', r'id="extmask"', r'id="extcopyn"', r'id
                          r"e\.key === 'Escape' && !\$\('extmask'\)\.hidden"]
              if not re.search(m, t)]
 if missing42: raise SystemExit('R42 視窗四至補丁缺失: ' + ', '.join(missing42))
+# 彈窗紀律（知識庫 android-webview.md）：全局 [hidden] 規則必須在位——display:flex 類 mask
+# 沒有它會默認打開且關不掉；新建 mask 元素禁止繞過此規則
+if re.search(r'\[hidden\]\{display:none!important\}', t) is None:
+    raise SystemExit('彈窗紀律：全局 [hidden]{display:none!important} 規則缺失（mask 類彈窗將默認打開且關不掉）')
 
 # R37：「全期」固定預設應已整體移除（按鈕 + PRESETS.all，兩端共享）
 if re.search(r'data-preset="all"', t) or re.search(r"all\s*:\s*\{min:-2000", t) or '全期' in t:

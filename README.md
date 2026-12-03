@@ -7,9 +7,17 @@
 
 支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.7.2` / 桌面 `0.19.1`。
 
+**Android**（1.7.2，720×1600 真机）
+
 | 主界面 | 图层树 | 要素弹窗 | 轨迹回放 |
 |---|---|---|---|
-| ![主界面](docs/screenshots/screenshot-map.webp) | ![图层树](docs/screenshots/screenshot-layers.webp) | ![要素弹窗](docs/screenshots/screenshot-popup.webp) | ![轨迹回放](docs/screenshots/screenshot-playback.webp) |
+| ![主界面](docs/screenshots/screenshot-android-home.webp) | ![图层树](docs/screenshots/screenshot-android-layers.webp) | ![要素弹窗](docs/screenshots/screenshot-android-popup.webp) | ![轨迹回放](docs/screenshots/screenshot-android-playback.webp) |
+
+**Desktop**（0.19.1，GTK4）
+
+| 主界面（侧栏 + 底图行） | 坐标/地名搜索 |
+|---|---|
+| ![桌面主界面](docs/screenshots/screenshot-desktop-main.webp) | ![桌面搜索](docs/screenshots/screenshot-desktop-search.webp) |
 
 ## 功能
 

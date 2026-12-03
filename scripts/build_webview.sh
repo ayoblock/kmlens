@@ -2794,7 +2794,68 @@ rep("""
 </script>
 </body>""", '3m-4')
 
+# ===== R43：拖放打开（GTK DropTarget 宿主侧）+ 解析器全局污染修复（3n）=====
+# 3n 根因：parseKml/parseGeoJSON 裸赋值全局 feats（无局部声明），newNode 推全局 nodes——
+# 宿主链（CLI/最近文件/拖放）mount 完成后，init 的 fetchDefault parseData 后到（await
+# leaflet 脚本期间宿主喂入先行），裸赋值把全局 feats 换成未构建数组、nodes 追加幽灵节点：
+# 要素列表/时间轴/搜索指向幽灵数据、树多出空文件夹（概率性，取决于脚本加载与宿主喂入次序）。
+# R28 只跳过了第二次 mount，未防住解析器的全局副作用。拖放属宿主链，必须先修此竞态。
+rep("""  feats = [];
+  const rt = newNode(rootName, null);""", """  var feats = [];   /* 3n：局部化——解析器不得改写全局 feats */
+  const rt = newNode(rootName, null);""", '3n-1')
+
+rep("""  feats = [];
+  const rt = newNode(j.name || fname || 'GeoJSON', null);""", """  var feats = [];   /* 3n：局部化——解析器不得改写全局 feats */
+  const rt = newNode(j.name || fname || 'GeoJSON', null);""", '3n-2')
+
+rep("""  if (parent) parent.children.push(n);
+  nodes.push(n);
+  return n;""", """  if (parent) parent.children.push(n);
+  /* 3n：不再推全局 nodes——mount 的 collect 从 root 重建；解析器经 collectTreeNodes 返回 */
+  return n;""", '3n-3')
+
+rep("""/* ---------- 5.2 KML 解析 ---------- */""", """/* 3n：解析器返回節點列表的即時收集（替代全局 nodes 依賴） */
+function collectTreeNodes(rt){
+  const out = [rt];
+  (function w(n){ n.children.forEach(c => { out.push(c); w(c); }); })(rt);
+  return out;
+}
+
+/* ---------- 5.2 KML 解析 ---------- */""", '3n-4')
+
+rep("""  return {
+    name: fname || rootName,
+    root: rt, feats, nodes,
+    hasTime: timeCount > 0,
+    skipped
+  };""", """  return {
+    name: fname || rootName,
+    root: rt, feats, nodes: collectTreeNodes(rt),
+    hasTime: timeCount > 0,
+    skipped
+  };""", '3n-5')
+
+rep("""  return {
+    name: fname || rt.name,
+    root: rt, feats, nodes,
+    hasTime: timeCount > 0,
+    skipped: j.features.length - feats.length
+  };""", """  return {
+    name: fname || rt.name,
+    root: rt, feats, nodes: collectTreeNodes(rt),
+    hasTime: timeCount > 0,
+    skipped: j.features.length - feats.length
+  };""", '3n-6')
+
 # 校验
+# R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文仅剩 clearAll 一处
+bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
+if len(bare_feats) != 1:
+    raise SystemExit('3n：全局 feats 裸赋值应为 1 处（clearAll），实际 %d' % len(bare_feats))
+if re.search(r'nodes\.push\(n\);\s*\n\s*return n;', t):
+    raise SystemExit('3n：newNode 仍在推全局 nodes')
+if 'function collectTreeNodes' not in t:
+    raise SystemExit('3n：collectTreeNodes 定义缺失')
 leftover = re.findall(r"https://(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'\"]*\.(?:js|css)", t)
 if leftover:
     raise SystemExit('仍有 %d 处 CDN js/css 引用未替换' % len(leftover))

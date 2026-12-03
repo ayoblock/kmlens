@@ -934,8 +934,15 @@ function newNode(name, parent){
     leavesEl: null
   };
   if (parent) parent.children.push(n);
-  nodes.push(n);
+  /* 3n：不再推全局 nodes——mount 的 collect 从 root 重建；解析器经 collectTreeNodes 返回 */
   return n;
+}
+
+/* 3n：解析器返回節點列表的即時收集（替代全局 nodes 依賴） */
+function collectTreeNodes(rt){
+  const out = [rt];
+  (function w(n){ n.children.forEach(c => { out.push(c); w(c); }); })(rt);
+  return out;
 }
 
 /* ---------- 5.2 KML 解析 ---------- */
@@ -1194,7 +1201,7 @@ function parseKml(txt, fname){
     rootName = K.txt(topDocs[0], 'name') || 'KML';
   }
 
-  feats = [];
+  var feats = [];   /* 3n：局部化——解析器不得改写全局 feats */
   const rt = newNode(rootName, null);
 
   let skipped = 0;
@@ -1232,7 +1239,7 @@ function parseKml(txt, fname){
 
   return {
     name: fname || rootName,
-    root: rt, feats, nodes,
+    root: rt, feats, nodes: collectTreeNodes(rt),
     hasTime: timeCount > 0,
     skipped
   };
@@ -1286,7 +1293,7 @@ function parseGeoJSON(j, fname){
   if (j.type !== 'FeatureCollection' || !Array.isArray(j.features))
     throw new Error('不是 FeatureCollection');
 
-  feats = [];
+  var feats = [];   /* 3n：局部化——解析器不得改写全局 feats */
   const rt = newNode(j.name || fname || 'GeoJSON', null);
   const groupNodes = new Map();
 
@@ -1321,7 +1328,7 @@ function parseGeoJSON(j, fname){
   const timeCount = feats.filter(f => f.tb != null).length;
   return {
     name: fname || rt.name,
-    root: rt, feats, nodes,
+    root: rt, feats, nodes: collectTreeNodes(rt),
     hasTime: timeCount > 0,
     skipped: j.features.length - feats.length
   };

@@ -25,6 +25,7 @@ mod raster;
 mod recents;
 mod settings;
 
+use gtk::gdk;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
@@ -182,12 +183,95 @@ fn build_ui(app: &gtk::Application) {
     );
     ucm.add_script(&script);
 
+    // R43：拖放打开——WebView 上挂 DropTarget（text/uri-list）。WebKit 内建 drop 目标
+    // （拖 uri-list 会导航到 file://）与本目标竞争同一控件：本目标用 CAPTURE 阶段先于
+    // WebKit 的 BUBBLE 阶段拿到 drop，接受文件后返回 true 阻断；非文件（纯文本等）返回
+    // false 交回 WebKit 正常处理。GDK 内建反序列化器支持 text/uri-list → GdkFileList。
+    let drop_formats = gdk::ContentFormatsBuilder::new()
+        .add_type(gdk::FileList::static_type())
+        .add_type(glib::Type::STRING)
+        .add_mime_type("text/uri-list")
+        .add_mime_type("text/plain;charset=utf-8")
+        .build();
+    // formats 為 construct-only 屬性（gtk4-rs 無 set_formats），用 builder 建構：
+    // GdkFileList（GDK 內建 text/uri-list 反序列化目標）+ STRING 兜底 + 兩種 MIME。
+    let drop = gtk::DropTarget::builder()
+        .formats(&drop_formats)
+        .actions(gdk::DragAction::COPY)
+        .build();
+    drop.set_propagation_phase(gtk::PropagationPhase::Capture);
+    drop.connect_drop(|_, value, _, _| {
+        // 首选 GdkFileList（文件管理器拖放的 text/uri-list 会反序列化为此类型）；
+        // 纯文本拖放（部分应用只提供 text/plain）兜底手工解析 uri-list。
+        let paths = if let Ok(fl) = value.get::<gdk::FileList>() {
+            fl.files().iter().filter_map(|f| f.path()).collect::<Vec<_>>()
+        } else if let Ok(s) = value.get::<String>() {
+            parse_uri_list(&s)
+        } else {
+            Vec::new()
+        };
+        let accepted = !paths.is_empty();
+        if accepted {
+            eprintln!("[kmlens] 拖放 {} 个文件", paths.len());
+            open_dropped_paths(&paths);
+        }
+        accepted
+    });
+    webview.add_controller(drop);
+
     webview.load_uri(KERNEL_ENTRY);
+    // R43：内核 JS 控制台转发（探针/排查用——mount 中途异常不会体现在内核状态里，
+    // FIT 假阴性 built:0 的定位依赖这里；DocumentStart 注入错误陷阱，正式运行不注入）
+    if std::env::var("KMLENS_PROBE").is_ok() {
+        let errtrap = webkit6::UserScript::new(
+            "window.__kmlensErrs=[];\
+             window.addEventListener('error',function(e){\
+               try{window.__kmlensErrs.push((e.message||'error')+':'+(e.lineno||0))}catch(_){}}\
+             );\
+             window.addEventListener('unhandledrejection',function(e){\
+               try{window.__kmlensErrs.push('rej:'+(e.reason&&e.reason.message||e.reason))}catch(_){}}\
+             );\
+             window.__kmlensTrace=[];\
+             (function w(){ \
+               if (typeof mount !== 'function' || typeof __onKmlensFile !== 'function'){ return setTimeout(w, 5); } \
+               var om = mount, of = __onKmlensFile, ob = null, oa = null, obf = null; \
+               try { ob = buildCheckedFolders; } catch(_){} \
+               try { oa = applyTime; } catch(_){} \
+               try { obf = buildFeature; } catch(_){} \
+               mount = function(p){ try{window.__kmlensTrace.push('mount:'+p.feats.length)}catch(_){} return om(p); }; \
+               __onKmlensFile = function(n,x){ try{window.__kmlensTrace.push('feed:'+n)}catch(_){} return of(n,x); }; \
+               if (ob) { buildCheckedFolders = function(){ try{var sh=feats?feats.map(function(f){return f.shown?1:0}).join(''):'';var ck=nodes?nodes.filter(function(n){return n.parent}).map(function(n){return n.checked?1:0}).join(''):'';window.__kmlensTrace.push('bcf:sh:'+sh+':ck:'+ck+':y:'+year)}catch(_){} return ob(); }; } \
+               if (oa) { applyTime = function(y){ var r = oa(y); try{window.__kmlensTrace.push('at:'+y+':sh:'+(feats?feats.map(function(f){return f.shown?1:0}).join(''):''))}catch(_){} return r; }; } \
+               if (obf) { buildFeature = function(f){ var r; try{ var nf = (f.pendingEl && f.pendingEl.children) ? f.pendingEl.children.length : -1; window.__kmlensTrace.push('bf:'+f.name+':kids:'+nf+':sh:'+f.shown+':ck:'+f.folder.checked); }catch(_){} r = obf(f); try{ window.__kmlensTrace.push('bfR:'+(r?'fg':'null')); }catch(_){} return r; }; } \
+             })();",
+            UserContentInjectedFrames::AllFrames,
+            UserScriptInjectionTime::Start,
+            &[],
+            &[],
+        );
+        ucm.add_script(&errtrap);
+    }
+
     webview.connect_load_changed(|_, ev| {
         if ev == LoadEvent::Finished {
             flush_pending();
         }
     });
+
+    // KMLENS_DROP=<文件绝对路径>：R43 拖放链路验证——GTK 无法程序化合成真实 DnD 事件，
+    // 此探针直接调拖放共用入口 open_dropped_paths（与真实拖放同一函数），验证
+    // open_path_main → deliver（含侧车注入）全链路；配 KMLENS_PROBE=1 读数。
+    if let Ok(p) = std::env::var("KMLENS_DROP") {
+        if !p.is_empty() {
+            let pb = PathBuf::from(&p);
+            if pb.is_file() {
+                eprintln!("[kmlens] KMLENS_DROP 拖放链路探针：{p}");
+                open_dropped_paths(&[pb]);
+            } else {
+                eprintln!("[kmlens] KMLENS_DROP 文件不存在：{p}");
+            }
+        }
+    }
 
     // 截图模式（KMLENS_SHOT=<png 绝对路径>）：喂入渲染完成后截可视区存 PNG 再退出，
     // 供 README/软件中心使用（本机无 xwd/grim，GNOME 截图 DBus 被会话安全层拒绝）；
@@ -450,21 +534,34 @@ fn build_ui(app: &gtk::Application) {
 
     // KMLENS_FIT=1：R30 挂载可见性验证——<open>0</open> 折叠資料夾的要素也應构建並進入 fitAll 邊界
     // 配合 CLI 喂入含 <open>0</open> 資料夾的測試 KML（測點 22.541215,114.058391）
+    // R43 補：built 讀數改輪詢（每 300ms 最多 12 次）——R3 懶渲染建層晚於掛載完成時，
+    // 原單次 +500ms 讀數會在系統負載高時讀到 built:0 假陰性（A/B 對照 0.20.2 deb 同樣 1/3 綠）
     if std::env::var("KMLENS_FIT").as_deref() == Ok("1") {
         push_js("\
             window.__kmlensFitLog = []; \
             (function w(){ \
               if (!(typeof map !== 'undefined' && map && typeof feats !== 'undefined' && feats && feats.length > 0)) { return setTimeout(w, 120); } \
-              setTimeout(function(){ \
+              var tries = 0; \
+              (function r(){ \
                 try { \
                   var built = 0; feats.forEach(function(f){ if (f.fg) built++; }); \
+                  if (built < feats.length && tries < 12) { tries++; return setTimeout(r, 300); } \
                   var ll = L.latLng(22.541215, 114.058391); \
                   var inB = map.getBounds().contains(ll); \
                   var closed = document.querySelectorAll('#tree .tnode.closed').length; \
-                  window.__kmlensFitLog.push('total:' + feats.length + ':built:' + built + ':closed:' + closed + ':inBounds:' + inB); \
+                  var errs = (window.__kmlensErrs || []).slice(0, 5).join('|') || 'none'; \
+                  var layerN = (root && root.group) ? root.group.getLayers().length : -1; \
+                  var trace = (window.__kmlensTrace || []).join(' > ') || 'none'; \
+                  var diag = 'y:' + (typeof year !== 'undefined' ? year : '?') \
+                    + ':d:' + (typeof domain !== 'undefined' ? domain.min + '-' + domain.max : '?') \
+                    + ':ck:' + nodes.filter(function(n){ return n !== root; }).map(function(n){ return n.checked ? 1 : 0; }).join('') \
+                    + ':sh:' + feats.map(function(f){ return f.shown ? 1 : 0; }).join('') \
+                    + ':tb:' + feats.map(function(f){ return f.tb; }).join(',') \
+                    + ':layerN:' + layerN + ':trace:' + trace; \
+                  window.__kmlensFitLog.push('total:' + feats.length + ':built:' + built + ':closed:' + closed + ':inBounds:' + inB + ':tries:' + tries + ':errs:' + errs + ':' + diag); \
                   window.__kmlensFitReady = (built === feats.length) && inB; \
                 } catch(e) { window.__kmlensFitLog.push('err:' + e); window.__kmlensFitReady = false; } \
-              }, 500); \
+              })(); \
             })();".to_string());
     }
 
@@ -695,6 +792,25 @@ fn open_path_main(path: &Path, persist: bool) {
             Err(e) => toast(&e),
         });
     });
+}
+
+/// R43：解析拖放 uri-list（text/uri-list 格式：\r\n 分隔的 URI，# 开头为注释行）。
+/// 只取 file:// 本地路径（glib::filename_from_uri 负责 percent-decode 与 host 段处理），
+/// 非 file:// URI 忽略。
+fn parse_uri_list(text: &str) -> Vec<PathBuf> {
+    text.split('\n')
+        .map(|l| l.trim_end_matches('\r').trim())
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && l.starts_with("file://"))
+        .filter_map(|l| glib::filename_from_uri(l).ok().map(|(p, _)| p))
+        .collect()
+}
+
+/// R43：拖放/探针共用入口——按路径列表逐个走对话框同款打开链路
+/// （open_path_main → convert::load_file → deliver，含侧车标注注入与最近文件记录）。
+fn open_dropped_paths(paths: &[PathBuf]) {
+    for p in paths {
+        open_path_main(p, true);
+    }
 }
 
 fn deliver_product(product: convert::Product, persist: bool) {
@@ -1454,14 +1570,49 @@ mod tests_sidecar {
 }
 
 #[cfg(test)]
+mod tests_drop {
+    use super::parse_uri_list;
+    use std::path::PathBuf;
+
+    #[test]
+    fn single_and_multi() {
+        assert_eq!(
+            parse_uri_list("file:///tmp/a.kml\r\n"),
+            vec![PathBuf::from("/tmp/a.kml")]
+        );
+        assert_eq!(
+            parse_uri_list("file:///tmp/a.kml\r\nfile:///tmp/b.geojson\r\n"),
+            vec![PathBuf::from("/tmp/a.kml"), PathBuf::from("/tmp/b.geojson")]
+        );
+    }
+
+    #[test]
+    fn percent_decode_and_ignores() {
+        // percent-decode（中文文件名）
+        assert_eq!(
+            parse_uri_list("file:///tmp/%E6%B7%B1%E5%9C%B3.kml\r\n"),
+            vec![PathBuf::from("/tmp/深圳.kml")]
+        );
+        // 非 file:// URI、注释行、空行、纯文本拖放全部忽略
+        assert!(parse_uri_list("http://example.com/a.kml\r\n# comment\r\n\r\nhello").is_empty());
+    }
+
+    #[test]
+    fn malformed_uri_skipped() {
+        // 非法 URI（file:// 后无路径路径段）跳过不炸
+        let v = parse_uri_list("file://\r\nfile:///tmp/ok.kml\r\n");
+        assert_eq!(v, vec![PathBuf::from("/tmp/ok.kml")]);
+    }
+}
+
+#[cfg(test)]
 mod tests_capture {
     use super::{capture_exit_action, CaptureAction};
 
     #[test]
     fn exit_0_maps_to_synced() {
         assert_eq!(capture_exit_action(Some(0)), CaptureAction::Synced);
-    }
-    #[test]
+    }    #[test]
     fn exit_2_maps_to_silent() {
         assert_eq!(capture_exit_action(Some(2)), CaptureAction::Silent);
     }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>geomf_mixed</name>
+  <Folder>
+    <name>点要素</name>
+    <Placemark><name>点A</name><Point><coordinates>114.058,22.543</coordinates></Point></Placemark>
+    <Placemark><name>点B</name><Point><coordinates>114.062,22.547</coordinates></Point></Placemark>
+  </Folder>
+  <Folder>
+    <name>线要素</name>
+    <Placemark><name>线A</name><LineString><coordinates>114.050,22.540 114.055,22.545 114.060,22.542</coordinates></LineString></Placemark>
+    <Placemark><name>线B</name><LineString><coordinates>114.052,22.548 114.058,22.550</coordinates></LineString></Placemark>
+  </Folder>
+  <Folder>
+    <name>面要素</name>
+    <Placemark><name>面A</name><Polygon><outerBoundaryIs><LinearRing><coordinates>114.045,22.535 114.065,22.535 114.065,22.552 114.045,22.552 114.045,22.535</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>面B</name><Polygon><outerBoundaryIs><LinearRing><coordinates>114.048,22.538 114.058,22.538 114.058,22.546 114.048,22.546 114.048,22.538</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+  </Folder>
+</Document>
+</kml>

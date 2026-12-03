@@ -2931,6 +2931,60 @@ rep("""window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };""", "
 };
 window.__onKmlensCancel = function(){ STATUS('已取消選擇'); };""", '3o-2')
 
+# ===== R46：按類型過濾顯示（3p）=====
+# geomFilter 狀態（面/線/點三按鈕，勾選樹語義不變）+ applyTime 條件注入。
+# kind ∈ polygon/line/point/none（placemarkKind），'none' 無幾何本就不建層，恆放行；
+# 過濾走 applyTime 單點權威（f.shown），勾選補建（R30）與反選補建天然繼承；
+# 不持久化（docKey 漂移風險），fitAll/統計跟隨 shown 天然縮小範圍。
+# 3p-1) treebar 加三個類型開關（全折/全展旁）
+rep("""          <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
+        </div>""",
+"""          <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
+          <button id="gfpoly" class="gft" title="顯示/隱藏全部面（多邊形）要素（僅顯示過濾，不改勾選）">面</button>
+          <button id="gfline" class="gft" title="顯示/隱藏全部線要素（僅顯示過濾，不改勾選）">線</button>
+          <button id="gfpt" class="gft" title="顯示/隱藏全部點要素（僅顯示過濾，不改勾選）">點</button>
+        </div>""", '3p-1')
+
+# 3p-2) .gft 樣式：off 態半透明+虛線框
+rep("""  .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
+""",
+"""  .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
+  .treebar .gft{min-width:26px;text-align:center}
+  .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}
+""", '3p-2')
+
+# 3p-3) applyTime 條件注入——時間窗 && 類型過濾（'none' 不在表內恆放行）
+rep("""    const on = !hasTime || f.tb == null
+      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te));""",
+"""    const on = (!hasTime || f.tb == null
+      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te)))
+      && (typeof geomFilter === 'undefined' || geomFilter[f.kind] !== false);   /* 3p：類型過濾 */""", '3p-3')
+
+# 3p-4) 31 節：geomFilter 狀態 + 按鈕綁定（緊跟 29 節 tunfold 之後、R29 30 節之前，
+#        與 applyTime 同一 script 塊；init 為異步鏈，掛載必晚於本節執行）
+rep("""  saveFolds();
+};
+/* ===================== 30. 標註（R29） ===================== */""",
+"""  saveFolds();
+};
+
+/* ===================== 31. 類型過濾（R46） ===================== */
+var geomFilter = { polygon: true, line: true, point: true };
+function bindGeomFilter(id, kind){
+  const b = document.getElementById(id);
+  if (!b) return;
+  b.onclick = () => {
+    geomFilter[kind] = !geomFilter[kind];
+    b.classList.toggle('off', !geomFilter[kind]);
+    applyTime(year);   /* 單點權威重估 shown；重開過濾時未建層要素由 R30 補建路徑重建 */
+  };
+}
+bindGeomFilter('gfpoly', 'polygon');
+bindGeomFilter('gfline', 'line');
+bindGeomFilter('gfpt', 'point');
+
+/* ===================== 30. 標註（R29） ===================== */""", '3p-4')
+
 # 校验
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
@@ -3196,6 +3250,13 @@ if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m29.group(0), re.M) or re.sear
     raise SystemExit('R28：29 節存在頂層 L 引用')
 if not re.search(r"applyFolds\(\);\n  applyNotes\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
     raise SystemExit('R28：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處')
+# R46（3p）：類型過濾四件套 + applyTime 條件注入
+for pat in [r'id="gfpoly"', r'id="gfline"', r'id="gfpt"', r'function bindGeomFilter',
+            r'var geomFilter = \{ polygon: true, line: true, point: true \}',
+            r"geomFilter\[f\.kind\] !== false"]:
+    if not re.search(pat, t): raise SystemExit('R46 3p 類型過濾補丁缺失: ' + pat)
+if not re.search(r'31\. 類型過濾', t): raise SystemExit('R46：31 節缺失')
+if re.search(r'30\. 類型過濾', t): raise SystemExit('R46：節號 30 與 R29 標註衝突')
 # R9：格式扩展补丁校验
 for pat in [r'parseGeoJsonSeq', r'__onKmlensShapefile', r'gxTrack', r'propsTable',
             r'extendedData', r'iconHref', r'stroke: st\.outline !== false']:

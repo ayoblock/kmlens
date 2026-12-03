@@ -407,6 +407,35 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_GEOMF=1：R46 类型过滤探针——混合 fixture（2点/2线/2面）依次点 面→線→點 隱藏
+    // → 一次性全開恢復，斷言 applyTime 單點權威過濾與恢復（R30 補建路徑重建）；需配 KMLENS_DROP 喂 fixture。
+    if std::env::var("KMLENS_GEOMF").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensGeomLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof feats !== 'undefined' && feats && feats.length >= 6 && typeof geomFilter !== 'undefined')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                function snap(tag){ \
+                  var c = {polygon:0,line:0,point:0,other:0}, s = {polygon:0,line:0,point:0,other:0}; \
+                  feats.forEach(function(f){ var k = geomFilter[f.kind] !== undefined ? f.kind : 'other'; \
+                    c[k]++; if (f.shown) s[k]++; }); \
+                  var built = 0; feats.forEach(function(f){ if (f.fg) built++; }); \
+                  window.__kmlensGeomLog.push(tag + ':p' + s.polygon + '/' + c.polygon + ':l' + s.line + '/' + c.line + ':t' + s.point + '/' + c.point + ':b' + built); \
+                } \
+                try { \
+                  var bp = document.getElementById('gfpoly'), bl = document.getElementById('gfline'), bt = document.getElementById('gfpt'); \
+                  if (!bp || !bl || !bt) { window.__kmlensGeomLog.push('nobtn'); window.__kmlensGeomReady = true; return; } \
+                  snap('s0'); \
+                  bp.click(); snap('hideP'); \
+                  bl.click(); snap('hidePL'); \
+                  bt.click(); snap('hidePLT'); \
+                  bp.click(); bl.click(); bt.click(); snap('restore'); \
+                  window.__kmlensGeomReady = true; \
+                } catch(e) { window.__kmlensGeomLog.push('err:' + e); window.__kmlensGeomReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_NOTE=1：程序化打开标注对话框 → 填标题/描述 → 提交 → 断言 marker + localStorage + 桥调用
     //（验证 R29 标注全链路；captureNote 会真实写入本机 gscratchpad）
     if std::env::var("KMLENS_NOTE").as_deref() == Ok("1") {
@@ -1029,6 +1058,7 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
         || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3"))
         || std::env::var("KMLENS_EXT").as_deref() == Ok("1")
+        || std::env::var("KMLENS_GEOMF").as_deref() == Ok("1")
         || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) {
             std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
         } else { 3000 };
@@ -1113,7 +1143,12 @@ fn probe_kernel_state() {
                    return { dlgHidden: document.getElementById('notemask') ? document.getElementById('notemask').hidden : null, \
                             count: arr.length, markers: markers, \
                             first: arr.length ? { t: arr[0].title, lat: arr[0].lat, d: !!arr[0].desc } : null, \
-                            log: window.__kmlensNoteLog || null }; })()})",
+                            log: window.__kmlensNoteLog || null }; })(), \
+                 geom: (function(){ \
+                   var bp = document.getElementById('gfpoly'); \
+                   return { btn: !!bp, offP: bp ? bp.classList.contains('off') : null, \
+                            ready: window.__kmlensGeomReady === true, \
+                            log: window.__kmlensGeomLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,

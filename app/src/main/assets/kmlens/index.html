@@ -110,6 +110,8 @@
   .treebar button{background:rgba(255,255,255,.05);border:1px solid #30363d;color:#9aa4b2;
                   border-radius:5px;font-size:11px;padding:2px 8px;cursor:pointer;font-family:inherit}
   .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
+  .treebar .gft{min-width:26px;text-align:center}
+  .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}
 
   #list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:6px}
   .row{display:flex;align-items:center;gap:7px;padding:5px 12px;cursor:pointer;
@@ -491,6 +493,9 @@
           <button id="tinv">反選</button>
           <button id="tfold" title="折疊全部圖層（僅樹列表顯示，不影響地圖顯隱）">全折</button>
           <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
+          <button id="gfpoly" class="gft" title="顯示/隱藏全部面（多邊形）要素（僅顯示過濾，不改勾選）">面</button>
+          <button id="gfline" class="gft" title="顯示/隱藏全部線要素（僅顯示過濾，不改勾選）">線</button>
+          <button id="gfpt" class="gft" title="顯示/隱藏全部點要素（僅顯示過濾，不改勾選）">點</button>
         </div>
         <input id="tf" type="search" placeholder="篩選圖層 / 要素名稱" autocomplete="off">
       </div>
@@ -1774,8 +1779,9 @@ function highlight(k, on){
 function applyTime(y){
   let shown = 0;
   feats.forEach(f => {
-    const on = !hasTime || f.tb == null
-      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te));
+    const on = (!hasTime || f.tb == null
+      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te)))
+      && (typeof geomFilter === 'undefined' || geomFilter[f.kind] !== false);   /* 3p：類型過濾 */
     if (on !== f.shown){
       f.shown = on;
       if (f.fg){
@@ -3199,6 +3205,22 @@ $('tunfold').onclick = () => {
   });
   saveFolds();
 };
+
+/* ===================== 31. 類型過濾（R46） ===================== */
+var geomFilter = { polygon: true, line: true, point: true };
+function bindGeomFilter(id, kind){
+  const b = document.getElementById(id);
+  if (!b) return;
+  b.onclick = () => {
+    geomFilter[kind] = !geomFilter[kind];
+    b.classList.toggle('off', !geomFilter[kind]);
+    applyTime(year);   /* 單點權威重估 shown；重開過濾時未建層要素由 R30 補建路徑重建 */
+  };
+}
+bindGeomFilter('gfpoly', 'polygon');
+bindGeomFilter('gfline', 'line');
+bindGeomFilter('gfpt', 'point');
+
 /* ===================== 30. 標註（R29） ===================== */
 /* 右鍵「新增標註」→ 模態對話框（標題/坐標/描述）→ 落圖 marker（.kpop 結構，復用彈窗縮放/釘頂）+
    localStorage kmlens_notes_v1 按文檔名持久化 + 橋 captureNote 同步 gscratchpad（CLI append，靜默降級） */

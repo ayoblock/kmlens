@@ -1,8 +1,8 @@
 import java.util.Properties
 
 // ============ 版本号唯一来源（工程文档 §2）============
-val appVersionName = "1.6.1"
-val appVersionCode = 17
+val appVersionName = "1.7.0"
+val appVersionCode = 18
 // ====================================================
 
 plugins {

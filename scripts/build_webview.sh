@@ -2472,6 +2472,18 @@ rep("""  #zoombox button.off{opacity:.45}""", """  #zoombox button.off{opacity:.
      （#bar 為 flex-wrap 容器，basis:100% 強制換行；桌面保持右下角內聯原樣） */
   html.kmlens-edge #attr{flex:0 0 100%;max-width:100%;margin-left:0;text-align:left}""", '3k-1')
 
+# 3l-2) 刪除「全期」固定預設（R37，用戶拍板）：按鈕與 PRESETS.all 一併移除
+#       「資料全距」為 tb/te 自適應預設且加載後默認激活，功能覆蓋「全期」；
+#       全期 max:1750 為瑪雅示例硬編碼，對超出 1750 的數據（如 1980–2026）會鉗斷時間軸
+rep("""  <button data-preset="all">全期</button>
+<!--  <button data-preset="late" class="on">後古典期</button>""",
+"""<!--  <button data-preset="late" class="on">後古典期</button>""", '3l-2')
+rep("""const PRESETS = {
+  all : {min:-2000, max:1750, step:250, label:'全期'},
+  late:""",
+"""const PRESETS = {
+  late:""", '3l-2b')
+
 # 3j-2) leftbar HTML（shotbox 行後追加，不動 shotbox 行本身——R22 校驗正則依賴其原樣）
 rep("""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>""",
 """  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
@@ -2717,6 +2729,12 @@ missing35 = [m for m in [r'__kmlensSetInset', r'__kmlensSetInsetArgs', r'kmlens-
 if missing35: raise SystemExit('R35/R36 edge-to-edge 補丁缺失: ' + ', '.join(missing35))
 if re.search(r'html\.kmlens-edge \.sidehd\{padding-top', t):
     raise SystemExit('R36：側欄標頭 padding-top 補償應已移除（側欄改為整體避讓狀態欄）')
+
+# R37：「全期」固定預設應已整體移除（按鈕 + PRESETS.all，兩端共享）
+if re.search(r'data-preset="all"', t) or re.search(r"all\s*:\s*\{min:-2000", t) or '全期' in t:
+    raise SystemExit('R37：「全期」預設（按鈕/PRESETS.all/標籤）應已全部移除')
+if re.search(r'data-preset="data"', t) is None or re.search(r"PRESETS\.data\s*=", t) is None:
+    raise SystemExit('R37：「資料全距」預設應保留')
 if len(re.findall(r'window\.__kmlensSetInset = function', t)) != 2:
     raise SystemExit('R35：__kmlensSetInset 樁+接管應恰好各一份')
 if len(re.findall(r'__kmlensHostFed = true', t)) != 2:

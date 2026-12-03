@@ -503,7 +503,6 @@
   <input id="jump" type="number" value="1491" min="-3000" max="2000">
   <button id="go">跳至</button>
   <button id="loadbtn" title="載入本機 KML / GeoJSON">開啟檔案</button>
-  <button data-preset="all">全期</button>
 <!--  <button data-preset="late" class="on">後古典期</button>
   <button data-preset="conc">入侵前後</button>-->
   <button data-preset="data" id="presetdata" hidden>資料全距</button>
@@ -672,7 +671,6 @@ function niceStep(span){
 /* ===================== 1. 設定 ===================== */
 const DEFAULT_FILES = ['data/sample.kml'];
 const PRESETS = {
-  all : {min:-2000, max:1750, step:250, label:'全期'},
   late: {min:  900, max:1750, step:100, label:'後古典期'},
   conc: {min: 1400, max:1720, step: 50, label:'西班牙入侵前後'}
 };

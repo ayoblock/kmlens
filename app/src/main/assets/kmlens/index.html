@@ -315,9 +315,6 @@
   html.kmlens-edge #zoombox{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #bmwrap{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}
-  /* 3l（R36）：#attr 版權行 Android 特改——獨佔 #bar 最底一行、居左
-     （#bar 為 flex-wrap 容器，basis:100% 強制換行；桌面保持右下角內聯原樣） */
-  html.kmlens-edge #attr{flex:0 0 100%;max-width:100%;margin-left:0;text-align:left}
   #zoombox button{width:30px;height:30px;border-radius:7px;border:1px solid #30363d;
                   background:rgba(22,27,34,.92);color:#c9d1d9;cursor:pointer;font-size:15px;
                   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
@@ -3388,6 +3385,12 @@ $('notesave').onclick = e => {
       d.style.setProperty('--kmlens-bottom', (bottom || 0) + 'px');
       if ((top || 0) > 0 || (bottom || 0) > 0) d.classList.add('kmlens-edge');
       else d.classList.remove('kmlens-edge');
+      /* 3l（R38）：Android 版權精簡——僅留「底圖 © Esri」右下內聯。放在 setInset 內冪等執行：
+         宿主 insets 橋可能在尾段之後才直調（頁面就緒時序），類啟用時機不確定，
+         獨立尾段 trim 會錯過；桌面無宿主調用永不觸發，長版權原文保留 */
+      const at = document.getElementById('attr');
+      if (at && d.classList.contains('kmlens-edge'))
+        at.innerHTML = '底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>';
     } catch(e){}
   };
   if (window.__kmlensSetInsetArgs){

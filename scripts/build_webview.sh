@@ -2467,10 +2467,7 @@ rep("""  #zoombox button.off{opacity:.45}""", """  #zoombox button.off{opacity:.
   html.kmlens-edge #side{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #zoombox{top:calc(12px + var(--kmlens-top,0px))}
   html.kmlens-edge #bmwrap{top:calc(12px + var(--kmlens-top,0px))}
-  html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}
-  /* 3l（R36）：#attr 版權行 Android 特改——獨佔 #bar 最底一行、居左
-     （#bar 為 flex-wrap 容器，basis:100% 強制換行；桌面保持右下角內聯原樣） */
-  html.kmlens-edge #attr{flex:0 0 100%;max-width:100%;margin-left:0;text-align:left}""", '3k-1')
+  html.kmlens-edge #leftbar{top:calc(50% + var(--kmlens-top,0px) / 2)}""", '3k-1')
 
 # 3l-2) 刪除「全期」固定預設（R37，用戶拍板）：按鈕與 PRESETS.all 一併移除
 #       「資料全距」為 tb/te 自適應預設且加載後默認激活，功能覆蓋「全期」；
@@ -2619,6 +2616,12 @@ rep("""  $('mbtbtn').onclick = e => {
       d.style.setProperty('--kmlens-bottom', (bottom || 0) + 'px');
       if ((top || 0) > 0 || (bottom || 0) > 0) d.classList.add('kmlens-edge');
       else d.classList.remove('kmlens-edge');
+      /* 3l（R38）：Android 版權精簡——僅留「底圖 © Esri」右下內聯。放在 setInset 內冪等執行：
+         宿主 insets 橋可能在尾段之後才直調（頁面就緒時序），類啟用時機不確定，
+         獨立尾段 trim 會錯過；桌面無宿主調用永不觸發，長版權原文保留 */
+      const at = document.getElementById('attr');
+      if (at && d.classList.contains('kmlens-edge'))
+        at.innerHTML = '底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>';
     } catch(e){}
   };
   if (window.__kmlensSetInsetArgs){
@@ -2724,11 +2727,18 @@ missing35 = [m for m in [r'__kmlensSetInset', r'__kmlensSetInsetArgs', r'kmlens-
                          r'html\.kmlens-edge #zoombox\{top:calc\(12px',
                          r'html\.kmlens-edge #bmwrap\{top:calc\(12px',
                          r'html\.kmlens-edge #leftbar\{top:calc\(50%',
-                         r'html\.kmlens-edge body\{padding-bottom',
-                         r'html\.kmlens-edge #attr\{flex:0 0 100%'] if re.search(m, t) is None]
+                         r'html\.kmlens-edge body\{padding-bottom'] if re.search(m, t) is None]
 if missing35: raise SystemExit('R35/R36 edge-to-edge 補丁缺失: ' + ', '.join(missing35))
 if re.search(r'html\.kmlens-edge \.sidehd\{padding-top', t):
     raise SystemExit('R36：側欄標頭 padding-top 補償應已移除（側欄改為整體避讓狀態欄）')
+if re.search(r'html\.kmlens-edge #attr\{', t):
+    raise SystemExit('R38：#attr 不應有 edge 專用 CSS（右下內聯沿用桌面樣式，文本由 JS 精簡）')
+
+# R38：Android 版權精簡——trim 代碼恰一份、R36 獨佔行 CSS 已移除、桌面長版權 HTML 原樣
+if len(re.findall(r"R38.*?Android 版權精簡", t, re.S)) != 1:
+    raise SystemExit('R38：#attr 版權精簡代碼應恰一份')
+if len(re.findall(r'Source: Esri, Maxar', t)) != 2:
+    raise SystemExit('R38：桌面長版權應原樣保留（恰兩份：#attr HTML + ESRI_ATTR_HTML 常量）')
 
 # R37：「全期」固定預設應已整體移除（按鈕 + PRESETS.all，兩端共享）
 if re.search(r'data-preset="all"', t) or re.search(r"all\s*:\s*\{min:-2000", t) or '全期' in t:

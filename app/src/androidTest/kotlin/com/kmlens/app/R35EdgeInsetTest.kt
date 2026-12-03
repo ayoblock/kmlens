@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  3. 📌 sidepin 相對側欄頂 ≈ 11（1px 邊框 + 10px 標頭 padding，原位）
  *  4. zoombox / bmwrap 屏幕 y ≈ topInset + 12（浮層原位）
  *  5. shotbox 底邊 ≈ viewport 高 - bottomInset - 12（body padding-bottom 避讓導航條後自動原位）
- *  6. #attr 獨佔行居左：位於 #bar 首行之下、左緣貼 #bar 內容區、寬度佔滿整行
+ *  6. #attr 版權精簡「底圖 © Esri」右下內聯（R38 撤銷 R36 獨佔行）
  */
 @RunWith(AndroidJUnit4::class)
 class R35EdgeInsetTest {
@@ -67,6 +67,7 @@ class R35EdgeInsetTest {
                 "zbTop:zb.top,lbTop:lb.top,bwTop:bw.top,sbBottom:sb.bottom," +
                 "barTop:bar.top,barLeft:bar.left,barRight:bar.right," +
                 "atTop:at.top,atLeft:at.left,atRight:at.right," +
+                "atText:document.getElementById('attr').textContent," +
                 "mainBottom:document.getElementById('main').getBoundingClientRect().bottom," +
                 "barBottom:document.getElementById('bar').getBoundingClientRect().bottom," +
                 "vh:d.clientHeight});})()"
@@ -125,14 +126,12 @@ class R35EdgeInsetTest {
             // 左列圖標居中補償生效（精確值受 #panel 高度影響，斷言下界）
             assertTrue("leftbar 居中補償未生效: $msg",
                 json.getDouble("lbTop") >= topCss * 0.4)
-            // R36：#attr 獨佔最底一行——位於 #bar 首行之下（下行），左緣貼內容區，寬度佔滿整行
-            assertTrue("#attr 未換行到獨立行: $msg",
-                json.getDouble("atTop") > json.getDouble("barTop") + 10.0)
-            assertTrue("#attr 未居左（應貼 #bar 內容區左緣）: $msg",
-                json.getDouble("atLeft") - json.getDouble("barLeft") < 24.0)
-            assertTrue("#attr 未佔滿整行: $msg",
-                (json.getDouble("atRight") - json.getDouble("atLeft")) >
-                    (json.getDouble("barRight") - json.getDouble("barLeft")) * 0.7)
+            // R38：#attr 版權精簡為「底圖 © Esri」且右下內聯（R36 獨佔行已撤銷）
+            assertTrue("#attr 文本未精簡: $msg",
+                json.getString("atText") == "底圖 © Esri")
+            assertTrue("#attr 未居右下（左緣應超過 #bar 寬度 30%）: $msg",
+                json.getDouble("atLeft") > json.getDouble("barLeft") +
+                    (json.getDouble("barRight") - json.getDouble("barLeft")) * 0.3)
         }
     }
 }

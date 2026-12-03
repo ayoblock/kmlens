@@ -2672,6 +2672,123 @@ rep("""
 </script>
 </body>""", '3j-6')
 
+# ===== R42：視窗四至（⛶ 一鍵獲取當前視窗上下左右經緯 + 旋轉後四角） =====
+
+# 3m-1) CSS（復用 WMS 對話框視覺風格）
+rep("""  #wmstip{margin-top:8px;font-size:12px;color:#8b949e}""", """  #wmstip{margin-top:8px;font-size:12px;color:#8b949e}
+  #extdlg{position:relative;width:min(92vw,340px);max-height:78vh;overflow:auto}
+  #extx{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0}
+  #extx:hover{border-color:#3d7ef0;color:#fff}
+  #extdlg .ettl{font-size:12.5px;color:#8b949e;margin-bottom:8px}
+  #extdlg .erow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  #extdlg .elb{flex:0 0 34px;font-size:12.5px;color:#8b949e}
+  #extdlg code.ev{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;padding:6px 9px;font-size:12.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #extdlg code.ev:hover{border-color:#3d7ef0;color:#fff}
+  #extdlg .ettl2{font-size:12.5px;color:#8b949e;margin:10px 0 6px}
+  #extdlg .egrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #extdlg .ecell{display:flex;flex-direction:column;gap:2px}
+  #extdlg .ecell span{font-size:11px;color:#8b949e}
+  #extdlg .ecell code{font-size:12px;color:#c9d1d9;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:5px 8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #extdlg .ecell code:hover{border-color:#3d7ef0;color:#fff}
+  #extdlg button.ecopy{margin-top:10px;width:100%;background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 12px;cursor:pointer;font-size:12.5px}
+  #extdlg button.ecopy:hover{border-color:#3d7ef0;color:#fff}
+  #exttip{margin-top:8px;font-size:12px;color:#3fb950}""", '3m-1')
+
+# 3m-2) shotbox 列首加 ⛶（🧭 上方）
+rep("""  <div id="shotbox"><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="leftbar">""",
+"""  <div id="shotbox"><button id="extbtn" title="視窗四至：獲取當前視窗上下左右經緯度（N,S,W,E 可複製）">⛶</button><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="leftbar">""", '3m-2')
+
+# 3m-3) 對話框 HTML（錨 3j-4 引入的 wmsmask 尾+tip）
+rep("""<div id="tip"></div>""",
+"""<div id="extmask" hidden><div id="extdlg">
+  <button id="extx" title="關閉（Esc）" aria-label="關閉視窗四至">✕</button>
+  <div class="ettl">當前視窗四至（度，WGS84）——點數值複製單值</div>
+  <div class="erow"><span class="elb">北</span><code class="ev" id="extn">—</code></div>
+  <div class="erow"><span class="elb">南</span><code class="ev" id="exts">—</code></div>
+  <div class="erow"><span class="elb">西</span><code class="ev" id="extw">—</code></div>
+  <div class="erow"><span class="elb">東</span><code class="ev" id="exte">—</code></div>
+  <div class="ettl2">四角（旋轉後螢幕角點，緯度,經度）</div>
+  <div class="egrid">
+    <div class="ecell"><span>西北</span><code id="extnw">—</code></div>
+    <div class="ecell"><span>東北</span><code id="extne">—</code></div>
+    <div class="ecell"><span>西南</span><code id="extsw">—</code></div>
+    <div class="ecell"><span>東南</span><code id="extse">—</code></div>
+  </div>
+  <button id="extcopy" type="button" class="ecopy">複製 N,S,W,E</button>
+  <div id="exttip" hidden></div>
+</div></div>
+
+<div id="tip"></div>""", '3m-3')
+
+# 3m-4) 33 節：四至接線（打開時填充；旋轉態 getBounds/角點由 leaflet-rotate 修正換算）
+rep("""
+</script>
+</body>""",
+"""
+</script>
+<script>
+/* ===================== 33. 視窗四至（R42） ===================== */
+(function(){
+  function ready(){ return typeof map !== 'undefined' && map && typeof map.getBounds === 'function'; }
+  function fmt(v){ return (Math.round(v * 1e6) / 1e6).toFixed(6); }
+  function fill(){
+    const b = map.getBounds();
+    const n = b.getNorth(), s = b.getSouth(), w = b.getWest(), e = b.getEast();
+    $('extn').textContent = fmt(n); $('exts').textContent = fmt(s);
+    $('extw').textContent = fmt(w); $('exte').textContent = fmt(e);
+    /* 四角：旋轉後螢幕角點的地理坐標（leaflet-rotate 已修正 containerPointToLatLng） */
+    const c = map.getContainer(), W = c.clientWidth, H = c.clientHeight;
+    const nw = map.containerPointToLatLng([0, 0]), ne = map.containerPointToLatLng([W, 0]);
+    const sw = map.containerPointToLatLng([0, H]), se = map.containerPointToLatLng([W, H]);
+    $('extnw').textContent = fmt(nw.lat) + ',' + fmt(nw.lng);
+    $('extne').textContent = fmt(ne.lat) + ',' + fmt(ne.lng);
+    $('extsw').textContent = fmt(sw.lat) + ',' + fmt(sw.lng);
+    $('extse').textContent = fmt(se.lat) + ',' + fmt(se.lng);
+    window.__kmlensExtCsv = [n, s, w, e].map(fmt).join(',');
+    return window.__kmlensExtCsv;
+  }
+  function copyText(s, okMsg){
+    const done = () => { const t = $('exttip'); t.textContent = okMsg + s; t.hidden = false; };
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch(err){}
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(s).then(done).catch(() => { fallback(); done(); });
+    } else { fallback(); done(); }
+  }
+  function openExt(){
+    if (!ready()) return;
+    fill();
+    $('exttip').hidden = true;
+    $('extmask').hidden = false;
+  }
+  function closeExt(){ $('extmask').hidden = true; }
+  $('extbtn').addEventListener('click', e => { e.stopPropagation(); openExt(); });
+  $('extx').addEventListener('click', closeExt);
+  $('extmask').addEventListener('mousedown', e => { if (e.target === $('extmask')) closeExt(); });
+  $('extcopy').addEventListener('click', () => {
+    if (!ready()) return;
+    copyText(fill(), '已複製 N,S,W,E：');
+  });
+  /* 單值點擊複製（data 源為 textContent，避免額外狀態） */
+  ['extn','exts','extw','exte','extnw','extne','extsw','extse'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', () => {
+      if (el.textContent && el.textContent !== '—') copyText(el.textContent, '已複製：');
+    });
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('extmask').hidden) closeExt(); });
+  window.__kmlensExtFill = fill;   /* 探针入口 */
+})();
+</script>
+</body>""", '3m-4')
+
 # 校验
 leftover = re.findall(r"https://(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)/[^'\"]*\.(?:js|css)", t)
 if leftover:
@@ -2755,6 +2872,13 @@ if re.search(r'id="year"', t) or re.search(r"\$\('year'\)", t) or re.search(r"<b
 if re.search(r'id="jump"', t) is None or re.search(r"\$\('jump'\)\.value = year", t) is None:
     raise SystemExit('R39：#jump 跳轉框及其同步更新應保留')
 
+# R42：視窗四至——按鈕/對話框/33 節填充與複製必須齊全
+missing42 = [m for m in [r'id="extbtn"', r'id="extmask"', r'id="extcopy"',
+                         r'__kmlensExtCsv', r'containerPointToLatLng',
+                         r"e\.key === 'Escape' && !\$\('extmask'\)\.hidden"]
+             if not re.search(m, t)]
+if missing42: raise SystemExit('R42 視窗四至補丁缺失: ' + ', '.join(missing42))
+
 # R37：「全期」固定預設應已整體移除（按鈕 + PRESETS.all，兩端共享）
 if re.search(r'data-preset="all"', t) or re.search(r"all\s*:\s*\{min:-2000", t) or '全期' in t:
     raise SystemExit('R37：「全期」預設（按鈕/PRESETS.all/標籤）應已全部移除')
@@ -2814,8 +2938,8 @@ for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;righ
 # R22：⚙ 移右下角截图列校验（原"setbtn 紧邻 bmbtn"断言作废）
 if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t):
     raise SystemExit('R22：setbtn 仍残留在底图行')
-if re.search(r'<div id="shotbox"><button id="northbtn"[^>]*>🧭</button><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
-    raise SystemExit('R22/R24/R27：右下角按钮列（🔄🔍📷⚙）缺失')
+if re.search(r'<div id="shotbox"><button id="extbtn"[^>]*>⛶</button><button id="northbtn"[^>]*>🧭</button><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
+    raise SystemExit('R22/R24/R27/R42：右下角按钮列（⛶🧭🔄🔍📷⚙）缺失')
 if re.search(r'position:fixed;right:12px;bottom:52px', t) is None:
     raise SystemExit('R22：设置菜单锚点未改为右下角向上展开')
 if re.search(r"left:12px;top:52px", t):

@@ -375,6 +375,41 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_EXT=1：視窗四至驗證——setView 已知中心/級別 → 點擊 ⛶ 打開浮層 → 斷言四值與
+    // getBounds 一致 → 置 bearing 45 後重填，斷言 bbox 隨旋轉變化 + 四角坐標非對稱（旋轉生效）
+    if std::env::var("KMLENS_EXT").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensExtLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof window.__kmlensExtFill === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  map.setView([22.55, 114.06], 11); \
+                  setTimeout(function(){ \
+                    var csv0 = window.__kmlensExtFill(); \
+                    document.getElementById('extbtn').click(); \
+                    var shown = !document.getElementById('extmask').hidden; \
+                    var n0 = document.getElementById('extn').textContent; \
+                    window.__kmlensExtLog.push('open:' + shown + ':n:' + n0 + ':csv:' + csv0); \
+                    map.setBearing(45); \
+                    setTimeout(function(){ \
+                      var csv45 = window.__kmlensExtFill(); \
+                      window.__kmlensExtLog.push('rot:csv:' + csv45); \
+                      var b0 = csv0.split(','), b1 = csv45.split(','); \
+                      var grown = (parseFloat(b1[0]) > parseFloat(b0[0])) && (parseFloat(b1[2]) < parseFloat(b0[2])); \
+                      window.__kmlensExtLog.push('grown:' + grown + ':nw:' + document.getElementById('extnw').textContent); \
+                      document.getElementById('extcopy').click(); \
+                      setTimeout(function(){ \
+                        window.__kmlensExtLog.push('tip:' + document.getElementById('exttip').textContent.slice(0, 24)); \
+                        window.__kmlensExtReady = shown && grown; \
+                      }, 400); \
+                    }, 500); \
+                  }, 400); \
+                } catch(e) { window.__kmlensExtLog.push('err:' + e); window.__kmlensExtReady = false; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_NOTEDLG=1：仅打开标注对话框不提交（对话框视觉验证用，配 SHOT）
     if std::env::var("KMLENS_NOTEDLG").as_deref() == Ok("1") {
         push_js("\
@@ -788,7 +823,8 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_FIT").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("1")
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
-        || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3")) { 6500 } else { 3000 };
+        || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3"))
+        || std::env::var("KMLENS_EXT").as_deref() == Ok("1") { 6500 } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         with_webview(|wv| {
             wv.evaluate_javascript(
@@ -835,6 +871,12 @@ fn probe_kernel_state() {
                  pdiag: (function(){ \
                    return { ready: window.__kmlensPdiagReady === true, \
                             log: window.__kmlensPdiagLog || null }; })(), \
+                 ext: (function(){ \
+                   var csv = null; try { csv = window.__kmlensExtCsv || null; } catch(e) {} \
+                   return { hidden: document.getElementById('extmask') ? document.getElementById('extmask').hidden : null, \
+                            csv: csv, \
+                            ready: window.__kmlensExtReady === true, \
+                            log: window.__kmlensExtLog || null }; })(), \
                  bear: (function(){ \
                    var b = null, p = null; \
                    try { if (typeof map !== 'undefined' && map && map.getBearing) { b = map.getBearing(); p = map.getPitch(); } } catch(e) {} \

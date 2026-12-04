@@ -3681,7 +3681,226 @@ function drawFinish(){
 </script>
 </body>""", '3r-7')
 
-# 校验
+# ===== R51：篩選下拉（3s，方案 B——面/線/點收進單一「篩選」按鈕下拉面板 + n/3 徽標）
+#           + 測距單位選擇框美化（自繪深色面板替代原生 select 彈出）=====
+# 3s-1) treebar：三個 gft 按鈕收進「篩選」下拉面板（checkbox 三行 + 全部顯示）
+rep("""          <button id="gfpoly" class="gft" title="顯示/隱藏全部面（多邊形）要素（僅顯示過濾，不改勾選）">面</button>
+          <button id="gfline" class="gft" title="顯示/隱藏全部線要素（僅顯示過濾，不改勾選）">線</button>
+          <button id="gfpt" class="gft" title="顯示/隱藏全部點要素（僅顯示過濾，不改勾選）">點</button>""",
+"""          <span id="gfwrap"><button id="gfsel" class="gft" title="按幾何類型篩選顯示（面/線/點，僅顯示過濾不改勾選；有隱藏類型時顯示 n/3 徽標）">篩選</button>
+          <div id="gfpanel" hidden>
+            <div class="gfr"><input type="checkbox" id="gfc-poly" checked><label for="gfc-poly">面（多邊形）</label></div>
+            <div class="gfr"><input type="checkbox" id="gfc-line" checked><label for="gfc-line">線</label></div>
+            <div class="gfr"><input type="checkbox" id="gfc-pt" checked><label for="gfc-pt">點</label></div>
+            <div class="gfall" id="gfall">全部顯示</div>
+          </div></span>""", '3s-1')
+
+# 3s-2) 下拉面板 CSS（非模態 popover：hidden 屬性受全局 [hidden]!important 規則保護，點外/Esc 關閉）
+rep("""  .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}""",
+"""  .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}
+  #gfwrap{position:relative;display:inline-flex}
+  #gfsel.gft.part{border-color:#3d7ef0;color:#79b8ff;font-weight:600}
+  #gfpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:9200;min-width:150px;background:#161b22;
+    border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:6px}
+  #gfpanel .gfr{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:6px;cursor:pointer;
+    font-size:12.5px;color:#c9d1d9;user-select:none;-webkit-user-select:none}
+  #gfpanel .gfr:hover{background:rgba(255,255,255,.06)}
+  #gfpanel input[type=checkbox]{accent-color:#3d7ef0;margin:0}
+  #gfpanel label{cursor:pointer}
+  #gfpanel .gfall{margin-top:4px;padding:7px 9px;border-top:1px solid #30363d;font-size:12.5px;color:#79b8ff;cursor:pointer}
+  #gfpanel .gfall:hover{background:rgba(255,255,255,.06)}""", '3s-2')
+
+# 3s-3) 31 節改綁：checkbox 行驅動 geomFilter（狀態機/applyTime 權威重估/R30 補建不變），徽標同步 + 開合交互
+rep("""var geomFilter = { polygon: true, line: true, point: true };
+function bindGeomFilter(id, kind){
+  const b = document.getElementById(id);
+  if (!b) return;
+  b.onclick = () => {
+    geomFilter[kind] = !geomFilter[kind];
+    b.classList.toggle('off', !geomFilter[kind]);
+    applyTime(year);   /* 單點權威重估 shown；重開過濾時未建層要素由 R30 補建路徑重建 */
+  };
+}
+bindGeomFilter('gfpoly', 'polygon');
+bindGeomFilter('gfline', 'line');
+bindGeomFilter('gfpt', 'point');""",
+"""var geomFilter = { polygon: true, line: true, point: true };
+const GFK = [['gfc-poly', 'polygon'], ['gfc-line', 'line'], ['gfc-pt', 'point']];
+function gfSync(){
+  const b = document.getElementById('gfsel');
+  if (!b) return;
+  const off = GFK.filter(x => !geomFilter[x[1]]).length;
+  b.textContent = off ? '篩選 ' + off + '/3' : '篩選';
+  b.classList.toggle('part', off > 0);
+}
+function gfApply(){
+  applyTime(year);   /* 單點權威重估 shown；重開過濾時未建層要素由 R30 補建路徑重建 */
+  gfSync();
+}
+GFK.forEach(x => {
+  const cb = document.getElementById(x[0]);
+  if (cb) cb.onchange = () => { geomFilter[x[1]] = cb.checked; gfApply(); };
+});
+(function(){
+  const sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel');
+  if (!sel || !pan) return;
+  sel.onclick = (e) => { e.stopPropagation(); pan.hidden = !pan.hidden; };
+  document.addEventListener('click', (e) => { if (!pan.hidden && !pan.contains(e.target)) pan.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pan.hidden = true; });
+  const all = document.getElementById('gfall');
+  if (all) all.onclick = () => {
+    GFK.forEach(x => { geomFilter[x[1]] = true; const c = document.getElementById(x[0]); if (c) c.checked = true; });
+    gfApply();
+    pan.hidden = true;
+  };
+})();
+gfSync();""", '3s-3')
+
+# 3s-4) 測距單位：原生 select 降為隱藏狀態Holder（KMLENS_MEAS 探针 mu.value 鏈路不變），
+#        新增自繪按鈕 + 深色分組面板（WebView 原生 select 彈出無法樣式化，Android 真機白底刺眼）
+rep("""  <div class="mrow"><label class="ml">單位</label><select id="munit">
+    <optgroup label="通用">
+      <option>公里</option><option>公尺</option><option>英里</option><option>英尺</option>
+      <option>碼</option><option>海浬</option><option>公分</option><option>毫米</option>
+      <option>英寸</option><option>度</option><option>鍵（國際）</option><option>地圖單位</option>
+    </optgroup>
+    <optgroup label="明朝計量">
+      <option>尺（明）</option><option>丈（明）</option><option>步（明）</option><option>里（明）</option>
+    </optgroup>
+  </select></div>""",
+"""  <div class="mrow"><label class="ml">單位</label>
+    <span id="muwrap"><button type="button" id="munitbtn" title="選擇距離單位"></button>
+    <div id="mupanel" hidden></div></span>
+    <select id="munit" hidden>
+      <optgroup label="通用">
+        <option>公里</option><option>公尺</option><option>英里</option><option>英尺</option>
+        <option>碼</option><option>海浬</option><option>公分</option><option>毫米</option>
+        <option>英寸</option><option>度</option><option>鍵（國際）</option><option>地圖單位</option>
+      </optgroup>
+      <optgroup label="明朝計量">
+        <option>尺（明）</option><option>丈（明）</option><option>步（明）</option><option>里（明）</option>
+      </optgroup>
+    </select></div>""", '3s-4')
+
+# 3s-5) 單位面板 CSS（沿用 #munit 视觉語言：深色/藍色 hover/勾選行 ✓ 標記）
+rep("""  #munit:focus{border-color:#3d7ef0}""",
+"""  #munit:focus{border-color:#3d7ef0}
+  #muwrap{flex:1;min-width:0;position:relative;display:flex}
+  #munitbtn{flex:1;min-width:0;text-align:left;-webkit-appearance:none;appearance:none;
+    background:#0d1117 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b949e' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat right 9px center;
+    border:1px solid #30363d;border-radius:7px;color:#e6edf3;padding:6px 26px 6px 9px;font-size:12.5px;outline:none;cursor:pointer}
+  #munitbtn:hover{border-color:#3d7ef0}
+  #mupanel{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:9300;max-height:230px;overflow:auto;
+    background:#161b22;border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:5px}
+  #mupanel .mugr{font-size:11px;color:#8b949e;padding:6px 9px 3px;letter-spacing:.5px}
+  #mupanel .muropt{padding:7px 9px;border-radius:6px;font-size:12.5px;color:#c9d1d9;cursor:pointer}
+  #mupanel .muropt:hover{background:rgba(255,255,255,.06)}
+  #mupanel .muropt.on{color:#79b8ff;font-weight:600}
+  #mupanel .muropt.on::after{content:'✓';float:right;color:#3fb950;font-weight:400}""", '3s-5')
+
+# 3s-6) 單位面板接線——從隱藏 select 的 optgroup 生成行（單位表單一來源不重抄），
+#        選中走 sel.value + dispatch change（既有 render() 監聽零改動）
+rep("""    $('munit').addEventListener('change', () => { render(); });""",
+"""    $('munit').addEventListener('change', () => { render(); });
+    (function(){
+      const sel = $('munit'), btn = $('munitbtn'), pan = $('mupanel');
+      if (!sel || !btn || !pan) return;
+      function syncOn(){
+        btn.textContent = sel.value || '公里';
+        pan.querySelectorAll('.muropt').forEach(r => r.classList.toggle('on', r.textContent === sel.value));
+      }
+      function build(){
+        if (pan.childElementCount) return;
+        sel.querySelectorAll('optgroup').forEach(g => {
+          const gh = document.createElement('div'); gh.className = 'mugr'; gh.textContent = g.label || ''; pan.appendChild(gh);
+          g.querySelectorAll('option').forEach(o => {
+            const r = document.createElement('div'); r.className = 'muropt'; r.textContent = o.textContent; pan.appendChild(r);
+          });
+        });
+      }
+      btn.onclick = (e) => { e.stopPropagation(); build(); syncOn(); pan.hidden = !pan.hidden; };
+      pan.addEventListener('click', (e) => {
+        const r = e.target.closest('.muropt');
+        if (!r) return;
+        sel.value = r.textContent;
+        sel.dispatchEvent(new Event('change'));   /* 復用既有 render() 監聽 */
+        syncOn();
+        pan.hidden = true;
+      });
+      document.addEventListener('click', (e) => { if (!pan.hidden && !pan.contains(e.target)) pan.hidden = true; });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pan.hidden = true; });
+      syncOn();
+    })();""", '3s-6')
+# 3t-1/3t-2) R53：側欄放寬 288→336——treebar 六按鈕（全開/全關/反選/全折/全展/篩選）
+# 一行需 ~270px，288 扣內邊距僅 ~264px 致按鈕折行；336 內容區 ~312px 一行放下有餘量。
+# 小屏斷點 max-width 同步 320→336。
+rep('#side{position:absolute;top:12px;right:12px;bottom:12px;width:288px;',
+    '#side{position:absolute;top:12px;right:12px;bottom:12px;width:336px;', '3t-1')
+rep('#side{width:82vw;max-width:320px}',
+    '#side{width:82vw;max-width:336px}', '3t-2')
+# 3u-1/3u-2) R54：drawbar（繪製選擇條）頂部對齊右列 − 按鈕 + 防折行。
+# 根因：top:8px 未加 --kmlens-top，Android edge-to-edge 下鑽進狀態欄；
+# 對齊目標：zoombox top(12) + ＋鈕(30) + gap(5) = 47px（edge 下 calc 隨 inset 下移，桌面 var 回退 0）。
+# 折行：容器與按鈕補 white-space:nowrap；padding/gap 放寬（按鈕 6px14→6px16、gap 8→10）。
+rep('  #drawbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:8600;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px 12px;display:none;gap:8px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.5);font-size:12.5px;color:#8b949e}',
+    '  #drawbar{position:absolute;top:calc(47px + var(--kmlens-top,0px));left:50%;transform:translateX(-50%);z-index:8600;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px 14px;display:none;gap:10px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.5);font-size:12.5px;color:#8b949e;white-space:nowrap}', '3u-1')
+rep('  #drawbar button{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 14px;cursor:pointer;font-size:12.5px}',
+    '  #drawbar button{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 16px;cursor:pointer;font-size:12.5px;white-space:nowrap}', '3u-2')
+# 3v-1) R55：手機無 Esc——繪製中 drawbar 不收起，轉態「完成／取消」控制條。
+# drawStart：remove('on') → drawbarCtl(kind)；STATUS 文案同步（Esc 保留為桌面路徑）。
+rep("""  map.doubleClickZoom.disable();
+  const db = $('drawbar'); if (db) db.classList.remove('on');
+  STATUS(kind === 'point' ? '繪製點：單擊地圖放置' : '繪製' + (kind === 'line' ? '線' : '面') + '：單擊取點，雙擊結束，Esc 取消');""",
+"""  map.doubleClickZoom.disable();
+  drawbarCtl(kind);
+  STATUS(kind === 'point' ? '繪製點：單擊地圖放置' : '繪製' + (kind === 'line' ? '線' : '面') + '：單擊取點，雙擊結束（完成／取消可退出）');""", '3v-1')
+# 3v-2) drawCancel：恢復類型選擇條
+rep("""  if (drawLayer){ map.removeLayer(drawLayer); drawLayer = null; }
+  map.doubleClickZoom.enable();
+  STATUS('繪製已取消');""",
+"""  if (drawLayer){ map.removeLayer(drawLayer); drawLayer = null; }
+  map.doubleClickZoom.enable();
+  drawbarSel();
+  STATUS('繪製已取消');""", '3v-2')
+# 3v-3) drawFinish：點數不足回選擇條；成功路徑收起（命名對話框接管）
+rep("""  if (drawKind === 'point' ? pts.length < 1 : pts.length < 2){ STATUS('繪製取消：點數不足'); return; }""",
+"""  if (drawKind === 'point' ? pts.length < 1 : pts.length < 2){ drawbarSel(); STATUS('繪製取消：點數不足'); return; }""", '3v-3')
+rep("""  const id = 'd' + Date.now() + Math.random().toString(36).slice(2, 7);""",
+"""  drawbarSel(true);
+  const id = 'd' + Date.now() + Math.random().toString(36).slice(2, 7);""", '3v-4')
+# 3v-5) drawBoot：注入 drawbarSel/drawbarCtl + 事件委托（繪製態分流 完成/取消，選擇態分流 類型/收起）
+rep("""  if (!document.getElementById('drawbar')){
+    const db = document.createElement('div');
+    db.id = 'drawbar';
+    db.innerHTML = '繪製：<button data-dk="point">點</button><button data-dk="line">線</button><button data-dk="polygon">面</button><button data-dk="cancel">取消</button>';
+    document.body.appendChild(db);
+  }""",
+"""  if (!document.getElementById('drawbar')){
+    const db = document.createElement('div');
+    db.id = 'drawbar';
+    document.body.appendChild(db);
+  }
+  window.drawbarSel = function(hide){ const db = document.getElementById('drawbar'); if (!db) return;
+    db.innerHTML = '繪製：<button data-dk="point">點</button><button data-dk="line">線</button><button data-dk="polygon">面</button><button data-dk="cancel">取消</button>';
+    if (hide) db.classList.remove('on'); };
+  window.drawbarCtl = function(kind){ const db = document.getElementById('drawbar'); if (!db) return;
+    db.innerHTML = '繪製' + (kind === 'line' ? '線' : kind === 'polygon' ? '面' : '點') + '：<button data-dk="finish"' + (kind === 'point' ? ' disabled' : '') + '>完成</button><button data-dk="cancel">取消</button>';
+    db.classList.add('on'); };
+  drawbarSel();""",
+'3v-5')
+rep("""  document.querySelectorAll('#drawbar button').forEach(b => {
+    b.onclick = () => {
+      if (b.getAttribute('data-dk') === 'cancel'){ $('drawbar').classList.remove('on'); return; }
+      drawStart(b.getAttribute('data-dk'));
+    };
+  });""",
+"""  $('drawbar').addEventListener('click', e => {
+    const b = e.target.closest('button[data-dk]'); if (!b || b.disabled) return;
+    const dk = b.getAttribute('data-dk');
+    if (drawOn){ if (dk === 'cancel') drawCancel(); else if (dk === 'finish') drawFinish(); return; }
+    if (dk === 'cancel'){ $('drawbar').classList.remove('on'); return; }
+    drawStart(dk);
+  });""", '3v-6')
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
 bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
@@ -3959,12 +4178,20 @@ if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m29.group(0), re.M) or re.sear
     raise SystemExit('R28：29 節存在頂層 L 引用')
 if not re.search(r"applyFolds\(\);\n  applyNotes\(\);\n  applyEdits\(\);\n  applyDrawn\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
     raise SystemExit('R28/R50：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處（恢復鏈含 applyEdits/applyDrawn）')
-# R46（3p）：類型過濾四件套 + applyTime 條件注入
-for pat in [r'id="gfpoly"', r'id="gfline"', r'id="gfpt"', r'function bindGeomFilter',
-            r'var geomFilter = \{ polygon: true, line: true, point: true \}',
+# R46→R51（3s）：類型過濾收進「篩選」下拉（方案 B）——面板 DOM + checkbox 狀態機 + n/3 徽標
+for pat in [r'id="gfsel"', r'id="gfpanel"', r'id="gfc-poly"', r'id="gfc-line"', r'id="gfc-pt"',
+            r'id="gfall"', r'function gfSync', r'function gfApply', r'const GFK = ']:
+    if not re.search(pat, t): raise SystemExit('R51 3s 篩選下拉補丁缺失: ' + pat)
+if re.search(r'function bindGeomFilter', t) or re.search(r"getElementById\('gfpoly'\)", t):
+    raise SystemExit('R51：舊三按鈕綁定（gfpoly/bindGeomFilter）殘留未清除')
+for pat in [r'var geomFilter = \{ polygon: true, line: true, point: true \}',
             r"geomFilter\[f\.kind\] !== false"]:
-    if not re.search(pat, t): raise SystemExit('R46 3p 類型過濾補丁缺失: ' + pat)
+    if not re.search(pat, t): raise SystemExit('R46→R51 類型過濾狀態機缺失: ' + pat)
 if not re.search(r'31\. 類型過濾', t): raise SystemExit('R46：31 節缺失')
+# R51（3s）：測距單位面板（select 降為隱藏 Holder，自繪按鈕+分組面板）
+for pat in [r'id="munitbtn"', r'id="mupanel"', r'<select id="munit" hidden',
+            r"sel\.dispatchEvent\(new Event\('change'\)\)", r'muropt', r'mugr']:
+    if not re.search(pat, t): raise SystemExit('R51 3s 單位面板補丁缺失: ' + pat)
 # R50（3r）：彈窗複製座標 + 編輯（E1）+ 繪製（E2）
 for pat in [r'class="kc"', r'class="ke"', r'draggable: true', r'function notePopupHtml',
             r'function featKeyOf', r'function applyEdits', r'function persistEdits',

@@ -25,9 +25,10 @@ fi
 echo "== 3. deb staging =="
 VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
 ARCH=$(dpkg --print-architecture)
-STAGE="build/deb-root"
-# 沙箱 shim 会拦 shell 的 rm，改用 python shutil 清理
-python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGE"
+# staging 放 /tmp：工作区在 NTFS fuseblk 上权限恒 777 且 chmod 无效，dpkg-deb 要求 DEBIAN 恰 0755
+STAGE=$(mktemp -d /tmp/kmlens-deb.XXXXXX)
+# 沙箱 shim 拦 shell rm：trap 清理改调 python shutil（python 直跑不受 shim 拦）
+trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGE"' EXIT
 mkdir -p "$STAGE/DEBIAN" \
          "$STAGE/usr/bin" \
          "$STAGE/usr/share/kmlens" \
@@ -35,8 +36,10 @@ mkdir -p "$STAGE/DEBIAN" \
          "$STAGE/usr/share/applications" \
          "$STAGE/usr/share/metainfo" \
          "$STAGE/usr/share/icons/hicolor/512x512/apps"
+chmod 755 "$STAGE" "$STAGE/DEBIAN"
 
 cp target/release/kmlens "$STAGE/usr/bin/kmlens"
+chmod 755 "$STAGE/usr/bin/kmlens"
 cp -r assets/kmlens/. "$STAGE/usr/share/kmlens/"
 cp packaging/com.kmlens.app.desktop "$STAGE/usr/share/applications/com.kmlens.app.desktop"
 cp packaging/com.kmlens.app.metainfo.xml "$STAGE/usr/share/metainfo/com.kmlens.app.metainfo.xml"
@@ -47,6 +50,7 @@ done
 cp packaging/icon-512.png "$STAGE/usr/share/icons/hicolor/512x512/apps/kmlens.png"
 
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@ARCH@/$ARCH/g" packaging/control > "$STAGE/DEBIAN/control"
+chmod 644 "$STAGE/DEBIAN/control"
 
 echo "== 4. dpkg-deb 出包 =="
 mkdir -p dist

@@ -407,8 +407,8 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
-    // KMLENS_GEOMF=1：R46 类型过滤探针——混合 fixture（2点/2线/2面）依次点 面→線→點 隱藏
-    // → 一次性全開恢復，斷言 applyTime 單點權威過濾與恢復（R30 補建路徑重建）；需配 KMLENS_DROP 喂 fixture。
+    // KMLENS_GEOMF=1：R46→R51 類型過濾探针——混合 fixture（2點/2線/2面）checkbox 鏈路
+    // s0→逐個取消勾選（面→線→點，斷言徽標 n/3）→面板開合（click-away/Esc）→gfall 一鍵恢復；需配 KMLENS_DROP 喂 fixture。
     if std::env::var("KMLENS_GEOMF").as_deref() == Ok("1") {
         push_js("\
             window.__kmlensGeomLog = []; \
@@ -420,16 +420,21 @@ fn build_ui(app: &gtk::Application) {
                   feats.forEach(function(f){ var k = geomFilter[f.kind] !== undefined ? f.kind : 'other'; \
                     c[k]++; if (f.shown) s[k]++; }); \
                   var built = 0; feats.forEach(function(f){ if (f.fg) built++; }); \
-                  window.__kmlensGeomLog.push(tag + ':p' + s.polygon + '/' + c.polygon + ':l' + s.line + '/' + c.line + ':t' + s.point + '/' + c.point + ':b' + built); \
+                  var bs = document.getElementById('gfsel'); \
+                  window.__kmlensGeomLog.push(tag + ':p' + s.polygon + '/' + c.polygon + ':l' + s.line + '/' + c.line + ':t' + s.point + '/' + c.point + ':b' + built + ':bd' + (bs ? bs.textContent : '-')); \
                 } \
                 try { \
-                  var bp = document.getElementById('gfpoly'), bl = document.getElementById('gfline'), bt = document.getElementById('gfpt'); \
-                  if (!bp || !bl || !bt) { window.__kmlensGeomLog.push('nobtn'); window.__kmlensGeomReady = true; return; } \
+                  var cp = document.getElementById('gfc-poly'), cl = document.getElementById('gfc-line'), ct = document.getElementById('gfc-pt'), \
+                      sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel'), fall = document.getElementById('gfall'); \
+                  if (!cp || !cl || !ct || !sel || !pan || !fall) { window.__kmlensGeomLog.push('nobtn'); window.__kmlensGeomReady = true; return; } \
                   snap('s0'); \
-                  bp.click(); snap('hideP'); \
-                  bl.click(); snap('hidePL'); \
-                  bt.click(); snap('hidePLT'); \
-                  bp.click(); bl.click(); bt.click(); snap('restore'); \
+                  cp.click(); snap('hideP'); \
+                  cl.click(); snap('hidePL'); \
+                  ct.click(); snap('hidePLT'); \
+                  sel.click(); window.__kmlensGeomLog.push('panel:' + (pan.hidden ? 'closed' : 'open')); \
+                  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); \
+                  window.__kmlensGeomLog.push('esc:' + (pan.hidden ? 'closed' : 'open')); \
+                  fall.click(); snap('restore'); \
                   window.__kmlensGeomReady = true; \
                 } catch(e) { window.__kmlensGeomLog.push('err:' + e); window.__kmlensGeomReady = true; } \
               }, 500); \
@@ -1368,8 +1373,9 @@ fn probe_kernel_state() {
                             first: arr.length ? { t: arr[0].title, lat: arr[0].lat, d: !!arr[0].desc } : null, \
                             log: window.__kmlensNoteLog || null }; })(), \
                  geom: (function(){ \
-                   var bp = document.getElementById('gfpoly'); \
-                   return { btn: !!bp, offP: bp ? bp.classList.contains('off') : null, \
+                   var bs = document.getElementById('gfsel'), pan = document.getElementById('gfpanel'); \
+                   return { btn: !!bs, badge: bs ? bs.textContent : null, \
+                            panelHidden: pan ? pan.hidden : null, \
                             ready: window.__kmlensGeomReady === true, \
                             log: window.__kmlensGeomLog || null }; })(), \
                  meas: (function(){ \

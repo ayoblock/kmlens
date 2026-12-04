@@ -4007,6 +4007,50 @@ window.__kmlensSyncRep = ksyncRep;
 </script>
 </body>""", '3z-2')
 
+# ============ R62：40 分屏 pane 模式 ============
+# 40a-1：CSS——html.kpane-b（右視窗）收纳 chrome（#side 侧栏/树栏 + #shotbox 工具列），只留地图 + 悬浮 📂
+rep('  .treebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
+"""  .treebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  /* R62 40a：分屏右視窗（html.kpane-b）chrome 收納——只留地圖與懸浮 📂 */
+  html.kpane-b #side, html.kpane-b #shotbox { display:none !important; }
+  html.kpane-b .leaflet-control-attribution { font-size:9px; }
+  #panefile { display:none; position:fixed; top:8px; left:8px; z-index:1000;
+    background:rgba(255,255,255,.05); border:1px solid #30363d; color:#9aa4b2;
+    border-radius:4px; padding:2px 8px; font-size:14px; cursor:pointer; }
+  html.kpane-b #panefile { display:block; }
+  #panefile:hover { color:#e6edf7; border-color:#3d7ef0; }""", '40a-1')
+
+# 40a-2：39 節——pane=b 检测（双保险，与 shim DocumentStart class 一致）+ 悬浮 📂 + ResizeObserver（拖分隔条不触发 window resize，Leaflet 尺寸感知失效必须补）
+rep('</script>\n</body>',
+"""/* ===================== 39. 分屏 pane 模式（R62） ===================== */
+if (location.search.indexOf('pane=b') > -1){
+  document.documentElement.classList.add('kpane-b');
+  var pf = document.createElement('button');
+  pf.id = 'panefile'; pf.title = '開啟檔案（分屏右視窗）'; pf.textContent = '📂';
+  pf.addEventListener('click', function(){ if (typeof KmlensHost !== 'undefined' && KmlensHost.pickFile) KmlensHost.pickFile(); });
+  document.body.appendChild(pf);
+}
+(function(){
+  var m = document.getElementById('map');
+  if (!m || typeof ResizeObserver === 'undefined') return;
+  var ro = new ResizeObserver(function(){
+    if (typeof map !== 'undefined' && map) { try { map.invalidateSize(); } catch(e){} }
+  });
+  ro.observe(m);
+})();
+
+</script>
+</body>""", '40a-2')
+
+# 40a-3：⚙ 菜单「分屏對比」项（与「新窗口」并列，两个对比形态共存）
+rep("""  if (typeof host.syncSet === 'function')
+    items.push({ label: '視口同步' + (window.__kmlensSync ? '  ✓' : ''), fn: () => host.syncSet(!window.__kmlensSync) });""",
+"""  if (typeof host.syncSet === 'function')
+    items.push({ label: '視口同步' + (window.__kmlensSync ? '  ✓' : ''), fn: () => host.syncSet(!window.__kmlensSync) });
+  /* 40a-3（R62）：單窗口左右分屏對比（與新窗口兩形態並存；宿主 GtkPaned + pane B ?pane=b 收納 chrome） */
+  if (typeof host.newSplit === 'function')
+    items.push({ label: '分屏對比（左右）', fn: () => host.newSplit() });""", '40a-3')
+
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
 bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
@@ -4161,6 +4205,8 @@ for pat in [r'function openSetMenu', r'function setBmMode', r'function saveProxy
             r"kmlens_proxy", r'host\.toggleFullscreen', r'host\.toggleDecorated', r'host\.setProxy',
             r"window\.__kmlensSyncApply", r'ksyncRep', r'新窗口（雙窗對比）', r"KmlensHost\.syncView",
             r"map\.on\('moveend', ksyncRep\)",
+            r'html\.kpane-b #side', r"id = 'panefile'", r'ResizeObserver', r'分屏對比（左右）',
+            r"host\.newSplit", r"indexOf\('pane=b'\)",
             r'#sidepin\{opacity:\.45\}', r"sp\.title = sidePinned", r"<button id=\"setbtn\"",
             r"style\.display = 'flex'"]:
     if not re.search(pat, t): raise SystemExit('R20 设置菜单/代理补丁缺失: ' + pat)

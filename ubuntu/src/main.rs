@@ -65,6 +65,10 @@ struct WinEntry {
 static WIN_SEQ: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_WIN: AtomicU64 = AtomicU64::new(0);
 static SYNC_ON: AtomicBool = AtomicBool::new(false);
+/// R62：分屏 pane B 的窗口 id（0 = 未分屏）。
+static SPLIT_PANE: AtomicU64 = AtomicU64::new(0);
+/// kmlens:// scheme 全局只注册一次（默认 WebContext 共享，重复注册覆盖告警）。
+static SCHEME_REG: OnceLock<()> = OnceLock::new();
 
 thread_local! {
     /// GTK 對象非 Send——窗口註冊表僅主線程訪問（glib 回調/timeout 均在主線程）。
@@ -127,8 +131,38 @@ fn main() -> glib::ExitCode {
 
     app.connect_activate(|app| {
         let first = make_window(app);
-        // R61/DUAL 探针：第二窗口（各喂一文件，驗證雙窗路由與視口同步）
-        if std::env::var("KMLENS_DUAL").as_deref() == Ok("1") {
+        // R62/SPLIT 探针：单窗口分屏 + KMLENS_DROP/DROP2 各喂一 pane，驗證分屏路由與視口同步
+        if std::env::var("KMLENS_DUAL").as_deref() == Ok("1")
+            && std::env::var("KMLENS_SPLIT").as_deref() == Ok("1")
+        {
+            let pane_b = make_pane(app, first, false);
+            if let Some(pb) = pane_b {
+                if let Ok(p) = std::env::var("KMLENS_DROP2") {
+                    if !p.is_empty() {
+                        let path = PathBuf::from(&p);
+                        if path.is_file() {
+                            open_path_to(pb, &path, false);
+                        }
+                    }
+                }
+            }
+            eprintln!("[kmlens] SPLIT 探针：pane {first}+{pane_b:?}");
+            // 同步鏈路：pane A（先建，持焦點=主從源）開同步 → fire moveend → 中繼到 pane B
+            push_js_to(first, "\
+                window.__kmlensDualLog = []; \
+                (function w(){ \
+                  if (!(typeof map !== 'undefined' && map && window.KmlensHost && KmlensHost.syncSet)) { return setTimeout(w, 120); } \
+                  setTimeout(function(){ \
+                    try { \
+                      KmlensHost.syncSet(true); \
+                      setTimeout(function(){ \
+                        map.fire('moveend'); \
+                        window.__kmlensDualReady = true; \
+                      }, 600); \
+                    } catch(e) { window.__kmlensDualLog.push('err:' + e); window.__kmlensDualReady = true; } \
+                  }, 400); \
+                })();".to_string());
+        } else if std::env::var("KMLENS_DUAL").as_deref() == Ok("1") {
             let second = make_window(app);
             if let Ok(p) = std::env::var("KMLENS_DROP2") {
                 if !p.is_empty() {
@@ -160,8 +194,10 @@ fn main() -> glib::ExitCode {
     // R61：二次啟動遠程激活——聚焦窗無文件併入；已有文件則開新窗口（雙窗口對比入口 1）
     app.connect_open(|app, files, _hint| {
         app.activate();
-        let reuse = current_of(active_win_id()).is_none();
-        let target = if reuse {
+        // R62：分屏态下喂最近聚焦的 pane（不开新窗口）
+        let target = if SPLIT_PANE.load(Ordering::SeqCst) != 0 {
+            active_win_id()
+        } else if current_of(active_win_id()).is_none() {
             active_win_id()
         } else {
             make_window(app)
@@ -231,8 +267,9 @@ fn summarize(p: &convert::Product) -> String {
 
 /// R61：創建一個主窗口（原 build_ui per-window 化），返回窗口 id。
 /// 每窗口獨立 webview/UCM/橋閉包/探針 UserScript；文件投喂按 id 路由。
-fn make_window(app: &gtk::Application) -> u64 {
-    let win_id = WIN_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+/// R62：构建一块地图视图（webview + 桥 + shim + 拖放 + 页面加载），
+/// make_window 与 make_pane 共用。pane_b=true 加载 ?pane=b（内核 40a 收纳 chrome）。
+fn make_view(_app: &gtk::Application, win_id: u64, pane_b: bool) -> WebView {
     let app_settings = settings::load();
     let webview = WebView::new();
     if let Ok(rgba) = gtk::gdk::RGBA::parse(BG_COLOR) {
@@ -240,11 +277,13 @@ fn make_window(app: &gtk::Application) -> u64 {
     }
     apply_proxy(&webview, &app_settings);
 
-    // 自定义 scheme：kmlens://app/<相对路径> → 内核资产
+    // 自定义 scheme：kmlens://app/<相对路径> → 内核资产（全局一次，共享 context）
     let ctx = webview
         .web_context()
         .expect("WebView 未关联 WebContext");
-    ctx.register_uri_scheme("kmlens", |req| serve_asset(req));
+    if SCHEME_REG.set(()).is_ok() {
+        ctx.register_uri_scheme("kmlens", |req| serve_asset(req));
+    }
 
     // 消息桥：内核 postMessage → 宿主（閉包捕獲 win_id，路由到來源窗口）
     let ucm = webview
@@ -308,7 +347,6 @@ fn make_window(app: &gtk::Application) -> u64 {
     });
     webview.add_controller(drop);
 
-    webview.load_uri(KERNEL_ENTRY);
     // R43：内核 JS 控制台转发（探针/排查用——mount 中途异常不会体现在内核状态里，
     // FIT 假阴性 built:0 的定位依赖这里；DocumentStart 注入错误陷阱，正式运行不注入）
     if std::env::var("KMLENS_PROBE").is_ok() {
@@ -346,6 +384,21 @@ fn make_window(app: &gtk::Application) -> u64 {
             flush_pending(win_id);
         }
     });
+
+    webview.load_uri(if pane_b {
+        "kmlens://app/index.html?pane=b"
+    } else {
+        KERNEL_ENTRY
+    });
+    webview
+}
+
+/// R61：创建一个主窗口（窗口壳 + 焦点 + F11 + 注册 + 探针段），返回窗口 id。
+/// 视图构建共用 make_view；每窗口独立 UCM/桥闭包/探针 UserScript；文件投喂按 id 路由。
+fn make_window(app: &gtk::Application) -> u64 {
+    let win_id = WIN_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let app_settings = settings::load();
+    let webview = make_view(app, win_id, false);
 
     // KMLENS_DROP=<文件绝对路径>：R43 拖放链路验证——GTK 无法程序化合成真实 DnD 事件，
     // 此探针直接调拖放共用入口 open_dropped_paths（与真实拖放同一函数），验证
@@ -975,6 +1028,62 @@ fn make_window(app: &gtk::Application) -> u64 {
 
 // ============ 窗口与代理（R20） ============
 
+/// R62：分屏——当前窗口内左右双视图（GTK Paned），pane B 加载 ?pane=b（chrome 收纳）。
+/// 视口同步复用 R61 中继（syncView 转发，主從源 = 最近聚焦的 pane）。
+/// inherit=true 时 pane B 继承 pane A 当前文件（persist=false 不重复记最近列表）。
+fn make_pane(app: &gtk::Application, src_id: u64, inherit: bool) -> Option<u64> {
+    use gtk::prelude::*;
+    if SPLIT_PANE.load(Ordering::SeqCst) != 0 {
+        eprintln!("[kmlens] 已分屏，忽略再次分屏请求");
+        return None;
+    }
+    let pane_id = WIN_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let pane_b = make_view(app, pane_id, true);
+
+    // 焦点：per 視圖（分屏時最近點擊的 pane 為視口同步主從源）
+    let fc = gtk::EventControllerFocus::new();
+    fc.connect_enter(move |_| {
+        ACTIVE_WIN.store(pane_id, Ordering::SeqCst);
+    });
+    pane_b.add_controller(fc);
+
+    // WINS 註冊（與雙窗口同一張表，probe/deliver/中繼天然復用）
+    let weak = glib::WeakRef::new();
+    weak.set(Some(&pane_b));
+    wins().with(|ws| {
+        ws.borrow_mut().push(WinEntry {
+            id: pane_id,
+            webview: weak,
+            path: None,
+            ready: false,
+            pending: Vec::new(),
+        });
+    });
+
+    // GtkPaned 組裝：pane A webview 移入 paned 左側，pane B 掛右側
+    let pane_a = with_webview_win(src_id, |w| w.clone())?;
+    let win = with_window_win(src_id, |w| w.clone())?;
+    let half = (win.width() / 2).max(240);
+    // gtk_paned_set_start_child 要求 child 无父——先解绑窗口 child，否则 assertion 失败
+    // 且 pane A 被 set_child(paned) unparent 后销毁（WebProcess 随之释放）
+    win.set_child(None::<&gtk::Widget>);
+    let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
+    paned.set_start_child(Some(&pane_a));
+    paned.set_end_child(Some(&pane_b));
+    paned.set_position(half);
+    win.set_child(Some(&paned));
+    SPLIT_PANE.store(pane_id, Ordering::SeqCst);
+
+    // 繼承 pane A 當前文件（同文件同步分屏起步；pane B 換文件：拖放 / 懸浮 📂 / CLI）
+    if inherit {
+        if let Some((path, _)) = current_of(src_id) {
+            open_path_to(pane_id, &path, false);
+        }
+    }
+    eprintln!("[kmlens] 分屏：pane {src_id}+{pane_id}");
+    Some(pane_id)
+}
+
 /// R61：按窗口 id 反查窗口（webview → widget 上溯）。
 fn with_window_win<R>(id: u64, f: impl FnOnce(&gtk::ApplicationWindow) -> R) -> Option<R> {
     with_webview_win(id, |wv| {
@@ -1446,7 +1555,8 @@ fn probe_kernel_state(win_id: u64) {
         } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
         // R61：DUAL 模式逐窗读数（內核狀態#id），單窗保持原「内核状态:」格式
-        let dual = std::env::var("KMLENS_DUAL").as_deref() == Ok("1");
+        let dual = std::env::var("KMLENS_DUAL").as_deref() == Ok("1")
+            || std::env::var("KMLENS_SPLIT").as_deref() == Ok("1");
         let targets: Vec<u64> = if dual {
             wins().with(|ws| ws.borrow().iter().map(|w| w.id).collect())
         } else {
@@ -1898,6 +2008,14 @@ fn handle_host_message(value: &javascriptcore6::Value, win_id: u64) {
                 eprintln!("[kmlens] 新窗口 #{id}");
             }
         }
+        // R62：⚙ 菜單「分屏對比」——當前窗口內左右雙視圖（單窗口形態的雙窗對比）
+        "newSplit" => {
+            if let Some(app) = gio::Application::default()
+                .and_then(|a| a.dynamic_cast::<gtk::Application>().ok())
+            {
+                let _ = make_pane(&app, win_id, true);
+            }
+        }
         // R61/B2：視口同步全局開關（任一窗口切換，兩端同態）
         "syncSet" => {
             let on = msg.on == Some(1);
@@ -2095,7 +2213,8 @@ fn serve_asset(req: &URISchemeRequest) {
         return;
     }
     let rel = match uri.strip_prefix(SCHEME_PREFIX) {
-        Some(r) if !r.is_empty() && !r.contains("..") => r.to_string(),
+        // R62：剥 query（分屏 pane B 以 ?pane=b 区分，路径取 ? 前段）
+        Some(r) if !r.is_empty() && !r.contains("..") => r.split('?').next().unwrap_or(r).to_string(),
         _ => return finish_error(req, "无效的内核路径"),
     };
     let root = match assets_root() {
@@ -2123,6 +2242,10 @@ fn finish_error(req: &URISchemeRequest, msg: &str) {
 fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str) -> String {
     format!(
         r#"(function() {{
+  /* R62：分屏 pane B（?pane=b）——DocumentStart 期挂 html class，40a CSS 收纳 chrome */
+  if (location.search.indexOf('pane=b') > -1) {{
+    try {{ document.documentElement.classList.add('kpane-b'); }} catch (e) {{}}
+  }}
   window.__kmlensRecents = {recents};
   window.__kmlensDecorated = {decorated};
   window.__kmlensProxy = {proxy};
@@ -2158,6 +2281,9 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     }},
     newWindow: function() {{
       send({{m:'newWindow'}});
+    }},
+    newSplit: function() {{
+      send({{m:'newSplit'}});
     }},
     syncSet: function(on) {{
       send({{m:'syncSet', on:on ? 1 : 0}});

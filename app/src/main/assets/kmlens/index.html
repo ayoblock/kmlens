@@ -107,6 +107,14 @@
   .tleaf .tname{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tleaf.dim{opacity:.4}
   .treebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  /* R62 40a：分屏右視窗（html.kpane-b）chrome 收納——只留地圖與懸浮 📂 */
+  html.kpane-b #side, html.kpane-b #shotbox { display:none !important; }
+  html.kpane-b .leaflet-control-attribution { font-size:9px; }
+  #panefile { display:none; position:fixed; top:8px; left:8px; z-index:1000;
+    background:rgba(255,255,255,.05); border:1px solid #30363d; color:#9aa4b2;
+    border-radius:4px; padding:2px 8px; font-size:14px; cursor:pointer; }
+  html.kpane-b #panefile { display:block; }
+  #panefile:hover { color:#e6edf7; border-color:#3d7ef0; }
   .treebar button{background:rgba(255,255,255,.05);border:1px solid #30363d;color:#9aa4b2;
                   border-radius:5px;font-size:11px;padding:2px 8px;cursor:pointer;font-family:inherit}
   .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
@@ -2991,6 +2999,9 @@ function openSetMenu(){
     items.push({ label: '新窗口（雙窗對比）', fn: () => host.newWindow() });
   if (typeof host.syncSet === 'function')
     items.push({ label: '視口同步' + (window.__kmlensSync ? '  ✓' : ''), fn: () => host.syncSet(!window.__kmlensSync) });
+  /* 40a-3（R62）：單窗口左右分屏對比（與新窗口兩形態並存；宿主 GtkPaned + pane B ?pane=b 收納 chrome） */
+  if (typeof host.newSplit === 'function')
+    items.push({ label: '分屏對比（左右）', fn: () => host.newSplit() });
   const mask = document.createElement('div');
   mask.style.cssText = 'position:fixed;inset:0;z-index:9000;background:transparent';
   const menu = document.createElement('div');
@@ -4325,6 +4336,23 @@ window.__kmlensSyncRep = ksyncRep;
 (function ksyncBoot(){
   if (typeof map === 'undefined' || !map){ setTimeout(ksyncBoot, 60); return; }
   map.on('moveend', ksyncRep);
+})();
+
+/* ===================== 39. 分屏 pane 模式（R62） ===================== */
+if (location.search.indexOf('pane=b') > -1){
+  document.documentElement.classList.add('kpane-b');
+  var pf = document.createElement('button');
+  pf.id = 'panefile'; pf.title = '開啟檔案（分屏右視窗）'; pf.textContent = '📂';
+  pf.addEventListener('click', function(){ if (typeof KmlensHost !== 'undefined' && KmlensHost.pickFile) KmlensHost.pickFile(); });
+  document.body.appendChild(pf);
+}
+(function(){
+  var m = document.getElementById('map');
+  if (!m || typeof ResizeObserver === 'undefined') return;
+  var ro = new ResizeObserver(function(){
+    if (typeof map !== 'undefined' && map) { try { map.invalidateSize(); } catch(e){} }
+  });
+  ro.observe(m);
 })();
 
 </script>

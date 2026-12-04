@@ -1716,8 +1716,9 @@ function parseCoordQuery(q){
     let lat = parseFloat(dm[1]) + (parseFloat(dm[2]||0))/60 + (parseFloat(dm[3]||0))/3600;
     let lng = parseFloat(dm[5]) + (parseFloat(dm[6]||0))/60 + (parseFloat(dm[7]||0))/3600;
     const h1 = (dm[4]||'').toUpperCase(), h2 = (dm[8]||'').toUpperCase();
-    if (h1 === 'S') lat = -lat;
-    if (h2 === 'W') lng = -lng;
+    /* R48：顯式負號優先——「−14.85°S」雙重取負曾翻成正號；方位字母只作用於正 magnitude */
+    if (h1 === 'S' && lat > 0) lat = -lat;
+    if (h2 === 'W' && lng > 0) lng = -lng;
     if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
   }
   m = q.match(/^([+-]?\\d+(?:\\.\\d+)?)\\s*[,;\\s]\\s*([+-]?\\d+(?:\\.\\d+)?)$/);
@@ -1770,7 +1771,15 @@ function addSearchRow(it){
 }
 async function doSearch(){
   if (searchFetching) return;
-  const q = $('searchin').value.trim();
+  let q = $('searchin').value.trim();
+  /* R48：全形符號/Unicode 負號/零寬字符規整——「−2.13」（U+2212）、「，」（全形逗號）、
+     全形數字字母（FF01-FF5E 平移）曾致座標解析失敗而跌入地名搜尋，被天地圖境內結果截流 */
+  q = q.replace(/[\\uFF01-\\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+       .replace(/[\\u2212\\u2012\\u2013\\u2014\\uFE63]/g, '-')
+       .replace(/[\\u3001\\uFF64]/g, ',')
+       .replace(/[\\u00A0\\u200B\\u200C\\u200D\\uFEFF]/g, ' ')
+       .trim();
+  $('searchin').value = q;
   const tip = $('searchtip'), list = $('searchlist');
   list.innerHTML = '';
   if (!q){ tip.hidden = false; tip.textContent = '請輸入座標或地名'; return; }
@@ -1780,16 +1789,25 @@ async function doSearch(){
     addSearchRow({ name: '座標 ' + fmtCoordQ(c.lat, c.lng), lat: c.lat, lng: c.lng, typeNote: c.swapped ? '經度,緯度順序' : '點擊跳轉' });
     return;
   }
+  /* R48：座標形輸入（僅數字/分隔符/方位字母）解析失敗時直接提示，不再跌入地名搜尋——
+     天地圖 geocoder 對座標數字串常返回境內垃圾位置，是「搜全球落亞洲」的第二根源 */
+  if (/^[\\s\\d.,;:+'\\u2032"\\u201A\\u2019\\u201B\\u00B0\\u2103度分秒nsew-]+$/i.test(q) && /\\d/.test(q)){
+    tip.hidden = false;
+    tip.textContent = '座標無法解析：支援「lat,lng」「14.85°S, 64.48°W」「POINT(lng lat)」';
+    return;
+  }
   const offline = BASEMAPS[bmIndex] && BASEMAPS[bmIndex].url === null;
   if (offline){ tip.hidden = false; tip.textContent = '離線底圖模式無法搜尋地名（座標搜尋不受限）'; return; }
   searchFetching = true;
   tip.hidden = false; tip.textContent = '搜尋中…';
   try {
-    const rs = await Promise.all([
-      geocodeNominatim(q).catch(() => []),
-      geocodeTdt(q).catch(() => [])
-    ]);
-    const items = rs[1].concat(rs[0]);
+    /* R48：天地圖 geocoder 僅對中文查詢調用（境外地名返回境內近似結果截流 OSM 首位），
+       非中文查詢直接走 OSM Nominatim */
+    const cjk = /[\\u3400-\\u4dbf\\u4e00-\\u9fff]/.test(q);
+    const tasks = [geocodeNominatim(q).catch(() => [])];
+    if (cjk) tasks.push(geocodeTdt(q).catch(() => []));
+    const rs = await Promise.all(tasks);
+    const items = rs.length > 1 ? rs[1].concat(rs[0]) : rs[0];
     if (!items.length){ tip.textContent = '未找到結果'; return; }
     tip.hidden = true;
     items.forEach(addSearchRow);
@@ -3420,6 +3438,13 @@ for pat in [r'id="searchbtn"', r'function parseCoordQuery', r'function geocodeNo
             r'\$\(\'searchx\'\)\.onclick', r'e\.ctrlKey \|\| e\.metaKey',
             r'margin-top:52px']:
     if not re.search(pat, t): raise SystemExit('R24/R25 搜尋補丁缺失: ' + pat)
+# R48：搜尋座標規整 + 天地圖截流修復校驗
+for pat in [r'\\uFF01-\\uFF5E', r'\\u2212', r'座標無法解析', r'離線底圖模式無法搜尋地名',
+            r'geocodeNominatim\(q\)\.catch', r'if \(cjk\) tasks\.push\(geocodeTdt']:
+    if not re.search(pat, t): raise SystemExit('R48 搜尋修復補丁缺失: ' + pat)
+# 修復前形態必須消失：無條件雙源並聯（天地圖恒首位截流）
+if re.search(r'geocodeTdt\(q\)\.catch\(\(\) => \[\]\)\]\)\);|const rs = await Promise\.all\(\[\s*geocodeNominatim', t):
+    raise SystemExit('R48：天地圖無條件並聯調用殘留（非中文查詢必須走 Nominatim 單源）')
 # 27 节顶层禁止裸 L 引用（顶层执行时 Leaflet 尚未加载，R24b 教训）
 m27 = re.search(r'/\* ===================== 27\..*?(?=<\/script>)', t, re.S)
 if m27:

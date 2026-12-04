@@ -480,6 +480,37 @@ fn build_ui(app: &gtk::Application) {
         push_js(js);
     }
 
+    // KMLENS_SEARCH=1：R48 搜索修复探针——直接 dump parseCoordQuery 对用户样例
+    //（Unicode 负号/全形逗号）的解析；UI 链路验证 −座標 出「座標」行、'999, 999' 座標形
+    // 垃圾被 gate 拦截提示格式（不跌入天地图）。全程离线无网络请求。
+    if std::env::var("KMLENS_SEARCH").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensSearchLog = []; \
+            (function w(){ \
+              if (!(document.getElementById('searchbtn') && typeof parseCoordQuery === 'function' && typeof doSearch === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                var log = window.__kmlensSearchLog; \
+                try { \
+                  ['\\u22122.131751, \\u221278.105376', '14.85\\u00B0S\\uFF0C64.48\\u00B0W', '-2.131751, -78.105376', '121.5, 31.2', '999, 999'].forEach(function(q){ \
+                    var c = parseCoordQuery(q); \
+                    log.push('parse:' + q + ' -> ' + (c ? c.lat.toFixed(6) + ',' + c.lng.toFixed(6) + (c.swapped ? ':sw' : '') : 'null')); \
+                  }); \
+                  openSearch(); \
+                  document.getElementById('searchin').value = '\\u22122.131751, \\u221278.105376'; \
+                  doSearch(); \
+                  var rows = document.getElementById('searchlist').children; \
+                  log.push('rowU:' + rows.length + ':' + (rows.length ? rows[0].textContent.slice(0, 44) : '')); \
+                  document.getElementById('searchin').value = '999, 999'; \
+                  doSearch(); \
+                  var tip = document.getElementById('searchtip'); \
+                  log.push('gate:' + (tip.hidden ? 'hidden' : tip.textContent.slice(0, 44)) + ':' + document.getElementById('searchlist').children.length); \
+                  closeSearch(); \
+                  window.__kmlensSearchReady = true; \
+                } catch(e) { log.push('err:' + e); window.__kmlensSearchReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_NOTE=1：程序化打开标注对话框 → 填标题/描述 → 提交 → 断言 marker + localStorage + 桥调用
     //（验证 R29 标注全链路；captureNote 会真实写入本机 gscratchpad）
     if std::env::var("KMLENS_NOTE").as_deref() == Ok("1") {
@@ -1104,6 +1135,7 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_EXT").as_deref() == Ok("1")
         || std::env::var("KMLENS_MEAS").as_deref() == Ok("1")
         || std::env::var("KMLENS_GEOMF").as_deref() == Ok("1")
+        || std::env::var("KMLENS_SEARCH").as_deref() == Ok("1")
         || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) {
             std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
         } else { 3000 };
@@ -1207,7 +1239,14 @@ fn probe_kernel_state() {
                             errs: (window.__kmlensErrs || []).slice(-6), \
                             csv: window.__kmlensMeasCsv || null, \
                             ready: window.__kmlensMeasReady === true, \
-                            log: window.__kmlensMeasLog || null }; })()})",
+                            log: window.__kmlensMeasLog || null }; })(), \
+                 searchfix: (function(){ \
+                   var tip = document.getElementById('searchtip'); \
+                   return { btn: !!document.getElementById('searchbtn'), \
+                            rows: document.getElementById('searchlist') ? document.getElementById('searchlist').children.length : -1, \
+                            tip: tip ? (tip.hidden ? null : tip.textContent) : null, \
+                            ready: window.__kmlensSearchReady === true, \
+                            log: window.__kmlensSearchLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,

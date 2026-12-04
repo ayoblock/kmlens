@@ -659,7 +659,7 @@
 </div></div>
 <div id="mmeasdlg">
   <div class="mhd" id="mhd">測量<button id="mx" title="關閉並退出測量（Esc）" aria-label="關閉測量">✕</button></div>
-  <div id="mtabw"><table id="mtab"><thead><tr><th>點</th><th>累計</th></tr></thead><tbody id="mtabb"></tbody></table></div>
+  <div id="mtabw"><table id="mtab"><thead><tr><th>點</th><th>段長</th><th>累計</th></tr></thead><tbody id="mtabb"></tbody></table></div>
   <div class="mrow"><label class="ml">總計</label><b id="mtotal">0</b><b id="mtotalu">公里</b></div>
   <div class="mrow"><label class="ml">單位</label><select id="munit">
     <optgroup label="通用">
@@ -3695,7 +3695,8 @@ $('notesave').onclick = e => {
     const tb = $('mtabb'); tb.innerHTML = '';
     mPts.forEach((p, i) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td>點' + (i+1) + '</td><td>' + (i ? fmtDist(cumAt(i)) : '—') + '</td>';
+      /* 段長 = 該段自身距離；累計 = 起點至該點累加。總計 = Σ段長（= 末行累計，數學恆等） */
+      tr.innerHTML = '<td>點' + (i+1) + '</td><td>' + (i ? fmtDist(segM(mPts[i-1], p)) : '—') + '</td><td>' + (i ? fmtDist(cumAt(i)) : '—') + '</td>';
       tb.appendChild(tr);
     });
     const n = mPts.length;
@@ -3737,10 +3738,10 @@ $('notesave').onclick = e => {
     document.querySelectorAll('input[name="mmod"]').forEach(r => r.addEventListener('change', () => { render(); }));
     $('mnew').addEventListener('click', () => { mPts = []; render(); STATUS('測量：已清空，重新取點'); });
     $('mcopy').addEventListener('click', () => {
-      const u = curUnit(); const lines = ['點,緯度,經度,累計(' + u + ')'];
-      mPts.forEach((p, i) => {
-        lines.push((i+1) + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (i ? fmtDist(cumAt(i)) : '0'));
-      });
+    const u = curUnit(); const lines = ['點,緯度,經度,段長(' + u + '),累計(' + u + ')'];
+    mPts.forEach((p, i) => {
+      lines.push((i+1) + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (i ? fmtDist(segM(mPts[i-1], p)) : '0') + ',' + (i ? fmtDist(cumAt(i)) : '0'));
+    });
       const n = mPts.length;
       lines.push('總計,,,' + (n > 1 ? fmtDist(cumAt(n-1)) : '0'));
       const s = lines.join('\n');

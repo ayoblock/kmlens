@@ -2987,7 +2987,7 @@ bindGeomFilter('gfpt', 'point');
 
 # ===== R47：測量（測距）功能（3q）——復刻 Google Earth 測量對話框 =====
 # 用戶拍板：①橢球=GeographicLib JS（Karney 2013，WGS84 測地線）；②單位全量 12 種 + 明朝計量
-# 4 種（尺0.32m/丈3.2m/步1.6m/里576m=360步）；③點表「年」列改「累計」列；④按鈕裁剪
+# 4 種（尺0.32m/丈3.2m/步1.6m/里576m=360步）；③點表「年」列改「段長+累計」雙列（總計=Σ段長）；④按鈕裁剪
 # （去 Help/配置，✕ 代 Close，新增=清空重測，複製=CSV）。
 # **彈窗為可拖動非模態浮窗（用戶追加要求）**——無遮罩、position:absolute 浮於地圖之上
 # （z-index 8600 < mask 8800），拖動標題欄移動，測量期間地圖平移/縮放/取點照常。
@@ -3045,7 +3045,7 @@ rep("""  <div id="exttip" hidden></div>
 </div></div>
 <div id="mmeasdlg">
   <div class="mhd" id="mhd">測量<button id="mx" title="關閉並退出測量（Esc）" aria-label="關閉測量">✕</button></div>
-  <div id="mtabw"><table id="mtab"><thead><tr><th>點</th><th>累計</th></tr></thead><tbody id="mtabb"></tbody></table></div>
+  <div id="mtabw"><table id="mtab"><thead><tr><th>點</th><th>段長</th><th>累計</th></tr></thead><tbody id="mtabb"></tbody></table></div>
   <div class="mrow"><label class="ml">總計</label><b id="mtotal">0</b><b id="mtotalu">公里</b></div>
   <div class="mrow"><label class="ml">單位</label><select id="munit">
     <optgroup label="通用">
@@ -3124,7 +3124,8 @@ rep("""  window.__kmlensExtFill = fill;   /* 探针入口 */
     const tb = $('mtabb'); tb.innerHTML = '';
     mPts.forEach((p, i) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td>點' + (i+1) + '</td><td>' + (i ? fmtDist(cumAt(i)) : '—') + '</td>';
+      /* 段長 = 該段自身距離；累計 = 起點至該點累加。總計 = Σ段長（= 末行累計，數學恆等） */
+      tr.innerHTML = '<td>點' + (i+1) + '</td><td>' + (i ? fmtDist(segM(mPts[i-1], p)) : '—') + '</td><td>' + (i ? fmtDist(cumAt(i)) : '—') + '</td>';
       tb.appendChild(tr);
     });
     const n = mPts.length;
@@ -3166,10 +3167,10 @@ rep("""  window.__kmlensExtFill = fill;   /* 探针入口 */
     document.querySelectorAll('input[name="mmod"]').forEach(r => r.addEventListener('change', () => { render(); }));
     $('mnew').addEventListener('click', () => { mPts = []; render(); STATUS('測量：已清空，重新取點'); });
     $('mcopy').addEventListener('click', () => {
-      const u = curUnit(); const lines = ['點,緯度,經度,累計(' + u + ')'];
-      mPts.forEach((p, i) => {
-        lines.push((i+1) + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (i ? fmtDist(cumAt(i)) : '0'));
-      });
+    const u = curUnit(); const lines = ['點,緯度,經度,段長(' + u + '),累計(' + u + ')'];
+    mPts.forEach((p, i) => {
+      lines.push((i+1) + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (i ? fmtDist(segM(mPts[i-1], p)) : '0') + ',' + (i ? fmtDist(cumAt(i)) : '0'));
+    });
       const n = mPts.length;
       lines.push('總計,,,' + (n > 1 ? fmtDist(cumAt(n-1)) : '0'));
       const s = lines.join('\\n');

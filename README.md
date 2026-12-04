@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.3` / 桌面 `0.27.3`（桌面版本戳以看板为准）。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.4` / 桌面 `0.27.4`（桌面版本戳以看板为准）。
 
 **Android**（1.9.0，720×1600 真机）
 

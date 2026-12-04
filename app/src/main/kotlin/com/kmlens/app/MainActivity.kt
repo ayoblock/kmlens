@@ -325,7 +325,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 if (persistRecents) saveRecent(uri, name)
-                pushJs("window.__onKmlensFile(${jsonQuote(name)}, ${jsonQuote(payload)})")
+                // R59 3y 对齐：来源 tooltip——树顶行 hover 显示打开时的文件名（树顶显示的是 KML 内部
+                // Document/Folder 名，与文件名可能不同）；Android 无文件系统路径，来源即文件名。
+                pushJs("window.__onKmlensFile(${jsonQuote(name)}, ${jsonQuote(payload)}); window.__kmlensSetSrc && window.__kmlensSetSrc(${jsonQuote(name)}, ${jsonQuote(name)})")
                 note?.let { toast(it) }
             } catch (e: Exception) {
                 Log.e(TAG, "打开失败: $uri", e)

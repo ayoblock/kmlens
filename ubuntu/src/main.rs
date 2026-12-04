@@ -436,6 +436,50 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_MEAS=1：R47 测量探针——📏 开浮窗 → 地图 fire 3 点 → 断言橢球總計与 GeographicLib
+    // 期望一致、明里单位换算（/576）、複製 CSV、Esc 退出后取点失效。链路含非模态浮窗开合。
+    // KMLENS_MEAS=2：视觉验证模式——开浮窗 + 取 3 点后保持开启（配 KMLENS_SHOT 截图）。
+    if matches!(std::env::var("KMLENS_MEAS").as_deref(), Ok("1") | Ok("2")) {
+        let keep_open = std::env::var("KMLENS_MEAS").as_deref() == Ok("2");
+        let mut js = String::from("\
+            window.__kmlensMeasLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && document.getElementById('measurebtn') && typeof GeographicLib !== 'undefined')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                var log = window.__kmlensMeasLog; \
+                try { \
+                  document.getElementById('measurebtn').click(); \
+                  log.push('open:' + (document.getElementById('mmeasdlg').classList.contains('on') ? '1' : '0')); \
+                  var pts = [[22.543,114.058],[23.02,113.76],[23.10,113.26]]; \
+                  pts.forEach(function(p){ map.fire('click', {latlng: L.latLng(p[0], p[1])}); }); \
+                  log.push('pts:' + window.__kmlensMeasGet().length); \
+                  var totKm = parseFloat(document.getElementById('mtotal').textContent); \
+                  log.push('km:' + document.getElementById('mtotal').textContent + ':' + document.getElementById('mtotalu').textContent); \
+                  var exp = 0, geod = GeographicLib.Geodesic.WGS84; \
+                  for (var i = 1; i < pts.length; i++) exp += geod.Inverse(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]).s12; \
+                  log.push('errKm:' + (Math.abs(totKm * 1000 - exp) / exp).toFixed(8)); \
+                  var mu = document.getElementById('munit'); mu.value = '里（明）'; mu.dispatchEvent(new Event('change')); \
+                  var li = parseFloat(document.getElementById('mtotal').textContent); \
+                  log.push('li:' + document.getElementById('mtotal').textContent + ':' + document.getElementById('mtotalu').textContent + ':errLi:' + (Math.abs(li - exp / 576) / (exp / 576)).toFixed(8)); \
+                  document.getElementById('mcopy').click(); \
+                  setTimeout(function(){ \
+                    log.push('csv:' + String(window.__kmlensMeasCsv || '').slice(0, 140)); ");
+        if !keep_open {
+            js.push_str("\
+                    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); \
+                    log.push('closed:' + (!document.getElementById('mmeasdlg').classList.contains('on') ? '1' : '0')); \
+                    map.fire('click', {latlng: L.latLng(22.6, 114.1)}); \
+                    log.push('ptsAfterEsc:' + window.__kmlensMeasGet().length); ");
+        }
+        js.push_str("\
+                    window.__kmlensMeasReady = true; \
+                  }, 500); \
+                } catch(e) { log.push('err:' + e); window.__kmlensMeasReady = true; } \
+              }, 500); \
+            })();");
+        push_js(js);
+    }
+
     // KMLENS_NOTE=1：程序化打开标注对话框 → 填标题/描述 → 提交 → 断言 marker + localStorage + 桥调用
     //（验证 R29 标注全链路；captureNote 会真实写入本机 gscratchpad）
     if std::env::var("KMLENS_NOTE").as_deref() == Ok("1") {
@@ -1058,6 +1102,7 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_BEAR").as_deref() == Ok("2")
         || matches!(std::env::var("KMLENS_NOTE").as_deref(), Ok("1") | Ok("2") | Ok("3"))
         || std::env::var("KMLENS_EXT").as_deref() == Ok("1")
+        || std::env::var("KMLENS_MEAS").as_deref() == Ok("1")
         || std::env::var("KMLENS_GEOMF").as_deref() == Ok("1")
         || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) {
             std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
@@ -1148,7 +1193,21 @@ fn probe_kernel_state() {
                    var bp = document.getElementById('gfpoly'); \
                    return { btn: !!bp, offP: bp ? bp.classList.contains('off') : null, \
                             ready: window.__kmlensGeomReady === true, \
-                            log: window.__kmlensGeomLog || null }; })()})",
+                            log: window.__kmlensGeomLog || null }; })(), \
+                 meas: (function(){ \
+                   var d = document.getElementById('mmeasdlg'); \
+                   return { btn: !!document.getElementById('measurebtn'), \
+                            open: d ? d.classList.contains('on') : null, \
+                            total: document.getElementById('mtotal') ? document.getElementById('mtotal').textContent : null, \
+                            unit: document.getElementById('mtotalu') ? document.getElementById('mtotalu').textContent : null, \
+                            pts: window.__kmlensMeasGet ? window.__kmlensMeasGet().length : -1, \
+                            hasGet: typeof window.__kmlensMeasGet, \
+                            unitSel: document.getElementById('munit') ? document.getElementById('munit').value : null, \
+                            rows: document.getElementById('mtabb') ? document.getElementById('mtabb').children.length : -1, \
+                            errs: (window.__kmlensErrs || []).slice(-6), \
+                            csv: window.__kmlensMeasCsv || null, \
+                            ready: window.__kmlensMeasReady === true, \
+                            log: window.__kmlensMeasLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,

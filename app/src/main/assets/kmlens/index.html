@@ -375,6 +375,36 @@
   #extdlg button.ecopy{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap}
   #extdlg button.ecopy:hover{border-color:#3d7ef0;color:#fff}
   #exttip{margin-top:8px;font-size:12px;color:#3fb950}
+  /* R47 測量浮窗：非模態——無遮罩，地圖操作不被阻擋 */
+  #mmeasdlg{position:absolute;top:64px;right:12px;width:min(88vw,400px);max-height:min(72vh,540px);
+            overflow:auto;background:rgba(22,27,34,.96);border:1px solid #30363d;border-radius:10px;
+            padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);color:#c9d1d9;z-index:8600;display:none}
+  #mmeasdlg.on{display:block}
+  #mmeasdlg .mhd{display:flex;align-items:center;justify-content:space-between;font-size:14px;
+                 color:#e6edf3;margin-bottom:8px;cursor:move;user-select:none;-webkit-user-select:none}
+  #mmeasdlg #mx{width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;
+                color:#8b949e;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0}
+  #mmeasdlg #mx:hover{border-color:#3d7ef0;color:#fff}
+  #mtabw{max-height:180px;overflow:auto;border:1px solid #30363d;border-radius:7px;margin-bottom:8px}
+  #mtab{width:100%;border-collapse:collapse;font-size:12.5px}
+  #mtab th{position:sticky;top:0;background:#21262d;color:#8b949e;text-align:left;padding:5px 9px;font-weight:600}
+  #mtab td{padding:4px 9px;border-top:1px solid #21262d;color:#c9d1d9;white-space:nowrap}
+  #mmeasdlg .mrow{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12.5px}
+  #mmeasdlg .ml{flex:0 0 40px;color:#8b949e}
+  #mtotal{font-size:15px;color:#3fb950}
+  #mtotalu{color:#8b949e}
+  #munit{flex:1;min-width:0;-webkit-appearance:none;appearance:none;
+        background:#0d1117 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b949e' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat right 9px center;
+        border:1px solid #30363d;border-radius:7px;color:#e6edf3;padding:6px 26px 6px 9px;font-size:12.5px;outline:none;cursor:pointer}
+  #munit:focus{border-color:#3d7ef0}
+  #mmeasdlg .mrd{display:flex;align-items:center;gap:4px;cursor:pointer}
+  #minfo{font-size:11.5px;color:#8b949e;background:#0d1117;border:1px solid #30363d;border-radius:7px;padding:8px 10px;margin-bottom:8px;line-height:1.7}
+  #mmeasdlg .mbtns{display:flex;justify-content:flex-end;gap:8px}
+  #mmeasdlg .mbtns button{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 14px;cursor:pointer;font-size:12.5px}
+  #mmeasdlg .mbtns button:hover{border-color:#3d7ef0;color:#fff}
+  #mtip{margin-top:8px;font-size:12px;color:#3fb950}
+  .mseglb{background:rgba(13,17,23,.85);border:1px solid #3fb950;border-radius:6px;color:#3fb950;
+          font-size:11px;padding:1px 5px;white-space:nowrap;transform:translate(-50%,-50%)}
   #shotbtn{display:none}
 
   #tip{position:fixed;pointer-events:none;background:rgba(13,17,23,.96);border:1px solid #30363d;
@@ -453,7 +483,7 @@
     <button id="sidetoggle" title="側欄" style="font-size:13px">☰</button>
   </div>
 
-  <div id="shotbox"><button id="extbtn" title="視窗四至：獲取當前視窗上下左右經緯度（N,S,W,E 可複製）">⛶</button><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
+  <div id="shotbox"><button id="measurebtn" title="測量：地圖取點測距離（可拖動浮窗，Esc 退出）">📏</button><button id="extbtn" title="視窗四至：獲取當前視窗上下左右經緯度（N,S,W,E 可複製）">⛶</button><button id="northbtn" title="正北復位（Shift+拖拽 / Shift+滾輪：旋轉方向）">🧭</button><button id="reloadbtn" title="重新載入目前檔案（外部修改後可同步）">🔄</button><button id="searchbtn" title="搜尋：座標或地名">🔍</button><button id="shotbtn" title="截圖：匯出目前畫面為圖片">📷</button><button id="setbtn" title="設置">⚙</button></div>
   <div id="leftbar"><button id="wmsbtn" title="WMS 圖層：貼入含 LAYERS 參數的 WMS 位址">🗺</button><button id="mbtbtn" title="MBTiles：開啟本地柵格瓦片包">▦</button></div>
 
   <div id="bmwrap">
@@ -627,6 +657,27 @@
   <div class="ewrap"><button id="extcopyc" type="button" class="ecopy">複製四角</button></div>
   <div id="exttip" hidden></div>
 </div></div>
+<div id="mmeasdlg">
+  <div class="mhd" id="mhd">測量<button id="mx" title="關閉並退出測量（Esc）" aria-label="關閉測量">✕</button></div>
+  <div id="mtabw"><table id="mtab"><thead><tr><th>點</th><th>累計</th></tr></thead><tbody id="mtabb"></tbody></table></div>
+  <div class="mrow"><label class="ml">總計</label><b id="mtotal">0</b><b id="mtotalu">公里</b></div>
+  <div class="mrow"><label class="ml">單位</label><select id="munit">
+    <optgroup label="通用">
+      <option>公里</option><option>公尺</option><option>英里</option><option>英尺</option>
+      <option>碼</option><option>海浬</option><option>公分</option><option>毫米</option>
+      <option>英寸</option><option>度</option><option>鍵（國際）</option><option>地圖單位</option>
+    </optgroup>
+    <optgroup label="明朝計量">
+      <option>尺（明）</option><option>丈（明）</option><option>步（明）</option><option>里（明）</option>
+    </optgroup>
+  </select></div>
+  <div class="mrow"><label class="ml">計算</label>
+    <label class="mrd"><input type="radio" name="mmod" value="ellip" checked>橢球面</label>
+    <label class="mrd"><input type="radio" name="mmod" value="cart">笛卡儿</label></div>
+  <div id="minfo">計算基于：<br>* 橢球面：WGS 84 橢球測地線（GeographicLib · Karney 2013），座標 WGS 84（EPSG:7030）。<br>* 笛卡儿：經緯度平面（等距圓柱近似）歐氏距離。<br>* 距離以公尺計算，值從公尺轉換為 <span id="minfoU">公里</span>。</div>
+  <div class="mbtns"><button id="mnew" type="button">新增</button><button id="mcopy" type="button">複製</button></div>
+  <div id="mtip" hidden></div>
+</div>
 
 <div id="tip"></div>
 <div id="err" title="點擊關閉"></div>
@@ -858,6 +909,8 @@ let sparkData = null, sparkDirty = true, SW = -1;
     .catch(()=> console.warn('turf 未載入，軌跡回放停用'));
   await loadScriptSeq(['./shp/shp.min.js'])
     .catch(()=> console.warn('shpjs 未載入，zip 形態 shapefile 停用'));
+  await loadScriptSeq(['./geographiclib/geographiclib.min.js'])
+    .catch(()=> console.warn('GeographicLib 未載入，測量橢球模式退回球面近似'));
 
   let res = await dataPromise;
   let parsed;
@@ -3589,6 +3642,152 @@ $('notesave').onclick = e => {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('extmask').hidden) closeExt(); });
   window.__kmlensExtFill = fill;   /* 探针入口 */
+})();
+
+/* ===================== 34. 測量（R47） ===================== */
+(function(){
+  /* 單位表：meters per unit（顯示值 = 公尺數 ÷ 係數）。明朝計量：1尺≈0.32m、1丈≈3.2m、
+     1步≈1.6m、1里≈360步≈576m（用戶指定）。鍵（國際）= 國際鏈 chain = 66 ft = 20.1168 m；
+     度/地圖單位取 111325 m/度（與 turf degrees 係數一致） */
+  const MU = { '公里':1000, '公尺':1, '英里':1609.344, '英尺':0.3048, '碼':0.9144, '海浬':1852,
+               '公分':0.01, '毫米':0.001, '英寸':0.0254, '度':111325, '鍵（國際）':20.1168, '地圖單位':111325,
+               '尺（明）':0.32, '丈（明）':3.2, '步（明）':1.6, '里（明）':576 };
+  let mOn = false, mPts = [], mLayer = null, drag = null;
+  const dlg = $('mmeasdlg');
+  if (!dlg) return;
+  /* R47 坑：GeographicLib 與 map 均為 init() 異步鏈產物，parse 時不可捕獲/引用——
+     geod 惰性解析；map 相關注冊全部延遲到 boot()（輪詢 map 就緒） */
+  function geod(){ return (typeof GeographicLib !== 'undefined' && GeographicLib.Geodesic) ? GeographicLib.Geodesic.WGS84 : null; }
+
+  function curUnit(){ return $('munit').value || '公里'; }
+  function fmtDist(m){
+    const u = curUnit(), v = m / MU[u];
+    const dec = (u === '度' || u === '地圖單位') ? 6 : (v < 1 ? 4 : (v < 100 ? 3 : 2));
+    return v.toFixed(dec);
+  }
+  function segM(a, b){
+    if (document.querySelector('input[name="mmod"]:checked').value === 'ellip'){
+      const g = geod();
+      if (g) return g.Inverse(a.lat, a.lng, b.lat, b.lng).s12;
+      /* 兜底球面近似——turf.distance 默認單位是公里，必須顯式 meters */
+      if (typeof turf !== 'undefined' && turf.distance) return turf.distance([a.lng,a.lat],[b.lng,b.lat], {units:'meters'});
+    }
+    const k = Math.cos((a.lat + b.lat) / 2 * Math.PI / 180);
+    return Math.hypot((b.lat - a.lat) * 111325, (b.lng - a.lng) * 111325 * k);
+  }
+  function cumAt(i){ let acc = 0; for (let j = 1; j <= i; j++) acc += segM(mPts[j-1], mPts[j]); return acc; }
+
+  function render(){
+    if (mLayer){ map.removeLayer(mLayer); }
+    mLayer = L.layerGroup().addTo(map);
+    if (mPts.length > 1)
+      L.polyline(mPts, {color:'#3fb950', weight:3, dashArray:'6 6'}).addTo(mLayer);
+    mPts.forEach((p, i) => {
+      L.circleMarker(p, {radius:4, color:'#3fb950', fillColor:'#3fb950', fillOpacity:1, weight:2}).addTo(mLayer);
+      if (i > 0){
+        const a = mPts[i-1], mid = L.latLng((a.lat+p.lat)/2, (a.lng+p.lng)/2);
+        L.marker(mid, {icon: L.divIcon({className:'mseglb', html: fmtDist(segM(a,p)), iconSize:null}), interactive:false}).addTo(mLayer);
+      }
+    });
+    refreshDlg();
+  }
+  function refreshDlg(){
+    const tb = $('mtabb'); tb.innerHTML = '';
+    mPts.forEach((p, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>點' + (i+1) + '</td><td>' + (i ? fmtDist(cumAt(i)) : '—') + '</td>';
+      tb.appendChild(tr);
+    });
+    const n = mPts.length;
+    $('mtotal').textContent = n > 1 ? fmtDist(cumAt(n-1)) : '0';
+    $('mtotalu').textContent = curUnit();
+    $('minfoU').textContent = curUnit();
+  }
+  function onMapClick(e){
+    mPts.push(e.latlng);
+    render();
+    STATUS('測量：' + mPts.length + ' 點　總計 ' + (mPts.length > 1 ? fmtDist(cumAt(mPts.length-1)) + ' ' + curUnit() : '—'));
+  }
+  function start(){
+    mOn = true; mPts = [];
+    map.doubleClickZoom.disable();
+    map.on('click', onMapClick);
+    $('mtip').hidden = true;
+    dlg.classList.add('on');
+    render();
+    STATUS('測量模式：地圖單擊取點，雙擊結束路徑；浮窗可拖動，Esc 退出');
+  }
+  function stop(){
+    mOn = false;
+    map.doubleClickZoom.enable();
+    map.off('click', onMapClick);
+    if (mLayer){ map.removeLayer(mLayer); mLayer = null; }
+    mPts = [];
+    dlg.classList.remove('on');
+  }
+  function boot(){
+    if (typeof map === 'undefined' || !map){ setTimeout(boot, 60); return; }
+    $('measurebtn').addEventListener('click', e => {
+      e.stopPropagation();
+      if (mOn) stop(); else start();
+    });
+    $('mx').addEventListener('click', stop);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && dlg.classList.contains('on')) stop(); });
+    $('munit').addEventListener('change', () => { render(); });
+    document.querySelectorAll('input[name="mmod"]').forEach(r => r.addEventListener('change', () => { render(); }));
+    $('mnew').addEventListener('click', () => { mPts = []; render(); STATUS('測量：已清空，重新取點'); });
+    $('mcopy').addEventListener('click', () => {
+      const u = curUnit(); const lines = ['點,緯度,經度,累計(' + u + ')'];
+      mPts.forEach((p, i) => {
+        lines.push((i+1) + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (i ? fmtDist(cumAt(i)) : '0'));
+      });
+      const n = mPts.length;
+      lines.push('總計,,,' + (n > 1 ? fmtDist(cumAt(n-1)) : '0'));
+      const s = lines.join('\n');
+      window.__kmlensMeasCsv = s;
+      const done = () => { const t = $('mtip'); t.textContent = '已複製 ' + n + ' 點測量數據'; t.hidden = false; };
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch(err){}
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText)
+        navigator.clipboard.writeText(s).then(done).catch(() => { fallback(); done(); });
+      else { fallback(); done(); }
+    });
+    /* 雙擊結束路徑：dblclick 前的第二下 click 會推入重複點，剔除之 */
+    map.on('dblclick', () => {
+      if (!mOn) return;
+      const n = mPts.length;
+      if (n >= 2){
+        const a = mPts[n-1], b = mPts[n-2];
+        if (Math.abs(a.lat-b.lat) < 1e-9 && Math.abs(a.lng-b.lng) < 1e-9) mPts.pop();
+      }
+      render();
+      STATUS('測量：路徑結束，可繼續取點或 Esc 退出');
+    });
+    /* 標題欄拖動（pointer 事件，桌麵/觸屏通用）；絕對定位錨定 body，不攔地圖事件 */
+    $('mhd').addEventListener('mousedown', e => {
+      if (e.target.closest('button')) return;
+      const r = dlg.getBoundingClientRect();
+      drag = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top };
+      dlg.style.right = 'auto'; dlg.style.left = r.left + 'px'; dlg.style.top = r.top + 'px';
+      e.preventDefault();
+    });
+    document.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const r = dlg.getBoundingClientRect();
+      const nx = Math.min(Math.max(0, drag.ox + e.clientX - drag.sx), Math.max(0, innerWidth - r.width));
+      const ny = Math.min(Math.max(0, drag.oy + e.clientY - drag.sy), Math.max(0, innerHeight - 40));
+      dlg.style.left = nx + 'px'; dlg.style.top = ny + 'px';
+    });
+    document.addEventListener('pointerup', () => { drag = null; });
+  }
+  boot();
+  /* 探针入口：點數讀取（stop 後 mPts 重賦值，函數閉包取實時引用） */
+  window.__kmlensMeasGet = () => mPts;
 })();
 </script>
 </body>

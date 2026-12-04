@@ -114,7 +114,7 @@
   .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}
   #gfwrap{position:relative;display:inline-flex}
   #gfsel.gft.part{border-color:#3d7ef0;color:#79b8ff;font-weight:600}
-  #gfpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:9200;min-width:150px;background:#161b22;
+  #gfpanel{position:fixed;z-index:9200;min-width:150px;background:#161b22;
     border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:6px}
   #gfpanel .gfr{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:6px;cursor:pointer;
     font-size:12.5px;color:#c9d1d9;user-select:none;-webkit-user-select:none}
@@ -566,7 +566,7 @@
           <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
           <span id="gfwrap"><button id="gfsel" class="gft" title="按幾何類型篩選顯示（面/線/點，僅顯示過濾不改勾選；有隱藏類型時顯示 n/3 徽標）">篩選</button>
           <div id="gfpanel" hidden>
-            <div class="gfr"><input type="checkbox" id="gfc-poly" checked><label for="gfc-poly">面（多邊形）</label></div>
+            <div class="gfr"><input type="checkbox" id="gfc-poly" checked><label for="gfc-poly">面</label></div>
             <div class="gfr"><input type="checkbox" id="gfc-line" checked><label for="gfc-line">線</label></div>
             <div class="gfr"><input type="checkbox" id="gfc-pt" checked><label for="gfc-pt">點</label></div>
             <div class="gfall" id="gfall">全部顯示</div>
@@ -1026,9 +1026,10 @@ function parseData(txt, name, cache){
 }
 
 /* ---------- 5.1 節點工廠 ---------- */
-function newNode(name, parent){
+function newNode(name, parent, desc){
   const n = {
     name: name || '未命名',
+    desc: desc || '',
     parent: parent || null,
     children: [],
     feats: [],
@@ -1316,7 +1317,7 @@ function parseKml(txt, fname){
       const ln = c.localName;
       if (ln === 'Folder' || ln === 'Document'){
         const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
-        const child = newNode(nm, node);
+        const child = newNode(nm, node, (K.txt(c, 'description') || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 200));
         if (K.txt(c, 'open') === '0') child.open = false;
         walk(c, child);
       } else if (ln === 'Placemark'){
@@ -1450,6 +1451,24 @@ function popupHtml(name, desc){
 }
 
 /* ===================== 6. 掛載 ===================== */
+/* 3y（R59）：來源路徑登記——殼層掛載後注入；name 匹配節點寫 desc+刷 title；
+   未命中（KML 內層名≠文檔顯示名）落樹頂第一行（root.children[0]，root 有子時 root.el=null 不渲染行）；
+   title 拼接保留 KML 自帶 description（換行分隔）不覆蓋 */
+var srcMap = {};
+function srcApply(n, path){
+  n.desc = (n.desc && n.desc !== path) ? n.desc + '\n' + path : path;
+  if (n.el){ const t = n.el.querySelector('.tname'); if (t) t.title = n.desc; }
+}
+window.__kmlensSetSrc = function(name, path){
+  if (!path) return;
+  srcMap[name] = path;
+  let hit = false;
+  nodes.forEach(n => {
+    if (!hit && n.name === name){ srcApply(n, path); hit = true; }
+  });
+  if (!hit && root) srcApply(root.children[0] || root, path);
+};
+
 function mount(parsed){
   /* 3o：薄殼——單文檔走 mountDocs（與舊掛載等價，零行為變化） */
   mountDocs([{root: parsed.root, feats: parsed.feats, hasTime: parsed.hasTime, checked: true}], parsed.name);
@@ -1586,7 +1605,7 @@ function nodeEl(n, depth){
   row.innerHTML =
     `<span class="tw${hasKids ? '' : ' leaf'}">▾</span>
      <input type="checkbox" ${n.checked ? 'checked' : ''}>
-     <span class="tname" title="${esc(n.name)}">${esc(n.name)}</span>
+     <span class="tname" title="${esc(n.desc || srcMap[n.name] || n.name)}">${esc(n.name)}</span>
      <span class="tct"></span>`;
   wrap.appendChild(row);
 
@@ -3384,7 +3403,12 @@ GFK.forEach(x => {
 (function(){
   const sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel');
   if (!sel || !pan) return;
-  sel.onclick = (e) => { e.stopPropagation(); pan.hidden = !pan.hidden; };
+  document.body.appendChild(pan);
+  sel.onclick = (e) => {
+    e.stopPropagation();
+    if (pan.hidden){ const r = sel.getBoundingClientRect(); pan.hidden = false; const w = pan.offsetWidth || 150; pan.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px'; pan.style.top = (r.bottom + 6) + 'px'; }
+    else pan.hidden = true;
+  };
   document.addEventListener('click', (e) => { if (!pan.hidden && !pan.contains(e.target)) pan.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pan.hidden = true; });
   const all = document.getElementById('gfall');

@@ -431,7 +431,9 @@ fn build_ui(app: &gtk::Application) {
                   cp.click(); snap('hideP'); \
                   cl.click(); snap('hidePL'); \
                   ct.click(); snap('hidePLT'); \
-                  sel.click(); window.__kmlensGeomLog.push('panel:' + (pan.hidden ? 'closed' : 'open')); \
+                  // R58：面板實際位置必須落視口內（3w fixed+containing block 退化會飛屏幕外，hidden 屬性看不出）
+                  sel.click(); var pr = pan.getBoundingClientRect(); \
+                  window.__kmlensGeomLog.push('panel:' + (pan.hidden ? 'closed' : 'open') + ':r' + Math.round(pr.left) + ',' + Math.round(pr.top) + ',' + Math.round(pr.width) + 'x' + Math.round(pr.height) + ':vw' + window.innerWidth); \
                   document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); \
                   window.__kmlensGeomLog.push('esc:' + (pan.hidden ? 'closed' : 'open')); \
                   fall.click(); snap('restore'); \
@@ -1096,6 +1098,7 @@ fn deliver_product(product: convert::Product, persist: bool) {
 /// 单次 evaluateJavascript 注入保时序（与 deliver 同款约定）。
 fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
     let mut docs: Vec<String> = Vec::new();
+    let mut src_js: Vec<String> = Vec::new();   /* R59 3y：每層 __kmlensSetSrc 注入串 */
     let mut merged_notes: Vec<serde_json::Value> = Vec::new();
     for item in items {
         match item {
@@ -1105,6 +1108,12 @@ fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
                         merged_notes.extend(arr);
                     }
                 }
+                /* R59 3y：每層來源路徑注入（跟隨 __onKmlensMulti 同串，mountDocs 建樹後命中層節點） */
+                src_js.push(format!(
+                    "window.__kmlensSetSrc && window.__kmlensSetSrc({}, {})",
+                    codec::json_quote(&loaded.name),
+                    codec::json_quote(&loaded.path)
+                ));
                 docs.push(format!(
                     "{{name:{},text:{},checked:{}}}",
                     codec::json_quote(&loaded.name),
@@ -1153,11 +1162,12 @@ fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
             ]))).unwrap_or_else(|_| "{}".to_string()),
         };
         push_js(format!(
-            "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = JSON.parse({}); window.__onKmlensMulti([{}], {})",
+            "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = JSON.parse({}); window.__onKmlensMulti([{}], {}); {}",
             sidecar_lit,
             codec::json_quote(&edits_lit),
             docs.join(","),
-            codec::json_quote(&stem)
+            codec::json_quote(&stem),
+            src_js.join("; ")
         ));
     }
     // 恢复 CURRENT 为工程主路径（saveNotes 写工程侧车；🔄 重读工程整体重放）
@@ -1248,11 +1258,13 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
         None => "{}".to_string(),
     };
     push_js(format!(
-        "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = {}; window.__onKmlensFile({}, {})",
+        "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = {}; window.__onKmlensFile({}, {}); window.__kmlensSetSrc && window.__kmlensSetSrc({}, {})",
         sidecar_lit,
         edits_lit,
         codec::json_quote(&loaded.name),
-        codec::json_quote(&loaded.payload)
+        codec::json_quote(&loaded.payload),
+        codec::json_quote(&loaded.name),
+        codec::json_quote(&loaded.path)   /* R59 3y：來源路徑注入（未命中節點名時內核落根節點兜底） */
     ));
     probe_kernel_state();
     if let Some(note) = loaded.note {
@@ -1330,6 +1342,13 @@ fn probe_kernel_state() {
                             fed: window.__kmlensHostFed === true, \
                             feed: !!(window.__kmlensLastFeed && window.__kmlensLastFeed.t), \
                             log: window.__kmlensReloadLog || null }; })(), \
+                 /* R59 3y：樹頂行 title（root 有子時 root.el=null，採 root.children[0].el） */
+                 treetitle: (function(){ \
+                   try { var rt = (typeof root !== 'undefined') ? root : null; \
+                     if (!rt) return null; \
+                     var row = (rt.children && rt.children.length && rt.children[0].el) ? rt.children[0].el : rt.el; \
+                     if (!row) return null; \
+                     var t = row.querySelector('.tname'); return t ? t.title : null; } catch(e){ return 'err:' + e; } })(), \
                  fold: (function(){ \
                    var rec = 'ERR'; try { rec = localStorage.getItem('kmlens_fold_v1'); } catch(e) {} \
                    return { closed: document.querySelectorAll('#tree .tnode.closed').length, \

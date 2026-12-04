@@ -3901,6 +3901,73 @@ rep("""  document.querySelectorAll('#drawbar button').forEach(b => {
     if (dk === 'cancel'){ $('drawbar').classList.remove('on'); return; }
     drawStart(dk);
   });""", '3v-6')
+# 3w-1~3w-3) R56：桌面篩選下拉被側欄 overflow:hidden（.pane 同）截斷——
+# #gfpanel 改 position:fixed 脫離裁剪上下文，展開時 getBoundingClientRect 按鈕定位（left 對齊按鈕、top=按鈕底+6）；
+# label「面（多邊形）」精簡為「面」。
+rep('<label for="gfc-poly">面（多邊形）</label>', '<label for="gfc-poly">面</label>', '3w-1')
+rep('  #gfpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:9200;min-width:150px;background:#161b22;',
+    '  #gfpanel{position:fixed;z-index:9200;min-width:150px;background:#161b22;', '3w-2')
+rep("""  sel.onclick = (e) => { e.stopPropagation(); pan.hidden = !pan.hidden; };""",
+"""  sel.onclick = (e) => {
+    e.stopPropagation();
+    if (pan.hidden){ const r = sel.getBoundingClientRect(); pan.hidden = false; const w = pan.offsetWidth || 150; pan.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px'; pan.style.top = (r.bottom + 6) + 'px'; }
+    else pan.hidden = true;
+  };""", '3w-3')
+# 3x-1) R58：3w fixed 面板在桌面失效——#side 有 backdrop-filter:blur(14px)（且 .hide 態帶 transform），
+# 兩者均創建 containing block，position:fixed 退化為相對 #side 定位；JS 寫入的 getBoundingClientRect 視口坐標
+# 與該基準疊加（側欄在右側 x≈932）→ 面板飛出屏幕右側不可見 = 用戶所見「點擊失效」。探针只斷言 hidden 屬性故假陰性。
+# 正解：初始化時把面板移掛 document.body——真正脫離包含塊與 overflow 裁剪，fixed 相對視口，坐標精確；
+# click-away（pan.contains）與 Esc 監聽引用同一節點，移掛後照常工作。
+rep("""  const sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel');
+  if (!sel || !pan) return;""",
+"""  const sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel');
+  if (!sel || !pan) return;
+  document.body.appendChild(pan);""", '3x-1')
+# 3y-1~3y-4) R59：folder 描述與來源路徑——樹行 hover tooltip
+# A) KML Folder/Document 自帶 <description> 此前被 walk() 丟棄（只存 name）→ 解析進 n.desc；
+# B) 殼層打開文件的完整路徑（含 QGZ 每層 datasource）此前從未進內核 → 殼層掛載後調
+#    __kmlensSetSrc(name, path)，srcMap 按節點名匹配寫 n.desc 並即時刷 title；
+#    未命中（KML 內層名≠文檔顯示名）落到根節點兜底。buildTreeUI 重建時 title 從
+#    n.desc || srcMap[n.name] 取，緩存重掛載路徑不丟。
+rep("""function newNode(name, parent){
+  const n = {
+    name: name || '未命名',""",
+"""function newNode(name, parent, desc){
+  const n = {
+    name: name || '未命名',
+    desc: desc || '',""", '3y-1')
+rep("""        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+        const child = newNode(nm, node);
+        if (K.txt(c, 'open') === '0') child.open = false;""",
+"""        const nm = K.txt(c, 'name') || (ln === 'Document' ? '文件' : '未命名資料夾');
+        const child = newNode(nm, node, (K.txt(c, 'description') || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 200));
+        if (K.txt(c, 'open') === '0') child.open = false;""", '3y-2')
+rep("""     <span class="tname" title="${esc(n.name)}">${esc(n.name)}</span>
+     <span class="tct"></span>`;""",
+"""     <span class="tname" title="${esc(n.desc || srcMap[n.name] || n.name)}">${esc(n.name)}</span>
+     <span class="tct"></span>`;""", '3y-3')
+rep("""function mount(parsed){
+  /* 3o：薄殼——單文檔走 mountDocs（與舊掛載等價，零行為變化） */""",
+"""/* 3y（R59）：來源路徑登記——殼層掛載後注入；name 匹配節點寫 desc+刷 title；
+   未命中（KML 內層名≠文檔顯示名）落樹頂第一行（root.children[0]，root 有子時 root.el=null 不渲染行）；
+   title 拼接保留 KML 自帶 description（換行分隔）不覆蓋 */
+var srcMap = {};
+function srcApply(n, path){
+  n.desc = (n.desc && n.desc !== path) ? n.desc + '\\n' + path : path;
+  if (n.el){ const t = n.el.querySelector('.tname'); if (t) t.title = n.desc; }
+}
+window.__kmlensSetSrc = function(name, path){
+  if (!path) return;
+  srcMap[name] = path;
+  let hit = false;
+  nodes.forEach(n => {
+    if (!hit && n.name === name){ srcApply(n, path); hit = true; }
+  });
+  if (!hit && root) srcApply(root.children[0] || root, path);
+};
+
+function mount(parsed){
+  /* 3o：薄殼——單文檔走 mountDocs（與舊掛載等價，零行為變化） */""", '3y-4')
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
 bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
@@ -4192,6 +4259,16 @@ if not re.search(r'31\. 類型過濾', t): raise SystemExit('R46：31 節缺失'
 for pat in [r'id="munitbtn"', r'id="mupanel"', r'<select id="munit" hidden',
             r"sel\.dispatchEvent\(new Event\('change'\)\)", r'muropt', r'mugr']:
     if not re.search(pat, t): raise SystemExit('R51 3s 單位面板補丁缺失: ' + pat)
+# R58（3x）：篩選面板移掛 body（containing block 退化修復）
+if 'document.body.appendChild(pan);' not in t: raise SystemExit('R58 3x 篩選面板移掛 body 缺失')
+if re.search(r'#gfpanel\{position:absolute', t): raise SystemExit('R58：gfpanel 仍為 absolute（3w-2 未生效）')
+# R59（3y）：folder 描述/來源路徑 tooltip
+for pat in [r'function newNode\(name, parent, desc\)',
+            r"newNode\(nm, node, \(K\.txt\(c, 'description'\)",
+            r'window\.__kmlensSetSrc = function',
+            r'var srcMap = \{\}',
+            r'esc\(n\.desc \|\| srcMap\[n\.name\] \|\| n\.name\)']:
+    if not re.search(pat, t): raise SystemExit('R59 3y folder 描述/來源路徑補丁缺失: ' + pat)
 # R50（3r）：彈窗複製座標 + 編輯（E1）+ 繪製（E2）
 for pat in [r'class="kc"', r'class="ke"', r'draggable: true', r'function notePopupHtml',
             r'function featKeyOf', r'function applyEdits', r'function persistEdits',

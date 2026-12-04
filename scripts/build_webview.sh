@@ -1677,7 +1677,16 @@ rep("""  #shotbox button:hover{background:#21262d;border-color:#3d7ef0;color:#ff
   #searchlist:empty{display:none}
   .searchrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#0d1117;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:7px 9px;cursor:pointer;text-align:left;font-size:12.5px}
   .searchrow:hover{border-color:#3d7ef0;color:#fff}
-  .searchrow span{font-size:11px;color:#8b949e}""", '3a-2')
+  .searchrow span{font-size:11px;color:#8b949e}
+  /* R49：搜索藍點信息框（Leaflet 外殼已有全局暗色覆寫，此處僅內容） */
+  .spop{min-width:180px}
+  .spop .spt{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#8b949e;margin-bottom:4px}
+  .spop .spc{font-size:13.5px;color:#3fb950;font-weight:600}
+  .spop .spc2{font-size:11.5px;color:#8b949e;margin-top:2px}
+  .spop .spb{display:flex;gap:6px;margin-top:8px}
+  .spop .spbtn{flex:1;background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 10px;cursor:pointer;font-size:12.5px;white-space:nowrap}
+  .spop .spbtn:hover{border-color:#3d7ef0;color:#fff}
+  .leaflet-popup-content .spop{margin:6px 2px}""", '3a-2')
 
 # 3a-3) 搜索浮层 HTML（tip 之前）
 rep("""<div id="tip"></div>""",
@@ -1758,13 +1767,43 @@ function addSearchRow(it){
   row.onclick = () => {
     ensureSearchMarks();
     searchMarks.clearLayers();
-    L.circleMarker([it.lat, it.lng], { radius: 8, color: '#3d7ef0', weight: 2, fillColor: '#3d7ef0', fillOpacity: .25 })
-      .addTo(searchMarks)
-      .bindTooltip(String(it.name).slice(0, 60), { direction: 'top', offset: [0, -8] });
+    const mk = L.circleMarker([it.lat, it.lng], { radius: 8, color: '#3d7ef0', weight: 2, fillColor: '#3d7ef0', fillOpacity: .25 }).addTo(searchMarks);
+    /* R49：藍點信息框（替代 tooltip）——座標十進制+度分秒 + 複製座標 + 標註。
+       標註回調閉包持有 it.lat/it.lng 原始浮點值，openNoteDlg 零偏移（右鍵地圖手動取點必有像素偏差） */
+    mk.bindPopup('<div class="spop"><b class="spt">' + esc(String(it.name).slice(0, 60)) + '</b>' +
+      '<div class="spc">' + fmtCoordQ(it.lat, it.lng) + '</div>' +
+      '<div class="spc2">' + fmtDMS(it.lat, 'N', 'S') + ' ' + fmtDMS(it.lng, 'E', 'W') + '</div>' +
+      '<div class="spb"><button type="button" class="spbtn" data-act="copy">複製座標</button>' +
+      '<button type="button" class="spbtn" data-act="note">標註</button></div></div>',
+      { offset: [0, -9], closeButton: true });
+    mk.on('popupopen', e => {
+      const el = e.popup.getElement();
+      const copyB = el.querySelector('[data-act="copy"]');
+      copyB.onclick = () => {
+        const s = fmtCoordQ(it.lat, it.lng);
+        window.__kmlensSearchCopy = s;
+        const done = () => { copyB.textContent = '已複製'; setTimeout(() => { try { copyB.textContent = '複製座標'; } catch(err){} }, 1200); };
+        const fallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch(err){}
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(s).then(done).catch(() => { fallback(); done(); });
+        else { fallback(); done(); }
+        STATUS('已複製：' + s);
+      };
+      el.querySelector('[data-act="note"]').onclick = () => {
+        e.popup.remove();
+        openNoteDlg(it.lat, it.lng);
+      };
+    });
     const mnz = (BASEMAPS[bmIndex] && BASEMAPS[bmIndex].mnz) || 0;
     const z = mnz > 0 ? Math.min(13, mnz) : 13;
     map.flyTo([it.lat, it.lng], z, { duration: .8 });
-    STATUS('已跳轉：' + fmtCoordQ(it.lat, it.lng));
+    STATUS('已跳轉：' + fmtCoordQ(it.lat, it.lng) + '（點擊藍點：複製座標 / 標註）');
     closeSearch();
   };
   $('searchlist').appendChild(row);
@@ -3445,6 +3484,12 @@ for pat in [r'\\uFF01-\\uFF5E', r'\\u2212', r'座標無法解析', r'離線底�
 # 修復前形態必須消失：無條件雙源並聯（天地圖恒首位截流）
 if re.search(r'geocodeTdt\(q\)\.catch\(\(\) => \[\]\)\]\)\);|const rs = await Promise\.all\(\[\s*geocodeNominatim', t):
     raise SystemExit('R48：天地圖無條件並聯調用殘留（非中文查詢必須走 Nominatim 單源）')
+# R49：搜索藍點信息框校驗
+for pat in [r'class="spop"', r'data-act="copy"', r'data-act="note"', r'__kmlensSearchCopy',
+            r'\.spop \.spc\{', r'popupopen', r'openNoteDlg\(it\.lat, it\.lng\)']:
+    if not re.search(pat, t): raise SystemExit('R49 藍點信息框補丁缺失: ' + pat)
+if 'bindTooltip' in t:
+    raise SystemExit('R49：bindTooltip 應已由 bindPopup 替代')
 # 27 节顶层禁止裸 L 引用（顶层执行时 Leaflet 尚未加载，R24b 教训）
 m27 = re.search(r'/\* ===================== 27\..*?(?=<\/script>)', t, re.S)
 if m27:

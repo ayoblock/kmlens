@@ -505,7 +505,26 @@ fn build_ui(app: &gtk::Application) {
                   var tip = document.getElementById('searchtip'); \
                   log.push('gate:' + (tip.hidden ? 'hidden' : tip.textContent.slice(0, 44)) + ':' + document.getElementById('searchlist').children.length); \
                   closeSearch(); \
-                  window.__kmlensSearchReady = true; \
+                  /* R49：藍點信息框鏈路——點搜索行跳轉建藍點 → 點藍點開 popup → 複製 → 標註 */ \
+                  document.getElementById('searchin').value = '22.541215, 114.058391'; \
+                  doSearch(); \
+                  document.getElementById('searchlist').children[0].click(); \
+                  setTimeout(function(){ \
+                    var layers = searchMarks.getLayers(); \
+                    log.push('mk:' + layers.length); \
+                    layers[0].fire('click'); \
+                    setTimeout(function(){ \
+                      var pv = document.querySelector('.leaflet-popup-content .spop'); \
+                      log.push('pop:' + (pv ? '1' : '0') + ':' + (pv ? pv.querySelector('.spc').textContent : '')); \
+                      document.querySelector('.leaflet-popup-content [data-act=\"copy\"]').click(); \
+                      log.push('copy:' + (window.__kmlensSearchCopy || '')); \
+                      document.querySelector('.leaflet-popup-content [data-act=\"note\"]').click(); \
+                      log.push('note:' + (document.getElementById('notemask').hidden ? 'closed' : 'open') + ':' + document.getElementById('notecoord').textContent.slice(0, 46)); \
+                      document.getElementById('noteno').click(); \
+                      layers[0].fire('click');   /* 重開 popup 供 KMLENS_SHOT 視覺確認 */ \
+                      window.__kmlensSearchReady = true; \
+                    }, 400); \
+                  }, 1300); \
                 } catch(e) { log.push('err:' + e); window.__kmlensSearchReady = true; } \
               }, 500); \
             })();".to_string());

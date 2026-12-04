@@ -30,7 +30,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use webkit6::prelude::*;
@@ -50,11 +51,54 @@ const OPEN_PATTERNS: &[&str] = &[
     "*.qgs", "*.qgz",
 ];
 
-static READY: AtomicBool = AtomicBool::new(false);
-static PENDING: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+// ============ R61：雙窗口註冊表 ============
+// 每窗口一份內核運行態：JS 就緒隊列、當前文件路徑。橋消息帶來源窗口 id 路由，
+// 視口同步（B2）以最近聚焦窗口（ACTIVE_WIN）為主從源。
+struct WinEntry {
+    id: u64,
+    webview: glib::WeakRef<WebView>,
+    path: Option<(PathBuf, String)>,
+    ready: bool,
+    pending: Vec<String>,
+}
 
-fn pending() -> &'static Mutex<Vec<String>> {
-    PENDING.get_or_init(|| Mutex::new(Vec::new()))
+static WIN_SEQ: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_WIN: AtomicU64 = AtomicU64::new(0);
+static SYNC_ON: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// GTK 對象非 Send——窗口註冊表僅主線程訪問（glib 回調/timeout 均在主線程）。
+    static WINS: RefCell<Vec<WinEntry>> = const { RefCell::new(Vec::new()) };
+}
+
+fn wins() -> &'static std::thread::LocalKey<RefCell<Vec<WinEntry>>> {
+    &WINS
+}
+
+/// 目標窗口 id：聚焦窗口優先，退化取註冊表首窗（單窗場景恆等）。
+fn active_win_id() -> u64 {
+    let id = ACTIVE_WIN.load(Ordering::SeqCst);
+    if id != 0 {
+        return id;
+    }
+    wins().with(|ws| ws.borrow().first().map(|w| w.id).unwrap_or(0))
+}
+
+/// 按窗口 id 反查該窗當前文件路徑。
+fn current_of(id: u64) -> Option<(PathBuf, String)> {
+    wins().with(|ws| ws.borrow().iter().find(|w| w.id == id).and_then(|w| w.path.clone()))
+}
+
+/// 記錄窗口當前文件（原 CURRENT 單例 per-window 化）。
+fn record_current(id: u64, path: &str, name: &str) {
+    if path.is_empty() {
+        return;
+    }
+    wins().with(|ws| {
+        if let Some(w) = ws.borrow_mut().iter_mut().find(|w| w.id == id) {
+            w.path = Some((PathBuf::from(path), name.to_string()));
+        }
+    });
 }
 
 fn main() -> glib::ExitCode {
@@ -81,12 +125,50 @@ fn main() -> glib::ExitCode {
         .flags(app_flags)
         .build();
 
-    app.connect_activate(|app| build_ui(app));
+    app.connect_activate(|app| {
+        let first = make_window(app);
+        // R61/DUAL 探针：第二窗口（各喂一文件，驗證雙窗路由與視口同步）
+        if std::env::var("KMLENS_DUAL").as_deref() == Ok("1") {
+            let second = make_window(app);
+            if let Ok(p) = std::env::var("KMLENS_DROP2") {
+                if !p.is_empty() {
+                    let pb = PathBuf::from(&p);
+                    if pb.is_file() {
+                        open_path_to(second, &pb, false);
+                    }
+                }
+            }
+            eprintln!("[kmlens] DUAL 探针：窗口 {first}+{second}");
+            // 同步鏈路：第二窗（後 present=聚焦=主從源）開同步 → 500ms 後 fire moveend
+            // → 宿主中繼 setView 到第一窗 → probe 讀兩窗 sync 視角對齊
+            push_js_to(second, "\
+                window.__kmlensDualLog = []; \
+                (function w(){ \
+                  if (!(typeof map !== 'undefined' && map && window.KmlensHost && KmlensHost.syncSet)) { return setTimeout(w, 120); } \
+                  setTimeout(function(){ \
+                    try { \
+                      KmlensHost.syncSet(true); \
+                      setTimeout(function(){ \
+                        map.fire('moveend'); \
+                        window.__kmlensDualReady = true; \
+                      }, 600); \
+                    } catch(e) { window.__kmlensDualLog.push('err:' + e); window.__kmlensDualReady = true; } \
+                  }, 400); \
+                })();".to_string());
+        }
+    });
+    // R61：二次啟動遠程激活——聚焦窗無文件併入；已有文件則開新窗口（雙窗口對比入口 1）
     app.connect_open(|app, files, _hint| {
         app.activate();
+        let reuse = current_of(active_win_id()).is_none();
+        let target = if reuse {
+            active_win_id()
+        } else {
+            make_window(app)
+        };
         for f in files {
             if let Some(p) = f.path() {
-                open_path_main(&p, true);
+                open_path_to(target, &p, true);
             }
         }
     });
@@ -147,7 +229,10 @@ fn summarize(p: &convert::Product) -> String {
     }
 }
 
-fn build_ui(app: &gtk::Application) {
+/// R61：創建一個主窗口（原 build_ui per-window 化），返回窗口 id。
+/// 每窗口獨立 webview/UCM/橋閉包/探針 UserScript；文件投喂按 id 路由。
+fn make_window(app: &gtk::Application) -> u64 {
+    let win_id = WIN_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
     let app_settings = settings::load();
     let webview = WebView::new();
     if let Ok(rgba) = gtk::gdk::RGBA::parse(BG_COLOR) {
@@ -161,12 +246,14 @@ fn build_ui(app: &gtk::Application) {
         .expect("WebView 未关联 WebContext");
     ctx.register_uri_scheme("kmlens", |req| serve_asset(req));
 
-    // 消息桥：内核 postMessage → 宿主
+    // 消息桥：内核 postMessage → 宿主（閉包捕獲 win_id，路由到來源窗口）
     let ucm = webview
         .user_content_manager()
         .expect("WebView 未关联 UserContentManager");
     let _ = ucm.register_script_message_handler("kmlensHost", None::<&str>);
-    ucm.connect_script_message_received(Some("kmlensHost"), |_, value| handle_host_message(value));
+    ucm.connect_script_message_received(Some("kmlensHost"), move |_, value| {
+        handle_host_message(value, win_id)
+    });
 
     // KmlensHost shim（DocumentStart 注入，getRecents 同步读 __kmlensRecents）
     let shim = shim_js(
@@ -200,7 +287,7 @@ fn build_ui(app: &gtk::Application) {
         .actions(gdk::DragAction::COPY)
         .build();
     drop.set_propagation_phase(gtk::PropagationPhase::Capture);
-    drop.connect_drop(|_, value, _, _| {
+    drop.connect_drop(move |_, value, _, _| {
         // 首选 GdkFileList（文件管理器拖放的 text/uri-list 会反序列化为此类型）；
         // 纯文本拖放（部分应用只提供 text/plain）兜底手工解析 uri-list。
         let paths = if let Ok(fl) = value.get::<gdk::FileList>() {
@@ -213,7 +300,9 @@ fn build_ui(app: &gtk::Application) {
         let accepted = !paths.is_empty();
         if accepted {
             eprintln!("[kmlens] 拖放 {} 个文件", paths.len());
-            open_dropped_paths(&paths);
+            for p in paths {
+                open_path_to(win_id, &p, true);
+            }
         }
         accepted
     });
@@ -252,9 +341,9 @@ fn build_ui(app: &gtk::Application) {
         ucm.add_script(&errtrap);
     }
 
-    webview.connect_load_changed(|_, ev| {
+    webview.connect_load_changed(move |_, ev| {
         if ev == LoadEvent::Finished {
-            flush_pending();
+            flush_pending(win_id);
         }
     });
 
@@ -266,7 +355,7 @@ fn build_ui(app: &gtk::Application) {
             let pb = PathBuf::from(&p);
             if pb.is_file() {
                 eprintln!("[kmlens] KMLENS_DROP 拖放链路探针：{p}");
-                open_dropped_paths(&[pb]);
+                open_path_to(win_id, &pb, true);
             } else {
                 eprintln!("[kmlens] KMLENS_DROP 文件不存在：{p}");
             }
@@ -283,7 +372,7 @@ fn build_ui(app: &gtk::Application) {
                 std::thread::spawn(move || {
                     let res = convert::load_file(&pb);
                     glib::MainContext::default().invoke(move || match res {
-                        Ok(product) => deliver_product(product, false),
+                        Ok(product) => deliver_product(product, false, win_id),
                         Err(e) => eprintln!("[kmlens] KMLENS_QGIS 失败：{e}"),
                     });
                 });
@@ -833,7 +922,7 @@ fn build_ui(app: &gtk::Application) {
     //（RELOAD 模式验证缓存兜底链路：默认示例由内核自行 fetch mount，不走宿主喂入）
     if std::env::var("KMLENS_PROBE").is_ok() {
         glib::timeout_add_local(std::time::Duration::from_millis(8000), move || {
-            probe_kernel_state();
+            probe_kernel_state(win_id);
             glib::ControlFlow::Break
         });
     }
@@ -848,6 +937,13 @@ fn build_ui(app: &gtk::Application) {
     // 无边框模式（设置菜单可切回；宿主持久化 settings.json）
     win.set_decorated(app_settings.decorated);
 
+    // R61：焦點追蹤——最近聚焦窗口為視口同步主從源與 push_js 默認目標
+    let fc = gtk::EventControllerFocus::new();
+    fc.connect_enter(move |_| {
+        ACTIVE_WIN.store(win_id, Ordering::SeqCst);
+    });
+    win.add_controller(fc);
+
     // 全屏快捷键 F11（设置菜单里也有入口，经桥 toggleFullscreen）
     let ec = gtk::EventControllerKey::new();
     ec.connect_key_pressed(|_, key, _, _mods| {
@@ -860,10 +956,34 @@ fn build_ui(app: &gtk::Application) {
     });
     win.add_controller(ec);
 
+    // R61：註冊窗口（webview WeakRef + 運行態槽）
+    let weak = glib::WeakRef::new();
+    weak.set(Some(&webview));
+    wins().with(|ws| {
+        ws.borrow_mut().push(WinEntry {
+            id: win_id,
+            webview: weak,
+            path: None,
+            ready: false,
+            pending: Vec::new(),
+        });
+    });
+
     win.present();
+    win_id
 }
 
 // ============ 窗口与代理（R20） ============
+
+/// R61：按窗口 id 反查窗口（webview → widget 上溯）。
+fn with_window_win<R>(id: u64, f: impl FnOnce(&gtk::ApplicationWindow) -> R) -> Option<R> {
+    with_webview_win(id, |wv| {
+        use gtk::prelude::WidgetExt;
+        wv.ancestor(gtk::ApplicationWindow::static_type())
+            .and_then(|o| o.downcast::<gtk::ApplicationWindow>().ok())
+            .map(|win| f(&win))
+    }).flatten()
+}
 
 /// 主线程反查应用窗口。
 fn with_window<R>(f: impl FnOnce(&gtk::ApplicationWindow) -> R) -> Option<R> {
@@ -910,26 +1030,50 @@ fn apply_proxy(webview: &WebView, s: &settings::Settings) {
     }
 }
 
-/// 主线程反查 WebView：default application → active window → child。
+/// 主线程反查 WebView：按窗口 id（R61 雙窗口路由）。
+fn with_webview_win<R>(id: u64, f: impl FnOnce(&WebView) -> R) -> Option<R> {
+    let wv = wins().with(|ws| {
+        let ws = ws.borrow();
+        let entry = ws.iter().find(|w| w.id == id)?;
+        entry.webview.upgrade()
+    })?;
+    Some(f(&wv))
+}
+
+/// 主线程反查 WebView：聚焦窗口（兼容語義，單窗場景恆等原行為）。
 fn with_webview<R>(f: impl FnOnce(&WebView) -> R) -> Option<R> {
-    let app = gio::Application::default()?.dynamic_cast::<gtk::Application>().ok()?;
-    let win = app.active_window()?;
-    let webview = win.child()?.downcast::<WebView>().ok()?;
-    Some(f(&webview))
+    with_webview_win(active_win_id(), f)
 }
 
-// ============ 宿主 → 内核 JS ============
+// ============ 宿主 → 内核 JS（R61：按窗口路由） ============
 
+/// 推送到聚焦窗口。
 fn push_js(expr: String) {
-    if !READY.load(Ordering::SeqCst) {
-        pending().lock().unwrap().push(expr);
-        return;
-    }
-    run_js(&expr);
+    push_js_to(active_win_id(), expr);
 }
 
-fn run_js(expr: &str) {
-    let r = with_webview(|wv| {
+/// 推送到指定窗口；未就緒先入該窗隊列（原全局 READY/PENDING per-window 化）。
+fn push_js_to(id: u64, expr: String) {
+    let queued = wins().with(|ws| {
+        let mut ws = ws.borrow_mut();
+        let Some(entry) = ws.iter_mut().find(|w| w.id == id) else {
+            eprintln!("[kmlens] 目標窗口 {id} 不存在，丟棄 JS");
+            return true; // 丟棄（視為已處理）
+        };
+        if entry.ready {
+            false
+        } else {
+            entry.pending.push(expr.clone());
+            true
+        }
+    });
+    if !queued {
+        run_js_on(id, &expr);
+    }
+}
+
+fn run_js_on(id: u64, expr: &str) {
+    let r = with_webview_win(id, |wv| {
         wv.evaluate_javascript(expr, None, None, None::<&gio::Cancellable>, |res| {
             if let Err(e) = res {
                 eprintln!("[kmlens] JS 执行失败：{e}");
@@ -937,16 +1081,22 @@ fn run_js(expr: &str) {
         });
     });
     if r.is_none() {
-        eprintln!("[kmlens] WebView 不可用，丢弃 JS");
+        eprintln!("[kmlens] 窗口 {id} WebView 不可用，丢弃 JS");
     }
 }
 
-fn flush_pending() {
-    let mut q = pending().lock().unwrap();
-    for expr in q.drain(..) {
-        run_js(&expr);
+fn flush_pending(id: u64) {
+    let q = wins().with(|ws| {
+        let mut ws = ws.borrow_mut();
+        let Some(entry) = ws.iter_mut().find(|w| w.id == id) else {
+            return Vec::new();
+        };
+        entry.ready = true;
+        std::mem::take(&mut entry.pending)
+    });
+    for expr in q {
+        run_js_on(id, &expr);
     }
-    READY.store(true, Ordering::SeqCst);
 }
 
 /// 提示：stderr + 内核 ERR（状态条）。
@@ -955,19 +1105,7 @@ fn toast(msg: &str) {
     push_js(format!("typeof ERR === 'function' && ERR({})", codec::json_quote(msg)));
 }
 
-// ============ 当前文件追踪（R27 重新載入） ============
-
-/// 最近一次宿主喂入数据的来源路径与名称（🔄 重读磁盘用）。
-/// 拖放/内置示例不经过宿主喂入链，不记录——内核按 __kmlensHostFed 标志自行走缓存重挂载兜底。
-static CURRENT: OnceLock<Mutex<Option<(PathBuf, String)>>> = OnceLock::new();
-
-fn record_current(path: &str, name: &str) {
-    if path.is_empty() {
-        return;
-    }
-    *CURRENT.get_or_init(|| Mutex::new(None)).lock().unwrap() =
-        Some((PathBuf::from(path), name.to_string()));
-}
+// ============ 当前文件追踪（R27 重新載入；R61 per-window 化，見頂部 WinEntry.path） ============
 
 /// R32：標註側車路徑 —— `<file 去最後擴展名>.notes.json`（foo.kml → foo.notes.json）
 fn sidecar_json_path(p: &Path) -> PathBuf {
@@ -1027,13 +1165,17 @@ fn refresh_recents() {
 
 // ============ 文件打开链路 ============
 
-/// 主线程入口：工作线程读文件/转换，主线程喂内核。
+/// 主线程入口：工作线程读文件/转换，主线程喂内核（R61：目標窗口路由）。
 fn open_path_main(path: &Path, persist: bool) {
+    open_path_to(active_win_id(), path, persist);
+}
+
+fn open_path_to(win_id: u64, path: &Path, persist: bool) {
     let path = path.to_path_buf();
     std::thread::spawn(move || {
         let res = convert::load_file(&path);
         glib::MainContext::default().invoke(move || match res {
-            Ok(product) => deliver_product(product, persist),
+            Ok(product) => deliver_product(product, persist, win_id),
             Err(e) => toast(&e),
         });
     });
@@ -1058,17 +1200,17 @@ fn open_dropped_paths(paths: &[PathBuf]) {
     }
 }
 
-fn deliver_product(product: convert::Product, persist: bool) {
+fn deliver_product(product: convert::Product, persist: bool, win_id: u64) {
     match product {
-        convert::Product::Vector(loaded) => deliver(loaded, persist),
+        convert::Product::Vector(loaded) => deliver(loaded, persist, win_id),
         convert::Product::Raster { name, layer, path, note } => {
-            record_current(&path, &name);
+            record_current(win_id, &path, &name);
             if persist && !path.is_empty() {
                 recents::record(&path, &name);
                 refresh_recents();
             }
-            mount_raster(&name, &layer);
-            probe_kernel_state();
+            mount_raster(win_id, &name, &layer);
+            probe_kernel_state(win_id);
             if let Some(n) = note {
                 toast(&n);
             }
@@ -1082,7 +1224,7 @@ fn deliver_product(product: convert::Product, persist: bool) {
                 recents::record(&path, &stem);
                 refresh_recents();
             }
-            deliver_multi(&path, &items);
+            deliver_multi(&path, &items, win_id);
             if let Some(n) = note {
                 toast(&n);
             }
@@ -1096,7 +1238,7 @@ fn deliver_product(product: convert::Product, persist: bool) {
 /// 侧车 notes 权威序：工程侧车（`<proj>.notes.json`）优先，无则合并子文档侧车
 /// （合并后保存写工程侧车；子文档侧车文件保留但不再读取）。
 /// 单次 evaluateJavascript 注入保时序（与 deliver 同款约定）。
-fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
+fn deliver_multi(proj_path: &str, items: &[convert::Product], win_id: u64) {
     let mut docs: Vec<String> = Vec::new();
     let mut src_js: Vec<String> = Vec::new();   /* R59 3y：每層 __kmlensSetSrc 注入串 */
     let mut merged_notes: Vec<serde_json::Value> = Vec::new();
@@ -1122,8 +1264,8 @@ fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
                 ));
             }
             convert::Product::Raster { name, layer, path, .. } => {
-                record_current(path, name);
-                mount_raster(name, layer);
+                record_current(win_id, path, name);
+                mount_raster(win_id, name, layer);
             }
             convert::Product::Multi { .. } => {} /* 嵌套工程不存在，容错忽略 */
         }
@@ -1161,7 +1303,7 @@ fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
                 ("drawn".to_string(), serde_json::Value::Array(merged_drawn)),
             ]))).unwrap_or_else(|_| "{}".to_string()),
         };
-        push_js(format!(
+        push_js_to(win_id, format!(
             "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = JSON.parse({}); window.__onKmlensMulti([{}], {}); {}",
             sidecar_lit,
             codec::json_quote(&edits_lit),
@@ -1171,13 +1313,13 @@ fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
         ));
     }
     // 恢复 CURRENT 为工程主路径（saveNotes 写工程侧车；🔄 重读工程整体重放）
-    record_current(proj_path, &stem);
-    probe_kernel_state();
+    record_current(win_id, proj_path, &stem);
+    probe_kernel_state(win_id);
 }
 
 /// L2 栅格挂载：直接调页面主世界的 L.imageOverlay / L.tileLayer（内核零改动）。
 /// 同名旧叠层先移除；Image/Tiles 自动 fitBounds。
-fn mount_raster(name: &str, layer: &raster::RasterLayer) {
+fn mount_raster(win_id: u64, name: &str, layer: &raster::RasterLayer) {
     let name_js = codec::json_quote(name);
     let js = match layer {
         raster::RasterLayer::Image { url, bounds } => {
@@ -1236,11 +1378,11 @@ l.addTo(m);window.__kmlensOverlays[{name}]=l;}})();"#,
             )
         }
     };
-    push_js(js);
+    push_js_to(win_id, js);
 }
 
-fn deliver(loaded: convert::Loaded, persist: bool) {
-    record_current(&loaded.path, &loaded.name);
+fn deliver(loaded: convert::Loaded, persist: bool, win_id: u64) {
+    record_current(win_id, &loaded.path, &loaded.name);
     if persist {
         recents::record(&loaded.path, &loaded.name);
         refresh_recents();
@@ -1257,7 +1399,7 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
         Some(s) => format!("JSON.parse({})", codec::json_quote(&s)),
         None => "{}".to_string(),
     };
-    push_js(format!(
+    push_js_to(win_id, format!(
         "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = {}; window.__onKmlensFile({}, {}); window.__kmlensSetSrc && window.__kmlensSetSrc({}, {})",
         sidecar_lit,
         edits_lit,
@@ -1266,7 +1408,7 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
         codec::json_quote(&loaded.name),
         codec::json_quote(&loaded.path)   /* R59 3y：來源路徑注入（未命中節點名時內核落根節點兜底） */
     ));
-    probe_kernel_state();
+    probe_kernel_state(win_id);
     if let Some(note) = loaded.note {
         toast(&note);
     }
@@ -1274,7 +1416,7 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
 
 /// 冒烟探针：`KMLENS_PROBE=1` 时，喂入 3 秒后读取内核全局状态（图层节点数、时间轴）
 /// 打印到 stderr，用于无截图环境的自动化验证。
-fn probe_kernel_state() {
+fn probe_kernel_state(win_id: u64) {
     if std::env::var("KMLENS_PROBE").is_err() {
         return;
     }
@@ -1303,7 +1445,15 @@ fn probe_kernel_state() {
             std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
         } else { 3000 };
     glib::timeout_add_local(std::time::Duration::from_millis(wait_ms), move || {
-        with_webview(|wv| {
+        // R61：DUAL 模式逐窗读数（內核狀態#id），單窗保持原「内核状态:」格式
+        let dual = std::env::var("KMLENS_DUAL").as_deref() == Ok("1");
+        let targets: Vec<u64> = if dual {
+            wins().with(|ws| ws.borrow().iter().map(|w| w.id).collect())
+        } else {
+            vec![win_id]
+        };
+        for pid in targets {
+        with_webview_win(pid, |wv| {
             wv.evaluate_javascript(
                 "JSON.stringify({nodes: (typeof nodes!=='undefined')?nodes.length:-1, \
                  built: (typeof feats!=='undefined'&&feats)?feats.filter(function(f){return !!f.fg;}).length:-1, \
@@ -1428,16 +1578,26 @@ fn probe_kernel_state() {
                             notesSaved: window.__kmlensNotesSaved === true, \
                             errs: (window.__kmlensErrs || []).slice(-6), \
                             ready: window.__kmlensEditReady === true, \
-                            log: window.__kmlensEditLog || null }; })()})",
+                            log: window.__kmlensEditLog || null }; })(), \
+                 sync: (function(){ \
+                   var c = (typeof map!=='undefined'&&map)?map.getCenter():null; \
+                   return { on: window.__kmlensSync === true, \
+                            lat: c ? c.lat : null, lng: c ? c.lng : null, \
+                            z: (typeof map!=='undefined'&&map)?map.getZoom():null, \
+                            b: (typeof map!=='undefined'&&map&&typeof map.getBearing==='function')?map.getBearing():null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,
-                |res| match res {
-                    Ok(v) => eprintln!("[kmlens] 内核状态: {}", v.to_string()),
+                move |res| match res {
+                    Ok(v) => {
+                        if dual { eprintln!("[kmlens] 内核状态#{pid}: {}", v.to_string()); }
+                        else { eprintln!("[kmlens] 内核状态: {}", v.to_string()); }
+                    }
                     Err(e) => eprintln!("[kmlens] 探针失败: {e}"),
                 },
             );
         });
+        }
         glib::ControlFlow::Break
     });
 }
@@ -1546,6 +1706,14 @@ struct HostMsg {
     #[serde(default)]
     msg: Option<String>,
     #[serde(default)]
+    lat: Option<f64>,
+    #[serde(default)]
+    lng: Option<f64>,
+    #[serde(default)]
+    z: Option<f64>,
+    #[serde(default)]
+    b: Option<f64>,
+    #[serde(default)]
     uri: Option<String>,
     #[serde(default)]
     on: Option<i32>,
@@ -1563,7 +1731,7 @@ struct HostMsg {
     json: Option<String>,
 }
 
-fn handle_host_message(value: &javascriptcore6::Value) {
+fn handle_host_message(value: &javascriptcore6::Value, win_id: u64) {
     let json = match value.to_json(0).map(|s| s.to_string()) {
         Some(j) => j,
         None => return,
@@ -1576,7 +1744,7 @@ fn handle_host_message(value: &javascriptcore6::Value) {
         }
     };
     match msg.m.as_str() {
-        "pickFile" => show_open_dialog(),
+        "pickFile" => show_open_dialog(win_id),
         "openExternalError" => toast(msg.msg.as_deref().unwrap_or("未知错误")),
         "openRecent" => {
             if let Some(uri) = msg.uri {
@@ -1587,9 +1755,13 @@ fn handle_host_message(value: &javascriptcore6::Value) {
             recents::clear();
             refresh_recents();
         }
-        "toggleFullscreen" => toggle_fullscreen(),
+        "toggleFullscreen" => {
+            let _ = with_window_win(win_id, |win| {
+                if win.is_fullscreen() { win.unfullscreen(); } else { win.fullscreen(); }
+            });
+        }
         "toggleDecorated" => {
-            let _ = with_window(|win| {
+            let _ = with_window_win(win_id, |win| {
                 let nd = !win.is_decorated();
                 win.set_decorated(nd);
                 let mut s = settings::load();
@@ -1604,7 +1776,7 @@ fn handle_host_message(value: &javascriptcore6::Value) {
             s.proxy_host = msg.host.unwrap_or_default();
             s.proxy_port = msg.port.and_then(|p| p.parse().ok()).unwrap_or(0);
             settings::save(&s);
-            let _ = with_webview(|wv| {
+            let _ = with_webview_win(win_id, |wv| {
                 apply_proxy(wv, &s);
                 ()
             });
@@ -1613,16 +1785,16 @@ fn handle_host_message(value: &javascriptcore6::Value) {
         "reload" => {
             // 🔄 重新載入：宿主有来源路径则重读磁盘（外部修改生效）；
             // 无路径（拖放/内置示例）回推内核缓存重挂载。内核侧已按 __kmlensHostFed 预判来源。
-            let cur = CURRENT.get_or_init(|| Mutex::new(None)).lock().unwrap().clone();
+            let cur = current_of(win_id);
             match cur {
                 Some((p, name)) if p.exists() => {
                     eprintln!("[kmlens] 重新載入：{}（{name}）", p.display());
-                    push_js("typeof STATUS === 'function' && STATUS('重新載入中…')".to_string());
-                    open_path_main(&p, false);
+                    push_js_to(win_id, "typeof STATUS === 'function' && STATUS('重新載入中…')".to_string());
+                    open_path_to(win_id, &p, false);
                 }
                 Some((p, _)) => toast(&format!("檔案不存在：{}", p.display())),
                 None => {
-                    push_js("typeof __kmlensRemount === 'function' && __kmlensRemount()".to_string());
+                    push_js_to(win_id, "typeof __kmlensRemount === 'function' && __kmlensRemount()".to_string());
                 }
             }
         }
@@ -1676,11 +1848,7 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                 eprintln!("[kmlens] saveNotes JSON 校驗失敗，已跳過");
                 return;
             }
-            let cur = CURRENT
-                .get_or_init(|| Mutex::new(None))
-                .lock()
-                .unwrap()
-                .clone();
+            let cur = current_of(win_id);
             match cur {
                 Some((p, _)) => {
                     let sp = sidecar_json_path(Path::new(&p));
@@ -1709,11 +1877,7 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                 eprintln!("[kmlens] saveEdits JSON 校驗失敗，已跳過");
                 return;
             }
-            let cur = CURRENT
-                .get_or_init(|| Mutex::new(None))
-                .lock()
-                .unwrap()
-                .clone();
+            let cur = current_of(win_id);
             match cur {
                 Some((p, _)) => {
                     let sp = sidecar_edits_path(Path::new(&p));
@@ -1723,6 +1887,51 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                     }
                 }
                 None => eprintln!("[kmlens] saveEdits 無當前文件路徑（內置示例/拖放），已跳過"),
+            }
+        }
+        // R61/B1：⚙ 菜單「新窗口」——當前進程再建一個主窗口（空白，經 📂/拖放/最近列表餵文件）
+        "newWindow" => {
+            if let Some(app) = gio::Application::default()
+                .and_then(|a| a.dynamic_cast::<gtk::Application>().ok())
+            {
+                let id = make_window(&app);
+                eprintln!("[kmlens] 新窗口 #{id}");
+            }
+        }
+        // R61/B2：視口同步全局開關（任一窗口切換，兩端同態）
+        "syncSet" => {
+            let on = msg.on == Some(1);
+            SYNC_ON.store(on, Ordering::SeqCst);
+            eprintln!("[kmlens] 視口同步：{}", if on { "開" } else { "關" });
+            // 廣播新狀態到所有窗口；開啟時源窗立即上報當前視口讓他窗跟齊
+            let ids: Vec<u64> = wins().with(|ws| ws.borrow().iter().map(|w| w.id).collect());
+            for id in ids {
+                push_js_to(id, format!(
+                    "window.__kmlensSync = {}; if (window.__kmlensSyncRep) window.__kmlensSyncRep();",
+                    on
+                ));
+            }
+        }
+        // R61/B2：視口中繼——僅聚焦窗（主從源）的 moveend 轉發到其他窗；跟隨窗 setView 觸發的
+        // moveend 因非聚焦被丟棄，天然無反饋環
+        "syncView" => {
+            if !SYNC_ON.load(Ordering::SeqCst) {
+                return;
+            }
+            if win_id != active_win_id() {
+                return;
+            }
+            let (lat, lng, z, b) = match (&msg.lat, &msg.lng, &msg.z, &msg.b) {
+                (Some(la), Some(ln), Some(z), Some(b)) => (*la, *ln, *z, *b),
+                _ => return,
+            };
+            let ids: Vec<u64> = wins().with(|ws| {
+                ws.borrow().iter().filter(|w| w.id != win_id).map(|w| w.id).collect()
+            });
+            for id in ids {
+                push_js_to(id, format!(
+                    "window.__kmlensSyncApply && window.__kmlensSyncApply({{lat:{lat},lng:{lng},z:{z},b:{b}}})"
+                ));
             }
         }
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
@@ -1792,7 +2001,7 @@ fn handle_capture_result(res: Result<std::process::Output, std::io::Error>) {
 }
 
 #[allow(deprecated)] // FileChooserNative 系列自 4.10 弃用，但仍是 portal 兼容最稳的选文件通道
-fn show_open_dialog() {
+fn show_open_dialog(win_id: u64) {
     let native = gtk::FileChooserNative::new(
         Some("打开地图数据文件"),
         None::<&gtk::Window>,
@@ -1814,11 +2023,11 @@ fn show_open_dialog() {
     if let Some(dir) = recents::last_dir() {
         native.set_current_folder(Some(&gio::File::for_path(dir)));
     }
-    native.connect_response(|native, resp| {
+    native.connect_response(move |native, resp| {
         if resp == gtk::ResponseType::Accept {
             if let Some(file) = native.file() {
                 if let Some(path) = file.path() {
-                    open_path_main(&path, true);
+                    open_path_to(win_id, &path, true);
                 }
             }
         }
@@ -1946,6 +2155,15 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     }},
     saveEdits: function(json) {{
       send({{m:'saveEdits', json:String(json == null ? '' : json)}});
+    }},
+    newWindow: function() {{
+      send({{m:'newWindow'}});
+    }},
+    syncSet: function(on) {{
+      send({{m:'syncSet', on:on ? 1 : 0}});
+    }},
+    syncView: function(lat, lng, z, b) {{
+      send({{m:'syncView', lat:Number(lat), lng:Number(lng), z:Number(z), b:Number(b)}});
     }}
   }};
 }})();"#,

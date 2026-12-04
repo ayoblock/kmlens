@@ -3968,6 +3968,45 @@ window.__kmlensSetSrc = function(name, path){
 
 function mount(parsed){
   /* 3o：薄殼——單文檔走 mountDocs（與舊掛載等價，零行為變化） */""", '3y-4')
+
+# ============ R61：3z 雙窗口視口同步 ============
+# 3z-1：⚙ 設置菜單加「新窗口」「視口同步」兩項（openSetMenu 動態 items，label 實時反映同步態）
+rep("""  if (typeof host.toggleDecorated === 'function')
+    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });""",
+"""  if (typeof host.toggleDecorated === 'function')
+    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });
+  /* 3z（R61）：雙窗口對比——新窗口入口 + 視口同步開關（主從：聚焦窗為源，宿主中繼） */
+  if (typeof host.newWindow === 'function')
+    items.push({ label: '新窗口（雙窗對比）', fn: () => host.newWindow() });
+  if (typeof host.syncSet === 'function')
+    items.push({ label: '視口同步' + (window.__kmlensSync ? '  ✓' : ''), fn: () => host.syncSet(!window.__kmlensSync) });""", '3z-1')
+
+# 3z-2：38 節——同步態 + 視口應用 + moveend 上報（ksyncBoot 輪詢 map 就緒，R34/R47 時序坑同款規避）
+rep('</script>\n</body>',
+"""/* ===================== 38. 視口同步（R61） ===================== */
+window.__kmlensSync = false;
+window.__kmlensSyncApply = function(v){
+  if (typeof map === 'undefined' || !map) return;
+  try {
+    map.setView([v.lat, v.lng], v.z);
+    if (typeof map.setBearing === 'function') map.setBearing(v.b || 0);
+  } catch(e){}
+};
+function ksyncRep(){
+  if (!window.__kmlensSync) return;
+  if (typeof map === 'undefined' || !map || typeof KmlensHost === 'undefined') return;
+  var c = map.getCenter();
+  KmlensHost.syncView(c.lat, c.lng, map.getZoom(), (typeof map.getBearing === 'function') ? map.getBearing() : 0);
+}
+window.__kmlensSyncRep = ksyncRep;
+(function ksyncBoot(){
+  if (typeof map === 'undefined' || !map){ setTimeout(ksyncBoot, 60); return; }
+  map.on('moveend', ksyncRep);
+})();
+
+</script>
+</body>""", '3z-2')
+
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
 bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
@@ -4120,6 +4159,8 @@ if re.search(r"applyBmMode\(\);\s*$", t, re.M) is None:
 # R20：设置菜单/代理/钉住图标校验
 for pat in [r'function openSetMenu', r'function setBmMode', r'function saveProxy', r'id="proxymask"',
             r"kmlens_proxy", r'host\.toggleFullscreen', r'host\.toggleDecorated', r'host\.setProxy',
+            r"window\.__kmlensSyncApply", r'ksyncRep', r'新窗口（雙窗對比）', r"KmlensHost\.syncView",
+            r"map\.on\('moveend', ksyncRep\)",
             r'#sidepin\{opacity:\.45\}', r"sp\.title = sidePinned", r"<button id=\"setbtn\"",
             r"style\.display = 'flex'"]:
     if not re.search(pat, t): raise SystemExit('R20 设置菜单/代理补丁缺失: ' + pat)

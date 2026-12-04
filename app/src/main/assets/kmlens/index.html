@@ -2986,6 +2986,11 @@ function openSetMenu(){
     items.push({ label: '全螢幕（F11）', fn: () => host.toggleFullscreen() });
   if (typeof host.toggleDecorated === 'function')
     items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });
+  /* 3z（R61）：雙窗口對比——新窗口入口 + 視口同步開關（主從：聚焦窗為源，宿主中繼） */
+  if (typeof host.newWindow === 'function')
+    items.push({ label: '新窗口（雙窗對比）', fn: () => host.newWindow() });
+  if (typeof host.syncSet === 'function')
+    items.push({ label: '視口同步' + (window.__kmlensSync ? '  ✓' : ''), fn: () => host.syncSet(!window.__kmlensSync) });
   const mask = document.createElement('div');
   mask.style.cssText = 'position:fixed;inset:0;z-index:9000;background:transparent';
   const menu = document.createElement('div');
@@ -4301,6 +4306,27 @@ function drawFinish(){
     } catch(err){}
   });
 })();
+/* ===================== 38. 視口同步（R61） ===================== */
+window.__kmlensSync = false;
+window.__kmlensSyncApply = function(v){
+  if (typeof map === 'undefined' || !map) return;
+  try {
+    map.setView([v.lat, v.lng], v.z);
+    if (typeof map.setBearing === 'function') map.setBearing(v.b || 0);
+  } catch(e){}
+};
+function ksyncRep(){
+  if (!window.__kmlensSync) return;
+  if (typeof map === 'undefined' || !map || typeof KmlensHost === 'undefined') return;
+  var c = map.getCenter();
+  KmlensHost.syncView(c.lat, c.lng, map.getZoom(), (typeof map.getBearing === 'function') ? map.getBearing() : 0);
+}
+window.__kmlensSyncRep = ksyncRep;
+(function ksyncBoot(){
+  if (typeof map === 'undefined' || !map){ setTimeout(ksyncBoot, 60); return; }
+  map.on('moveend', ksyncRep);
+})();
+
 </script>
 </body>
 </html>

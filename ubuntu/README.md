@@ -9,6 +9,11 @@ KML/KMZ 及常见 GIS 数据的桌面快速查看器。GTK4 + WebKitGTK 6.0 原�
 双击或拖入文件即看，无需配置数据源。WebKitGTK 渲染 Leaflet 内核，
 暗色底图，支持图层树、时间轴与轨迹回放动画。
 
+桌面端增强：坐标/地名搜索（天地图 + OSM Nominatim）、地图标注（侧车
+JSON 持久化 + gscratchpad 同步）、测量（WGS84 椭球测地线，16 单位含
+明朝尺丈步里）、按类型过滤显示（面/線/點）、正北复位与方位旋转、
+窗口四至、视窗截图；支持文件拖放打开。
+
 | 矢量数据（GPKG 多图层） | GeoTIFF 栅格叠层 | QGIS 工程导入 |
 |---|---|---|
 | ![矢量数据](screenshots/vector.png) | ![栅格](screenshots/raster.png) | ![QGIS 工程](screenshots/qgis.png) |
@@ -53,8 +58,8 @@ Ubuntu 桌面（Wayland）
 ```bash
 bash scripts/build.sh            # 资产同步 → cargo build --release → dist/kmlens_<ver>_<arch>.deb
 bash scripts/build.sh --no-deb   # 只构建二进制（target/release/kmlens）
-bash scripts/smoke.sh            # L0–L3 全格式 --convert 冒烟（18 项）
-cargo test                       # 单元测试（23 项）
+bash scripts/smoke.sh            # L0–L3 全格式 --convert 冒烟（19 项）
+cargo test                       # 单元测试（45 项）
 ```
 
 构建结束会打印**绝对路径安装命令**，直接复制执行即可。
@@ -66,7 +71,7 @@ crates 走 rsproxy 镜像（`.cargo/config.toml`）。
 ## 安装（deb）
 
 ```bash
-sudo apt install /home/cng/WorkBuddy/Kmlens/ubuntu/dist/kmlens_0.18.0_amd64.deb
+sudo apt install /home/cng/WorkBuddy/Kmlens/ubuntu/dist/kmlens_0.25.0_amd64.deb
 # 依赖自动解析：libgtk-4-1、libwebkitgtk-6.0-4、gdal-bin
 ```
 
@@ -80,12 +85,31 @@ sudo apt install /home/cng/WorkBuddy/Kmlens/ubuntu/dist/kmlens_0.18.0_amd64.deb
 
 ```bash
 kmlens                       # 窗口，「开启档案」默认定位到上一次打开的目录
-kmlens 数据.gpkg             # 命令行直开（文件管理器双击同路）
+kmlens 数据.gpkg             # 命令行直开（文件管理器双击同路）；亦可直接拖入窗口
 kmlens --convert 数据.gpkg   # CLI 转换模式：矢量 stdout 输出内核载荷，
                              # 栅格/工程输出 JSON 摘要（冒烟/管道用）
 KMLENS_PROBE=1 kmlens f.qgz  # 探针：stderr 打印内核挂载状态与栅格叠层数
 KMLENS_SHOT=/abs/out.png kmlens f.gpkg   # 截图模式：渲染完成后截可视区存 PNG 退出
 ```
+
+### 工具列（右下）
+
+| 按钮 | 功能 |
+|---|---|
+| 📏 | 测量：地图单击取点、双击结束路径；非模态可拖动浮窗显示点表（段長/累計）与總計，16 单位（含明朝尺 0.32m/丈 3.2m/步 1.6m/里 576m），橢球面（GeographicLib WGS84）/笛卡儿双模式，可複製 CSV |
+| ⛶ | 窗口四至：当前视窗上下左右经纬度，可複製 |
+| 🧭 | 正北复位；Shift+拖拽 / Shift+滚轮旋转方位 |
+| 🔄 | 重新载入当前文件（外部修改后同步） |
+| 🔍 | 搜索：坐标（`lat,lng`、`14.85°S, 64.48°W`、`POINT(lng lat)`，容忍全角符号与 Unicode 负号）或地名；跳转后点击蓝点弹信息框（複製座標 / 標註，坐标零偏移） |
+| 📷 | 截图：汇出当前画面为图片 |
+| ⚙ | 设置 |
+
+### 其他交互
+
+- 图层树头部：全部收起/展开、面/線/點三态类型过滤；
+- 右键地图新增标注，标注保存至 `<file>.notes.json` 侧车并同步 gscratchpad；
+- 要素弹窗支持放大/缩小（标题栏按钮，持久化）；
+- QGZ 工程默认只载数据层，`KMLENS_QGIS_BASEMAP=1` 开底图。
 
 最近文件存于 `~/.local/state/kmlens/recents.json`（上限 10 条，与 Android 端
 语义一致）；文件对话框的默认目录即最近一次打开文件所在目录。
@@ -99,9 +123,12 @@ KMLENS_SHOT=/abs/out.png kmlens f.gpkg   # 截图模式：渲染完成后截可�
 - `.json` 扩展名按内核原生 GeoJSON 解析；ESRIJSON/TopoJSON 请用
   `.esrijson` / `.topojson` 扩展名（GDAL 按内容识别）。
 - 栅格为单波段灰度/多波段彩色直出（GDAL `-scale` 归一化），不做波段合成选项；
-  矢量 MBTiles（pbf/mvt）不支持。
+  矢量 MBTiles（pbf/mvt）不支持；xyzvectortiles（矢量瓦片）不支持。
+- 大型 GeoTIFF（数百 MB 级）全量解码约 30s；QGZ 导入默认跳过超 50MB 栅格
+  （`KMLENS_QGIS_RASTER_MAX=<MB>` 调整），WMS 网络底图默认跳过（兼容性挂账）。
 - L3 只做图层清单级导入：不解析 QGIS 符号系统/标注/布局；PostGIS、
   WMTS 独立文件、OGC API 等远端矢量源暂不支持；WMS 仅经 .qgs 进入。
 - 栅格叠层不进内核图层树（无节点管理），重复打开同名文件覆盖旧层。
+- 标注侧车为桌面端专用（Android 端 SAF 写回未做）；文件改名后侧车不跟随。
 - 软件中心的截图以本地文件路径（file:///usr/share/kmlens/screenshots/）引用，
   未托管远端 URL；如软件中心不显示截图，简介文字不受影响。

@@ -435,6 +435,20 @@ fn make_window(app: &gtk::Application) -> u64 {
     let app_settings = settings::load();
     let webview = make_view(app, win_id, false);
 
+    // R64 fix：窗口註冊提前——原在 make_window 尾部，导致其間所有push_js（KMLENS_SEARCH/BEAR/EDIT…
+    // 探針）因 active_win_id()=0 被丟棄（R61 註冊表重構時的假陰性根源）
+    let weak = glib::WeakRef::new();
+    weak.set(Some(&webview));
+    wins().with(|ws| {
+        ws.borrow_mut().push(WinEntry {
+            id: win_id,
+            webview: weak,
+            path: None,
+            ready: false,
+            pending: Vec::new(),
+        });
+    });
+
     // KMLENS_DROP=<文件绝对路径>：R43 拖放链路验证——GTK 无法程序化合成真实 DnD 事件，
     // 此探针直接调拖放共用入口 open_dropped_paths（与真实拖放同一函数），验证
     // open_path_main → deliver（含侧车注入）全链路；配 KMLENS_PROBE=1 读数。
@@ -695,7 +709,7 @@ fn make_window(app: &gtk::Application) -> u64 {
                   document.getElementById('searchlist').children[0].click(); \
                   setTimeout(function(){ \
                     var layers = searchMarks.getLayers(); \
-                    log.push('mk:' + layers.length); \
+                    log.push('mk:' + layers.length + ':onmap:' + (map.hasLayer(searchMarks) ? '1' : '0')); \
                     layers[0].fire('click'); \
                     setTimeout(function(){ \
                       var pv = document.querySelector('.leaflet-popup-content .spop'); \
@@ -711,6 +725,44 @@ fn make_window(app: &gtk::Application) -> u64 {
                   }, 1300); \
                 } catch(e) { log.push('err:' + e); window.__kmlensSearchReady = true; } \
               }, 500); \
+            })();".to_string());
+    }
+
+    // KMLENS_BLUE=1：R64 搜索蓝标可见性探针——挂载完成后（clearAll 已执行）程序化搜索跳转，
+    // 断言 searchMarks 图层组仍在地图上（map.hasLayer），而非仅数 getLayers() 假阳性
+    if std::env::var("KMLENS_BLUE").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensBlueLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof doSearch === 'function' && \
+                    typeof nodes !== 'undefined' && nodes.length > 0 && document.getElementById('searchin'))) \
+                { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                try { \
+                  var log = window.__kmlensBlueLog; \
+                  log.push('before:' + (searchMarks && map.hasLayer(searchMarks) ? '1' : '0')); \
+                  document.getElementById('searchin').value = '22.541215, 114.058391'; \
+                  doSearch(); \
+                  var rows = document.getElementById('searchlist').children; \
+                  log.push('rows:' + rows.length); \
+                  rows[0].click(); \
+                  setTimeout(function(){ \
+                    log.push('after1:' + (searchMarks && map.hasLayer(searchMarks) ? '1' : '0') + \
+                             ':mk:' + searchMarks.getLayers().length); \
+                    /* 二次场景：clearAll 摘掉 searchMarks 后再搜索（用户：开新文件后蓝标消失） */ \
+                    clearAll(); \
+                    log.push('postClear:' + (searchMarks && map.hasLayer(searchMarks) ? '1' : '0')); \
+                    document.getElementById('searchin').value = '22.541215, 114.058391'; \
+                    doSearch(); \
+                    document.getElementById('searchlist').children[0].click(); \
+                    setTimeout(function(){ \
+                      log.push('after2:' + (searchMarks && map.hasLayer(searchMarks) ? '1' : '0') + \
+                               ':mk:' + searchMarks.getLayers().length); \
+                      window.__kmlensBlueReady = true; \
+                    }, 500); \
+                  }, 500); \
+                } catch(e) { window.__kmlensBlueLog.push('err:' + e); window.__kmlensBlueReady = true; } \
+              }, 300); \
             })();".to_string());
     }
 
@@ -1043,19 +1095,6 @@ fn make_window(app: &gtk::Application) -> u64 {
         }
     });
     win.add_controller(ec);
-
-    // R61：註冊窗口（webview WeakRef + 運行態槽）
-    let weak = glib::WeakRef::new();
-    weak.set(Some(&webview));
-    wins().with(|ws| {
-        ws.borrow_mut().push(WinEntry {
-            id: win_id,
-            webview: weak,
-            path: None,
-            ready: false,
-            pending: Vec::new(),
-        });
-    });
 
     win.present();
     win_id
@@ -1711,6 +1750,9 @@ fn probe_kernel_state(win_id: u64) {
                             csv: window.__kmlensMeasCsv || null, \
                             ready: window.__kmlensMeasReady === true, \
                             log: window.__kmlensMeasLog || null }; })(), \
+                 blue: (function(){ \
+                   return { ready: window.__kmlensBlueReady === true, \
+                            log: window.__kmlensBlueLog || null }; })(), \
                  searchfix: (function(){ \
                    var tip = document.getElementById('searchtip'); \
                    return { btn: !!document.getElementById('searchbtn'), \

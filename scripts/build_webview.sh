@@ -1709,7 +1709,9 @@ rep("""
 /* 注意：主腳本頂層執行時 Leaflet 尚未載入（init 內異步 loadScriptSeq），L 相關一律延遲到點擊時 */
 let searchMarks = null;
 function ensureSearchMarks(){
-  if (!searchMarks) searchMarks = L.layerGroup().addTo(map);
+  /* R64：clearAll/mount 摘掉地图所有图层（含 searchMarks）后变量仍非 null——
+     若只在 !searchMarks 时建组，之后搜索跳转的蓝标会加进失联图层组而不可见 */
+  if (!searchMarks || !map.hasLayer(searchMarks)) searchMarks = L.layerGroup().addTo(map);
   return searchMarks;
 }
 let searchFetching = false;
@@ -4279,6 +4281,9 @@ if m27:
     if 'function ensureSearchMarks' not in sec27 or 'L.layerGroup().addTo(map)' not in sec27 \
             or re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', sec27, re.M) or re.search(r'^L\.', sec27, re.M):
         raise SystemExit('R24b：27 节存在顶层 L 引用或 ensureSearchMarks 惰性化被破坏')
+    # R64：clearAll 后 searchMarks 失联修复断言（不可退回仅 !searchMarks 判断）
+    if '!searchMarks || !map.hasLayer(searchMarks)' not in sec27:
+        raise SystemExit('R64：ensureSearchMarks 缺 clearAll 后重挂判断（蓝标隐形回归）')
 if re.search(r'tianditu\.gov\.cn/geocoder', t) and 'keyWord' not in t:
     raise SystemExit('R24：天地图 geocoder ds 参数缺失')
 # R26：彈窗放大/縮小補丁校驗

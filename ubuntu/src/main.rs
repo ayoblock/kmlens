@@ -530,6 +530,75 @@ fn build_ui(app: &gtk::Application) {
             })();".to_string());
     }
 
+    // KMLENS_EDIT=1：R50 编辑探针（配 KMLENS_DROP 喂 geomf_mixed.kml）——
+    // ①点要素弹窗 .kc 复制坐标（marker 自身零偏移）②.ke 编辑 Placemark 名称/描述 → editsCur + 桥
+    // ③标注拖动改位（setLatLng+dragend → notesCur 更新 + saveNotes 桥）④绘制线（✏️→採點→命名）→
+    // drawn pseudo feat 注入 feats + persistEdits。全程程序化，覆盖 E1+E2 核心链路。
+    if std::env::var("KMLENS_EDIT").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensEditLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof feats !== 'undefined' && feats.length >= 6 && document.getElementById('drawbtn') && feats[0].fg)) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                var log = window.__kmlensEditLog; \
+                try { \
+                  feats[0].fg.openPopup(); \
+                  setTimeout(function(){ \
+                    var kc = document.querySelector('.leaflet-popup-content .kc'); \
+                    log.push('kc:' + (kc ? '1' : '0') + ':dbg:' + JSON.stringify(window.__kmlensPopDbg)); \
+                    if (kc) kc.click(); \
+                    log.push('copy:' + (window.__kmlensPopCopyVal || '') + ':' + JSON.stringify(window.__kmlensPopCopy)); \
+                    var ke = document.querySelector('.leaflet-popup-content .ke'); \
+                    log.push('ke:' + (ke ? (ke.style.display === 'none' ? 'hidden' : '1') : '0')); \
+                    if (ke && ke.style.display !== 'none'){ \
+                      ke.click(); \
+                      var mask = document.getElementById('notemask'); \
+                      log.push('dlg:' + (mask.hidden ? 'closed' : 'open') + ':prefill:' + document.getElementById('notetitle').value.slice(0, 20)); \
+                      document.getElementById('notetitle').value = '探針編輯名稱'; \
+                      document.getElementById('notesave').click(); \
+                      log.push('edit:' + (typeof editsCur !== 'undefined' ? Object.keys(editsCur || {}).length : -1) +
+                               ':ttl:' + ((document.querySelector('.leaflet-popup-content .kttl') || {}).textContent || '') +
+                               ':k0:' + (editsCur && Object.keys(editsCur)[0] || '') +
+                               ':fk:' + (typeof featKeyOf === 'function' ? featKeyOf(feats[0]) : '?')); \
+                    } \
+                    log.push('saved:' + (window.__kmlensEditsSaved === true ? '1' : '0')); \
+                    openNoteDlg(22.6, 114.1); \
+                    document.getElementById('notetitle').value = '探針標註'; \
+                    document.getElementById('notesave').click(); \
+                    setTimeout(function(){ \
+                      feats[0].fg.openPopup(); \
+                      log.push('retitle:' + (document.querySelector('.leaflet-popup-content .kttl') || {}).textContent); \
+                      var mk = null; annots.eachLayer(function(l){ mk = l; }); \
+                      mk.setLatLng([22.7, 114.2]); \
+                      mk.fire('dragend'); \
+                      var last = notesCur[notesCur.length - 1]; \
+                      log.push('drag:' + last.lat.toFixed(3) + ',' + last.lng.toFixed(3) + ':saved:' + (window.__kmlensNotesSaved === true ? '1' : '0')); \
+                      document.getElementById('drawbtn').click(); \
+                      var db = document.getElementById('drawbar'); \
+                      log.push('bar:' + (db.classList.contains('on') ? '1' : '0')); \
+                      db.querySelector('[data-dk=line]').click(); \
+                      map.fire('click', {latlng: L.latLng(22.55, 114.0)}); \
+                      map.fire('click', {latlng: L.latLng(22.60, 114.05)}); \
+                      map.fire('dblclick', {}); \
+                      setTimeout(function(){ \
+                        var mask2 = document.getElementById('notemask'); \
+                        log.push('drawDlg:' + (mask2.hidden ? 'closed' : 'open') + ':' + document.getElementById('notecoord').textContent.slice(0, 30)); \
+                        document.getElementById('notetitle').value = '探針繪製線'; \
+                        document.getElementById('notesave').click(); \
+                        setTimeout(function(){ \
+                          var dn = feats.filter(function(f){ return f.drawn; }); \
+                          log.push('drawn:' + dn.length + ':' + (dn[0] ? dn[0].kind + ':' + dn[0].name + ':shown:' + dn[0].shown : '') + ':cur:' + (drawnCur || []).length + ':saved:' + (window.__kmlensEditsSaved === true ? '1' : '0')); \
+                          if (dn[0] && dn[0].fg) dn[0].fg.openPopup();   /* 開繪製要素 popup 供 KMLENS_SHOT 視覺確認 */ \
+                          window.__kmlensEditReady = true; \
+                        }, 500); \
+                      }, 400); \
+                    }, 500); \
+                  }, 400); \
+                } catch(e) { log.push('err:' + e); window.__kmlensEditReady = true; } \
+              }, 600); \
+            })();".to_string());
+    }
+
     // KMLENS_NOTE=1：程序化打开标注对话框 → 填标题/描述 → 提交 → 断言 marker + localStorage + 桥调用
     //（验证 R29 标注全链路；captureNote 会真实写入本机 gscratchpad）
     if std::env::var("KMLENS_NOTE").as_deref() == Ok("1") {
@@ -900,6 +969,32 @@ fn sidecar_json_path(p: &Path) -> PathBuf {
     pb
 }
 
+/// R50/E1+E2：編輯側車路徑 —— `<file>.edits.json`（edits 屬性覆寫 + drawn 繪製要素）。
+/// 桌面端專用（用戶拍板不與 Android 對齊；Android 無 saveEdits 橋，內核守衛自然跳過）。
+fn sidecar_edits_path(p: &Path) -> PathBuf {
+    let mut pb = p.to_path_buf();
+    pb.set_extension("edits.json");
+    pb
+}
+
+/// R50：讀取編輯側車。驗 JSON 物件、限 1MB；返回整個物件文本（內核消費 edits/drawn 兩字段）。
+/// 無側車 / 超限 / 解析失敗 / 非物件 → None。
+fn read_sidecar_edits(path: &str) -> Option<String> {
+    if path.is_empty() {
+        return None;
+    }
+    let sp = sidecar_edits_path(Path::new(path));
+    let raw = std::fs::read_to_string(&sp).ok()?;
+    if raw.is_empty() || raw.len() > 1_048_576 {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    if !v.is_object() {
+        return None;
+    }
+    serde_json::to_string(&v).ok()
+}
+
 /// R32：讀取側車標註。驗 JSON、限 1MB、只回傳 `notes` 數組的序列化文本（內核按數組消費）。
 /// 無側車 / 空文件 / 超限 / 解析失敗 / notes 非數組 → None（內核回退 localStorage）。
 fn read_sidecar_notes(path: &str) -> Option<String> {
@@ -1028,9 +1123,34 @@ fn deliver_multi(proj_path: &str, items: &[convert::Product]) {
             Some(s) => s,
             None => serde_json::to_string(&merged_notes).unwrap_or_else(|_| "[]".to_string()),
         };
+        // R50：編輯側車注入（工程）——工程側車優先；無則合併子文檔（edits 物件合併後者勝、drawn 串接）
+        let mut merged_edits = serde_json::Map::new();
+        let mut merged_drawn: Vec<serde_json::Value> = Vec::new();
+        for item in items {
+            if let convert::Product::Vector(loaded) = item {
+                if let Some(s) = read_sidecar_edits(&loaded.path) {
+                    if let Ok(serde_json::Value::Object(m)) = serde_json::from_str::<serde_json::Value>(&s) {
+                        if let Some(serde_json::Value::Object(e)) = m.get("edits") {
+                            for (k, v) in e { merged_edits.insert(k.clone(), v.clone()); }
+                        }
+                        if let Some(serde_json::Value::Array(d)) = m.get("drawn") {
+                            merged_drawn.extend(d.clone());
+                        }
+                    }
+                }
+            }
+        }
+        let edits_lit = match read_sidecar_edits(proj_path) {
+            Some(s) => s,
+            None => serde_json::to_string(&serde_json::Value::Object(serde_json::Map::from_iter([
+                ("edits".to_string(), serde_json::Value::Object(merged_edits)),
+                ("drawn".to_string(), serde_json::Value::Array(merged_drawn)),
+            ]))).unwrap_or_else(|_| "{}".to_string()),
+        };
         push_js(format!(
-            "window.__kmlensSidecarNotes = {}; window.__onKmlensMulti([{}], {})",
+            "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = JSON.parse({}); window.__onKmlensMulti([{}], {})",
             sidecar_lit,
+            codec::json_quote(&edits_lit),
             docs.join(","),
             codec::json_quote(&stem)
         ));
@@ -1117,9 +1237,15 @@ fn deliver(loaded: convert::Loaded, persist: bool) {
         Some(s) => format!("JSON.parse({})", codec::json_quote(&s)),
         None => "[]".to_string(),
     };
+    // R50：編輯側車注入——有側車=其內容，無/非法={}（刪除側車後重開即清空，權威化同 notes）
+    let edits_lit = match read_sidecar_edits(&loaded.path) {
+        Some(s) => format!("JSON.parse({})", codec::json_quote(&s)),
+        None => "{}".to_string(),
+    };
     push_js(format!(
-        "window.__kmlensSidecarNotes = {}; window.__onKmlensFile({}, {})",
+        "window.__kmlensSidecarNotes = {}; window.__kmlensSidecarEdits = {}; window.__onKmlensFile({}, {})",
         sidecar_lit,
+        edits_lit,
         codec::json_quote(&loaded.name),
         codec::json_quote(&loaded.payload)
     ));
@@ -1155,6 +1281,7 @@ fn probe_kernel_state() {
         || std::env::var("KMLENS_MEAS").as_deref() == Ok("1")
         || std::env::var("KMLENS_GEOMF").as_deref() == Ok("1")
         || std::env::var("KMLENS_SEARCH").as_deref() == Ok("1")
+        || std::env::var("KMLENS_EDIT").as_deref() == Ok("1")
         || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) {
             std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
         } else { 3000 };
@@ -1265,7 +1392,18 @@ fn probe_kernel_state() {
                             rows: document.getElementById('searchlist') ? document.getElementById('searchlist').children.length : -1, \
                             tip: tip ? (tip.hidden ? null : tip.textContent) : null, \
                             ready: window.__kmlensSearchReady === true, \
-                            log: window.__kmlensSearchLog || null }; })()})",
+                            log: window.__kmlensSearchLog || null }; })(), \
+                 editfix: (function(){ \
+                   return { btn: !!document.getElementById('drawbtn'), \
+                            popCopy: window.__kmlensPopCopyVal || null, \
+                            editsN: (typeof editsCur !== 'undefined' && editsCur) ? Object.keys(editsCur).length : -1, \
+                            drawnN: (typeof drawnCur !== 'undefined' && drawnCur) ? drawnCur.length : -1, \
+                            featsDrawn: (typeof feats !== 'undefined' && feats) ? feats.filter(function(f){ return f.drawn; }).length : -1, \
+                            saved: window.__kmlensEditsSaved === true, \
+                            notesSaved: window.__kmlensNotesSaved === true, \
+                            errs: (window.__kmlensErrs || []).slice(-6), \
+                            ready: window.__kmlensEditReady === true, \
+                            log: window.__kmlensEditLog || null }; })()})",
                 None,
                 None,
                 None::<&gio::Cancellable>,
@@ -1529,6 +1667,39 @@ fn handle_host_message(value: &javascriptcore6::Value) {
                 None => eprintln!("[kmlens] saveNotes 無當前文件路徑（內置示例/拖放），已跳過"),
             }
         }
+        "saveEdits" => {
+            // R50/E1+E2：編輯側車 JSON 寫盤（<file>.edits.json；edits 屬性覆寫 + drawn 繪製要素）
+            let raw = match msg.json.as_deref() {
+                Some(j) if !j.is_empty() => j.to_string(),
+                _ => {
+                    eprintln!("[kmlens] saveEdits 缺 json，已跳過");
+                    return;
+                }
+            };
+            if raw.len() > 1_048_576 {
+                eprintln!("[kmlens] saveEdits 超限（>1MB），已跳過");
+                return;
+            }
+            if serde_json::from_str::<serde_json::Value>(&raw).is_err() {
+                eprintln!("[kmlens] saveEdits JSON 校驗失敗，已跳過");
+                return;
+            }
+            let cur = CURRENT
+                .get_or_init(|| Mutex::new(None))
+                .lock()
+                .unwrap()
+                .clone();
+            match cur {
+                Some((p, _)) => {
+                    let sp = sidecar_edits_path(Path::new(&p));
+                    match std::fs::write(&sp, raw.as_bytes()) {
+                        Ok(_) => eprintln!("[kmlens] 編輯側車已寫入 {}", sp.display()),
+                        Err(e) => eprintln!("[kmlens] 編輯側車寫入失敗 {}：{e}", sp.display()),
+                    }
+                }
+                None => eprintln!("[kmlens] saveEdits 無當前文件路徑（內置示例/拖放），已跳過"),
+            }
+        }
         other => eprintln!("[kmlens] 未知桥方法：{other}"),
     }
 }
@@ -1747,6 +1918,9 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     }},
     saveNotes: function(json) {{
       send({{m:'saveNotes', json:String(json == null ? '' : json)}});
+    }},
+    saveEdits: function(json) {{
+      send({{m:'saveEdits', json:String(json == null ? '' : json)}});
     }}
   }};
 }})();"#,
@@ -1838,6 +2012,51 @@ mod tests_drop {
         // 非法 URI（file:// 后无路径路径段）跳过不炸
         let v = parse_uri_list("file://\r\nfile:///tmp/ok.kml\r\n");
         assert_eq!(v, vec![PathBuf::from("/tmp/ok.kml")]);
+    }
+}
+
+#[cfg(test)]
+mod tests_sidecar_edits {
+    use super::{read_sidecar_edits, sidecar_edits_path};
+    use std::path::Path;
+
+    #[test]
+    fn edits_path_strips_extension() {
+        assert_eq!(
+            sidecar_edits_path(Path::new("/a/b/foo.kml")),
+            Path::new("/a/b/foo.edits.json")
+        );
+        assert_eq!(
+            sidecar_edits_path(Path::new("foo.tar.gz")),
+            Path::new("foo.tar.edits.json")
+        );
+    }
+
+    #[test]
+    fn read_edits_valid_missing_invalid() {
+        let dir = std::env::temp_dir().join(format!("kmlens-edits-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let kml = dir.join("t.kml");
+        std::fs::write(&kml, "x").unwrap();
+        // 無側車 → None
+        assert!(read_sidecar_edits(kml.to_str().unwrap()).is_none());
+        // 合法側車（edits 物件 + drawn 數組）→ 整物件文本
+        std::fs::write(
+            sidecar_edits_path(&kml),
+            r#"{"version":1,"doc":"d","edits":{"A|point|1.0,2.0":{"name":"x"}},"drawn":[]}"#,
+        )
+        .unwrap();
+        let got = read_sidecar_edits(kml.to_str().unwrap()).unwrap();
+        assert!(got.contains(r#""edits""#) && got.contains(r#""drawn""#));
+        // 非物件 → None
+        std::fs::write(sidecar_edits_path(&kml), "[1,2]").unwrap();
+        assert!(read_sidecar_edits(kml.to_str().unwrap()).is_none());
+        // 非法 JSON → None
+        std::fs::write(sidecar_edits_path(&kml), "{broken").unwrap();
+        assert!(read_sidecar_edits(kml.to_str().unwrap()).is_none());
+        // 空文件 → None
+        std::fs::write(sidecar_edits_path(&kml), "").unwrap();
+        assert!(read_sidecar_edits(kml.to_str().unwrap()).is_none());
     }
 }
 

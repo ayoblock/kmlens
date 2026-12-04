@@ -3059,7 +3059,115 @@ rep("""  await loadScriptSeq(['./shp/shp.min.js'])
 
 # 3q-1) shotbox 列首加 📏（⛶ 上方）
 rep("""  <div id="shotbox"><button id="extbtn" title="視窗四至：獲取當前視窗上下左右經緯度（N,S,W,E 可複製）">⛶</button>""",
-"""  <div id="shotbox"><button id="measurebtn" title="測量：地圖取點測距離（可拖動浮窗，Esc 退出）">📏</button><button id="extbtn" title="視窗四至：獲取當前視窗上下左右經緯度（N,S,W,E 可複製）">⛶</button>""", '3q-1')
+"""  <div id="shotbox"><button id="measurebtn" title="測量：地圖取點測距離（可拖動浮窗，Esc 退出）">📏</button><button id="drawbtn" title="繪製：地圖新建點／線／面要素（存側車，桌面專用）">✏️</button><button id="extbtn" title="視窗四至：獲取當前視窗上下左右經緯度（N,S,W,E 可複製）">⛶</button>""", '3q-1')
+
+# 3r-0) drawbar：繪製模式選擇條（非模態，頂部中央，z-index 8600 同測量浮窗紀律）
+rep("""  .spop .spbtn:hover{border-color:#3d7ef0;color:#fff}
+  .leaflet-popup-content .spop{margin:6px 2px}""",
+"""  .spop .spbtn:hover{border-color:#3d7ef0;color:#fff}
+  .leaflet-popup-content .spop{margin:6px 2px}
+  /* R50：彈窗標題按鈕（複製座標/編輯）+ 繪製選擇條 */
+  .kc,.ke{flex:none;width:22px;height:22px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  .kc:hover,.ke:hover{border-color:#3d7ef0;color:#fff}
+  .kdr{border-color:#8b3a3a;color:#f28b82}
+  .kdr:hover{border-color:#f28b82;color:#f28b82}
+  #drawbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:8600;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px 12px;display:none;gap:8px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.5);font-size:12.5px;color:#8b949e}
+  #drawbar.on{display:flex}
+  #drawbar button{background:#21262d;border:1px solid #30363d;border-radius:7px;color:#c9d1d9;padding:6px 14px;cursor:pointer;font-size:12.5px}
+  #drawbar button:hover{border-color:#3d7ef0;color:#fff}""", '3r-0')
+
+# 3r-1) popupHtml：.khd 加 📍 複製座標 + ✎ 編輯按鈕（行為在 35 節 popupopen 接線）
+rep("""  return `<div class="kpop"><div class="khd"><span class="kttl">${esc(name)}</span><button class="kz" title="放大／縮小詳情框" aria-label="放大或縮小詳情框">⤢</button></div>
+    ${body ? (looksHtml ? body : `<div>${esc(body)}</div>`) : ''}</div>`;""",
+"""  return `<div class="kpop"><div class="khd"><span class="kttl">${esc(name)}</span><button class="kc" title="複製座標（線／面取最近頂點）">📍</button><button class="ke" title="編輯名稱／描述（存側車，桌面專用）">✎</button><button class="kz" title="放大／縮小詳情框" aria-label="放大或縮小詳情框">⤢</button></div>
+    ${body ? (looksHtml ? body : `<div>${esc(body)}</div>`) : ''}</div>`;""", '3r-1')
+
+# 3r-2) noteMarker：彈窗 HTML 抽出 notePopupHtml（加 📍）+ marker 可拖動（E1a：拖動改位即保存側車）
+rep("""function noteMarker(n){
+  /* R29：DivIcon 內聯 SVG 釘子（無 PNG 資產依賴；自定義 className 避開 leaflet-div-icon 白底默認樣式）；
+     R33：noteId 存 marker options 供刪除時定位 */
+  return L.marker([n.lat, n.lng], { title: n.title || '標註', noteId: n.id || '', icon: L.divIcon({
+      className: 'note-pin',
+      html: '<svg width="22" height="30" viewBox="0 0 22 30" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M11 0C4.9 0 0 4.9 0 11c0 7.2 8.6 15.4 10.2 19.2a1 1 0 0 0 1.7 0C13.4 26.4 22 18.2 22 11 22 4.9 17.1 0 11 0z" fill="#f0b445" stroke="#1b1206" stroke-width="1.2"/>' +
+        '<circle cx="11" cy="11" r="4.5" fill="#1b1206"/></svg>',
+      iconSize: [22, 30], iconAnchor: [11, 30], popupAnchor: [0, -30]
+  }) }).bindPopup(
+    '<div class="kpop"><div class="khd"><span class="kttl">' + esc(n.title || '標註') +
+    '</span><button class="kdel" data-knid="' + esc(n.id || '') + '" title="刪除此標註">🗑</button>' +
+    '<button class="kz" title="放大／縮小詳情框">⤢</button></div>' +
+    '<div class="notecoord">' + esc(fmtDMS(n.lat, 'N', 'S') + ' ' + fmtDMS(n.lng, 'E', 'W')) + '</div>' +
+    (n.desc ? '<div>' + esc(n.desc) + '</div>' : '') + '</div>');
+}""",
+"""function notePopupHtml(n){
+  /* R50：標註彈窗抽出共用（拖動後 setPopupContent 復用）+ 📍 複製座標 */
+  return '<div class="kpop"><div class="khd"><span class="kttl">' + esc(n.title || '標註') +
+    '</span><button class="kdel" data-knid="' + esc(n.id || '') + '" title="刪除此標註">🗑</button>' +
+    '<button class="kc" title="複製座標">📍</button>' +
+    '<button class="kz" title="放大／縮小詳情框">⤢</button></div>' +
+    '<div class="notecoord">' + esc(fmtDMS(n.lat, 'N', 'S') + ' ' + fmtDMS(n.lng, 'E', 'W')) + '</div>' +
+    (n.desc ? '<div>' + esc(n.desc) + '</div>' : '') + '</div>';
+}
+function noteMarker(n){
+  /* R29：DivIcon 內聯 SVG 釘子（無 PNG 資產依賴；自定義 className 避開 leaflet-div-icon 白底默認樣式）；
+     R33：noteId 存 marker options 供刪除時定位；R50/E1a：draggable 拖動改位 */
+  return L.marker([n.lat, n.lng], { title: n.title || '標註', noteId: n.id || '', draggable: true, icon: L.divIcon({
+      className: 'note-pin',
+      html: '<svg width="22" height="30" viewBox="0 0 22 30" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M11 0C4.9 0 0 4.9 0 11c0 7.2 8.6 15.4 10.2 19.2a1 1 0 0 0 1.7 0C13.4 26.4 22 18.2 22 11 22 4.9 17.1 0 11 0z" fill="#f0b445" stroke="#1b1206" stroke-width="1.2"/>' +
+        '<circle cx="11" cy="11" r="4.5" fill="#1b1206"/></svg>',
+      iconSize: [22, 30], iconAnchor: [11, 30], popupAnchor: [0, -30]
+  }) }).bindPopup(notePopupHtml(n)).on('dragend', function(){
+    /* E1a：拖動改位——更新 notesCur 權威列表 + localStorage + 側車橋 */
+    const ll = this.getLatLng(), id = this.options.noteId;
+    if (!notesCur) notesCur = noteListOf(window.__kmlensDocKey || '');
+    const n2 = notesCur.find(x => x.id === id);
+    if (!n2) return;
+    n2.lat = ll.lat; n2.lng = ll.lng;
+    noteSaveList(window.__kmlensDocKey || 'notes', notesCur);
+    try { this.setPopupContent(notePopupHtml(n2)); } catch(err){}
+    window.__kmlensNotesSaved = true;
+    if (window.KmlensHost && typeof window.KmlensHost.saveNotes === 'function') {
+      try { window.KmlensHost.saveNotes(JSON.stringify({ version: 1, doc: window.__kmlensDocKey || 'notes', notes: notesCur })); } catch(err){}
+    }
+    STATUS('標註已移動：' + fmtCoordQ(ll.lat, ll.lng));
+  });
+}""", '3r-2')
+
+# 3r-3) noteDlg 模式擴展（edit/drawn 復用標註對話框）+ closeNoteDlg 重置
+rep("let noteDlgPt = null;",
+    "let noteDlgPt = null;\nlet noteDlgMode = null;   /* R50/E1：null=新增標註，'edit'=編輯 Placemark 屬性，'drawn'=繪製要素命名 */\nlet editKey = null;", '3r-3')
+rep("function closeNoteDlg(){ $('notemask').hidden = true; noteDlgPt = null; }",
+    "function closeNoteDlg(){ $('notemask').hidden = true; noteDlgPt = null; noteDlgMode = null; editKey = null; }\nfunction openEditDlg(key, name, desc, coordStr, mode){\n  /* R50/E1：復用標註對話框——編輯 Placemark 名稱/描述 / 繪製要素命名 */\n  noteDlgMode = mode || 'edit';\n  editKey = key;\n  $('notettl').textContent = noteDlgMode === 'drawn' ? '繪製要素' : '編輯要素';\n  $('notecoord').textContent = coordStr || '—';\n  $('notetitle').value = name || '';\n  $('notedesc').value = desc || '';\n  $('noteerr').hidden = true;\n  $('notemask').hidden = false;\n  setTimeout(() => { try { $('notetitle').focus(); } catch(err){} }, 60);\n}", '3r-3')
+
+# 3r-4) notesave 分流（edit/drawn 模式走 applyEditSave）
+rep("""$('notesave').onclick = e => {
+  e.stopPropagation();
+  if (!noteDlgPt) { closeNoteDlg(); return; }""",
+"""$('notesave').onclick = e => {
+  e.stopPropagation();
+  if (noteDlgMode === 'edit' || noteDlgMode === 'drawn'){ applyEditSave(); return; }
+  if (!noteDlgPt) { closeNoteDlg(); return; }""", '3r-4')
+
+# 3r-5) mount 恢復鏈：applyEdits + applyDrawn（先於 buildFeatureList——屬性覆寫在 build 時生效）
+rep("""  applyFolds();
+  applyNotes();
+  buildFeatureList();""",
+"""  applyFolds();
+  applyNotes();
+  applyEdits();
+  applyDrawn();
+  buildFeatureList();""", '3r-5')
+
+# 3r-6) buildFeature 彈窗綁定套用屬性覆寫
+rep("  fg.bindPopup(popupHtml(f.name, f.descHtml || ''), {maxWidth:360, autoPan:true});",
+"""  /* R50/E1：側車屬性覆寫（editsCur 內容鍵，applyEdits 已在 mount 鏈先於此執行） */
+  let _nm = f.name, _ds = f.descHtml || '';
+  try { const ed = (editsCur || {})[featKeyOf(f)]; if (ed){ if (ed.name) _nm = ed.name; if (ed.desc != null) _ds = ed.desc; } } catch(err){}
+  fg.bindPopup(popupHtml(_nm, _ds), {maxWidth:360, autoPan:true});
+  /* R50：Leaflet 1.9 FeatureGroup.openPopup 會把 _source 重指為事件 target（子 layer）——
+     反向引用供 popupopen 精確定位要素（.kc 複製座標/.ke 編輯） */
+  fg.eachLayer(l => { l.__kmlensFeat = f; });""", '3r-6')
 
 # 3q-2) CSS——非模態浮窗（position:absolute，無 mask），拖動標題欄
 rep("""  #exttip{margin-top:8px;font-size:12px;color:#3fb950}""",
@@ -3276,8 +3384,302 @@ rep("""  window.__kmlensExtFill = fill;   /* 探针入口 */
   /* 探针入口：點數讀取（stop 後 mPts 重賦值，函數閉包取實時引用） */
   window.__kmlensMeasGet = () => mPts;
 })();
+
+/* ===================== 35. 編輯（R50/E1） ===================== */
+/* 屬性覆寫（edits）+ 繪製要素（drawn）統一側車 <file>.edits.json（桌面專用：無 KmlensHost.saveEdits
+   橋的環境（Android）僅內存/localStorage 生效，不持久化到磁盤——用戶拍板不與 Android 對齊）。
+   內容鍵 featKeyOf：名稱|kind|代表點——跨重載穩定（f.key 序號鍵隨 parse 順序漂移不可用） */
+let editsCur = null;   /* { key: {name, desc} } 內存權威 */
+let drawnCur = null;   /* [ {id, kind:'point'|'line'|'polygon', coords:[[lat,lng]...], name, desc, ts} ] */
+function editsListOf(docKey){
+  try {
+    const all = JSON.parse(localStorage.getItem('kmlens_edits_v1') || '{}');
+    const o = all[docKey];
+    return (o && typeof o === 'object') ? o : {};
+  } catch(e){ return {}; }
+}
+function editsSaveList(docKey, obj){
+  try {
+    const all = JSON.parse(localStorage.getItem('kmlens_edits_v1') || '{}');
+    all[docKey] = obj;
+    localStorage.setItem('kmlens_edits_v1', JSON.stringify(all));
+  } catch(e){}
+}
+function firstCoordOf(f){
+  /* 代表點：KML pendingEl 首個 coordinates 的首對（lng,lat）；GeoJSON geometry.coordinates 首點 */
+  try {
+    const pe = f.pendingEl;
+    if (pe && typeof pe.querySelector === 'function'){
+      const c = pe.querySelector('coordinates');
+      if (c){
+        const m = (c.textContent || '').trim().match(/^\\s*([-+]?\\d+(?:\\.\\d+)?)[\\s,]+([-+]?\\d+(?:\\.\\d+)?)/);
+        if (m) return { lat: parseFloat(m[2]), lng: parseFloat(m[1]) };
+      }
+    } else if (pe && Array.isArray(pe.coordinates)){
+      let a = pe.coordinates;
+      while (Array.isArray(a) && Array.isArray(a[0])) a = a[0];
+      if (Array.isArray(a) && a.length >= 2 && typeof a[0] === 'number') return { lat: a[1], lng: a[0] };
+    }
+    if (f.fg && typeof f.fg.getLatLng === 'function') return f.fg.getLatLng();
+  } catch(e){}
+  return null;
+}
+function featKeyOf(f){
+  try {
+    const pt = firstCoordOf(f);
+    return f.name + '|' + f.kind + '|' + (pt ? pt.lat.toFixed(6) + ',' + pt.lng.toFixed(6) : '?');
+  } catch(e){ return f.name + '|' + f.kind + '|?'; }
+}
+function applyEdits(){
+  /* R32/R33 同款權威語義：宿主鏈側車必注入（有=其內容，無={}），非宿主鏈回退 localStorage */
+  if (typeof L === 'undefined') return;
+  let obj = null;
+  if (window.__kmlensHostFed){
+    const se = window.__kmlensSidecarEdits;
+    if (se && typeof se === 'object') obj = se;
+    else if (window.__kmlensSidecarEditsLast && typeof window.__kmlensSidecarEditsLast === 'object') obj = window.__kmlensSidecarEditsLast;
+    if (obj !== null) window.__kmlensSidecarEditsLast = obj;
+  }
+  if (obj === null) obj = editsListOf(window.__kmlensDocKey || '');
+  editsCur = (obj.edits && typeof obj.edits === 'object') ? obj.edits : {};
+  drawnCur = Array.isArray(obj.drawn) ? obj.drawn.slice() : [];
+}
+function persistEdits(){
+  const docKey = window.__kmlensDocKey || 'notes';
+  const obj = { version: 1, doc: docKey, edits: editsCur || {}, drawn: drawnCur || [] };
+  editsSaveList(docKey, obj);
+  window.__kmlensEditsSaved = true;
+  if (window.KmlensHost && typeof window.KmlensHost.saveEdits === 'function') {
+    try { window.KmlensHost.saveEdits(JSON.stringify(obj)); } catch(err){}
+  }
+}
+function applyEditSave(){
+  const t = $('notetitle').value.trim(), d = $('notedesc').value.trim();
+  const key = editKey, mode = noteDlgMode;
+  closeNoteDlg();
+  if (!key) return;
+  if (mode === 'drawn'){
+    /* 繪製要素命名/編輯——drawPending 幾何在 drawFinish 預存，編輯時按 drawnId 改 item */
+    if (!drawnCur) drawnCur = [];
+    let it = drawnCur.find(x => x.id === key);
+    if (it){
+      it.name = t; it.desc = d;
+    } else if (drawPending && drawPending.id === key){
+      it = { id: key, kind: drawPending.kind, coords: drawPending.coords, name: t, desc: d, ts: Date.now() };
+      drawnCur.push(it);
+      drawPending = null;
+    }
+    if (it){ rebuildDrawn(); persistEdits(); STATUS('繪製要素已保存：' + (t || '（無名）')); }
+    return;
+  }
+  /* E1b：Placemark 屬性覆寫 */
+  if (!editsCur) editsCur = {};
+  editsCur[key] = { name: t, desc: d };
+  persistEdits();
+  feats.forEach(f => { if (!f.drawn && featKeyOf(f) === key && f.fg){
+    const ed = editsCur[key];
+    const html = popupHtml(ed.name || f.name, ed.desc || '');
+    /* setPopupContent 原位刷新（popup 開著即時更新）；無 _popup 時再走 unbind/bind */
+    if (f.fg._popup && typeof f.fg.setPopupContent === 'function') f.fg.setPopupContent(html);
+    else { f.fg.unbindPopup(); f.fg.bindPopup(html, {maxWidth:360, autoPan:true}); }
+  }});
+  STATUS('要素已編輯');
+}
+function __kmlensCopyText(s){
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch(err){}
+    document.body.removeChild(ta);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(s).catch(() => { fallback(); });
+  else fallback();
+}
+
+/* ===================== 36. 繪製（R50/E2） ===================== */
+/* 地圖新建點/線/面：✏️ 開選擇條 → 採點（點=單擊即成，線/面=雙擊結束）→ 命名對話框 →
+   pseudo feat 注入 feats（tb/te=null 恆顯示；kind 跟隨 R46 類型過濾；fitAll 天然含），
+   側車 drawn 數組持久化，重掛載 applyDrawn 重建 */
+let drawnRoot = null;
+let drawOn = false, drawKind = null, drawPts = [], drawLayer = null, drawPending = null;
+function ensureDrawnRoot(){
+  if (!drawnRoot || (typeof map !== 'undefined' && map && !map.hasLayer(drawnRoot)))
+    drawnRoot = L.layerGroup().addTo(map);
+  return drawnRoot;
+}
+function rebuildDrawn(){
+  const rm = feats.filter(f => f.drawn);
+  rm.forEach(f => { try { if (f.fg && f.folder && f.folder.group) f.folder.group.removeLayer(f.fg); } catch(e){} });
+  feats = feats.filter(f => !f.drawn);
+  const rootL = ensureDrawnRoot();
+  rootL.clearLayers();
+  (drawnCur || []).forEach(it => {
+    const cs = (it.coords || []).map(c => [c[0], c[1]]);
+    const parts = [];
+    if (it.kind === 'point'){
+      cs.forEach(c => parts.push(L.circleMarker(c, { radius: 7, color: '#f0b445', weight: 2, fillColor: '#f0b445', fillOpacity: .45 })));
+    } else if (it.kind === 'line'){
+      parts.push(L.polyline(cs, { color: '#f0b445', weight: 3 }));
+    } else {
+      parts.push(L.polygon(cs, { color: '#f0b445', weight: 2, fillColor: '#f0b445', fillOpacity: .25 }));
+    }
+    const fg = L.featureGroup(parts);
+    fg.bindPopup(popupHtml(it.name || ('繪製' + (it.kind === 'point' ? '點' : it.kind === 'line' ? '線' : '面')), it.desc || ''), {maxWidth:360, autoPan:true});
+    const f = { key: 'k' + feats.length, name: it.name || ('繪製' + it.kind), desc: it.desc || '', descHtml: it.desc || '',
+                tb: null, te: null, fg: fg, folder: { group: rootL, checked: true }, shown: true,
+                kind: it.kind, built: true, drawn: true, drawnId: it.id };
+    fg.eachLayer(l => { l.__kmlensFeat = f; });
+    feats.push(f);
+    if (f.shown) rootL.addLayer(fg);
+  });
+}
+function applyDrawn(){ rebuildDrawn(); }
+function deleteDrawnItem(id){
+  if (!drawnCur) drawnCur = [];
+  const i = drawnCur.findIndex(x => x.id === id);
+  if (i < 0) return;
+  drawnCur.splice(i, 1);
+  rebuildDrawn();
+  persistEdits();
+  STATUS('繪製要素已刪除');
+}
+function drawStart(kind){
+  if (typeof mOn !== 'undefined' && mOn){ STATUS('請先退出測量模式（📏）'); return; }
+  drawOn = true; drawKind = kind; drawPts = [];
+  map.doubleClickZoom.disable();
+  const db = $('drawbar'); if (db) db.classList.remove('on');
+  STATUS(kind === 'point' ? '繪製點：單擊地圖放置' : '繪製' + (kind === 'line' ? '線' : '面') + '：單擊取點，雙擊結束，Esc 取消');
+}
+function drawCancel(){
+  drawOn = false; drawPts = []; drawPending = null;
+  if (drawLayer){ map.removeLayer(drawLayer); drawLayer = null; }
+  map.doubleClickZoom.enable();
+  STATUS('繪製已取消');
+}
+function drawFinish(){
+  const pts = drawPts.slice();
+  drawOn = false;
+  if (drawLayer){ map.removeLayer(drawLayer); drawLayer = null; }
+  map.doubleClickZoom.enable();
+  if (drawKind === 'point' ? pts.length < 1 : pts.length < 2){ STATUS('繪製取消：點數不足'); return; }
+  const id = 'd' + Date.now() + Math.random().toString(36).slice(2, 7);
+  drawPending = { id: id, kind: drawKind, coords: pts };
+  const coordStr = fmtDMS(pts[0][0], 'N', 'S') + ' ' + fmtDMS(pts[0][1], 'E', 'W') +
+    '  （' + pts.length + ' 點' + (drawKind === 'polygon' ? '，自動閉合' : '') + '）';
+  openEditDlg(id, '', '', coordStr, 'drawn');
+}
+(function drawBoot(){
+  if (typeof map === 'undefined' || !map){ setTimeout(drawBoot, 60); return; }
+  if (!document.getElementById('drawbar')){
+    const db = document.createElement('div');
+    db.id = 'drawbar';
+    db.innerHTML = '繪製：<button data-dk="point">點</button><button data-dk="line">線</button><button data-dk="polygon">面</button><button data-dk="cancel">取消</button>';
+    document.body.appendChild(db);
+  }
+  $('drawbtn').onclick = e => {
+    e.stopPropagation();
+    if (typeof mOn !== 'undefined' && mOn){ STATUS('請先退出測量模式（📏）'); return; }
+    $('drawbar').classList.toggle('on');
+  };
+  document.querySelectorAll('#drawbar button').forEach(b => {
+    b.onclick = () => {
+      if (b.getAttribute('data-dk') === 'cancel'){ $('drawbar').classList.remove('on'); return; }
+      drawStart(b.getAttribute('data-dk'));
+    };
+  });
+  map.on('click', e => {
+    if (!drawOn) return;
+    const ll = [e.latlng.lat, e.latlng.lng];
+    if (drawKind === 'point'){ drawPts = [ll]; drawFinish(); return; }
+    drawPts.push(ll);
+    if (drawLayer){ map.removeLayer(drawLayer); }
+    drawLayer = drawKind === 'line'
+      ? L.polyline(drawPts, { color: '#f0b445', weight: 3, dashArray: '4 5' }).addTo(map)
+      : L.polygon(drawPts, { color: '#f0b445', weight: 2, fillOpacity: .2 }).addTo(map);
+  });
+  map.on('dblclick', () => {
+    if (!drawOn || drawKind === 'point') return;
+    /* 雙擊前的第二下 click 會推入重複點（測量 34 節同款），剔除 */
+    const n = drawPts.length;
+    if (n >= 2 && Math.abs(drawPts[n-1][0] - drawPts[n-2][0]) < 1e-9 && Math.abs(drawPts[n-1][1] - drawPts[n-2][1]) < 1e-9) drawPts.pop();
+    drawFinish();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawOn){ e.stopPropagation(); drawCancel(); } });
+})();
+
+/* ===================== 37. 彈窗複製座標 + 編輯接線（R50） ===================== */
+/* popupopen：座標來源——點要素=標記自身（零偏移）；線/面=最近頂點（點擊處彈窗不一定是頂點）。
+   .kc 複製座標、.ke 編輯（features→屬性覆寫；drawn→繪製要素編輯）、繪製要素 khd 注入 🗑 */
+(function popBoot(){
+  if (typeof map === 'undefined' || !map){ setTimeout(popBoot, 60); return; }
+  map.on('popupopen', e => {
+    try {
+      const el = e.popup.getElement(); if (!el) return;
+      const src = e.popup._source, cl = e.popup.getLatLng();
+      let ll = cl;
+      if (src && typeof src.getLatLng === 'function') ll = src.getLatLng();
+      else if (src && typeof src.getLatLngs === 'function'){
+        const flat = [];
+        (function walk(a){ if (Array.isArray(a)) a.forEach(walk); else if (a && typeof a.lat === 'number') flat.push(a); })(src.getLatLngs());
+        let bd = Infinity;
+        flat.forEach(p => {
+          const d = Math.pow(p.lat - cl.lat, 2) + Math.pow((p.lng - cl.lng) * Math.cos(cl.lat * Math.PI / 180), 2);
+          if (d < bd){ bd = d; ll = p; }
+        });
+      }
+      window.__kmlensPopCopy = { lat: ll.lat, lng: ll.lng };
+      /* R50：FeatureGroup.openPopup 會把 _source 重指為子 layer——優先用子 layer 反向引用定位要素 */
+      const feat = src && src.__kmlensFeat ? src.__kmlensFeat
+        : (typeof feats !== 'undefined' && feats) ? feats.find(f => f.fg === src) : null;
+      const kc = el.querySelector('.kc');
+      if (kc) kc.onclick = () => {
+        const s = fmtCoordQ(window.__kmlensPopCopy.lat, window.__kmlensPopCopy.lng);
+        window.__kmlensPopCopyVal = s;
+        __kmlensCopyText(s);
+        kc.textContent = '✓';
+        setTimeout(() => { try { kc.textContent = '📍'; } catch(err){} }, 1000);
+        STATUS('已複製：' + s);
+      };
+      const khd = el.querySelector('.khd');
+      const oldDel = el.querySelector('.kdr');
+      if (oldDel) oldDel.remove();
+      const ke = el.querySelector('.ke');
+      if (feat && feat.drawn){
+        if (khd && !oldDel){
+          const db = document.createElement('button');
+          db.className = 'kc kdr'; db.textContent = '🗑'; db.title = '刪除此繪製要素';
+          db.setAttribute('data-did', feat.drawnId);
+          db.onclick = () => { deleteDrawnItem(feat.drawnId); map.closePopup(); };
+          khd.insertBefore(db, khd.querySelector('.kz'));
+        }
+      }
+      if (ke){
+        if (feat && !feat.drawn){
+          ke.style.display = '';
+          ke.onclick = () => {
+            let ed = null;
+            try { ed = (editsCur || {})[featKeyOf(feat)]; } catch(err){}
+            const nm = ed && ed.name ? ed.name : feat.name;
+            const ds = ed ? (ed.desc || '') : (feat.desc || '');
+            const cs = fmtDMS(window.__kmlensPopCopy.lat, 'N', 'S') + ' ' + fmtDMS(window.__kmlensPopCopy.lng, 'E', 'W');
+            openEditDlg(featKeyOf(feat), nm, ds, cs, 'edit');
+          };
+        } else if (feat && feat.drawn){
+          ke.style.display = '';
+          ke.onclick = () => {
+            const it = (drawnCur || []).find(x => x.id === feat.drawnId);
+            const cs = fmtDMS(window.__kmlensPopCopy.lat, 'N', 'S') + ' ' + fmtDMS(window.__kmlensPopCopy.lng, 'E', 'W');
+            openEditDlg(feat.drawnId, it ? it.name : feat.name, it ? (it.desc || '') : '', cs, 'drawn');
+          };
+        } else ke.style.display = 'none';
+      }
+    } catch(err){}
+  });
+})();
 </script>
-</body>""", '3q-4')
+</body>""", '3r-7')
 
 # 校验
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
@@ -3447,8 +3849,8 @@ for pat in [r'id="shotbox"', r'id="shotbtn"', r'#shotbox\{position:absolute;righ
 # R22：⚙ 移右下角截图列校验（原"setbtn 紧邻 bmbtn"断言作废）
 if re.search(r'<button id="setbtn"[^>]*>⚙</button>\s*\n\s*<button id="bmbtn"', t):
     raise SystemExit('R22：setbtn 仍残留在底图行')
-if re.search(r'<div id="shotbox"><button id="measurebtn"[^>]*>📏</button><button id="extbtn"[^>]*>⛶</button><button id="northbtn"[^>]*>🧭</button><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
-    raise SystemExit('R22/R24/R27/R42/R47：右下角按钮列（📏⛶🧭🔄🔍📷⚙）缺失')
+if re.search(r'<div id="shotbox"><button id="measurebtn"[^>]*>📏</button><button id="drawbtn"[^>]*>✏️</button><button id="extbtn"[^>]*>⛶</button><button id="northbtn"[^>]*>🧭</button><button id="reloadbtn"[^>]*>🔄</button><button id="searchbtn"[^>]*>🔍</button><button id="shotbtn"[^>]*>📷</button><button id="setbtn"[^>]*>⚙</button></div>', t) is None:
+    raise SystemExit('R22/R24/R27/R42/R47/R50：右下角按钮列（📏✏️⛶🧭🔄🔍📷⚙）缺失')
 if re.search(r'position:fixed;right:12px;bottom:52px', t) is None:
     raise SystemExit('R22：设置菜单锚点未改为右下角向上展开')
 if re.search(r"left:12px;top:52px", t):
@@ -3555,14 +3957,27 @@ if not m29:
     raise SystemExit('R28：29 節缺失')
 if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m29.group(0), re.M) or re.search(r'^L\.', m29.group(0), re.M):
     raise SystemExit('R28：29 節存在頂層 L 引用')
-if not re.search(r"applyFolds\(\);\n  applyNotes\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
-    raise SystemExit('R28：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處')
+if not re.search(r"applyFolds\(\);\n  applyNotes\(\);\n  applyEdits\(\);\n  applyDrawn\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
+    raise SystemExit('R28/R50：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處（恢復鏈含 applyEdits/applyDrawn）')
 # R46（3p）：類型過濾四件套 + applyTime 條件注入
 for pat in [r'id="gfpoly"', r'id="gfline"', r'id="gfpt"', r'function bindGeomFilter',
             r'var geomFilter = \{ polygon: true, line: true, point: true \}',
             r"geomFilter\[f\.kind\] !== false"]:
     if not re.search(pat, t): raise SystemExit('R46 3p 類型過濾補丁缺失: ' + pat)
 if not re.search(r'31\. 類型過濾', t): raise SystemExit('R46：31 節缺失')
+# R50（3r）：彈窗複製座標 + 編輯（E1）+ 繪製（E2）
+for pat in [r'class="kc"', r'class="ke"', r'draggable: true', r'function notePopupHtml',
+            r'function featKeyOf', r'function applyEdits', r'function persistEdits',
+            r'function applyEditSave', r'__kmlensEditsSaved', r'KmlensHost\.saveEdits',
+            r'function applyDrawn', r'function rebuildDrawn', r'function drawStart',
+            r'id="drawbtn"', r"db\.id = 'drawbar'", r'data-dk="polygon"', r'__kmlensPopCopy',
+            r'35\. 編輯', r'36\. 繪製', r'37\. 彈窗複製座標', r'最近頂點',
+            r'edits\.json|saveEdits']:
+    if not re.search(pat, t): raise SystemExit('R50 3r 編輯/繪製補丁缺失: ' + pat)
+if not re.search(r'window\.__kmlensSidecarEdits', t):
+    raise SystemExit('R50：宿主 edits 側車注入點缺失（__kmlensSidecarEdits）')
+if not re.search(r'function openEditDlg', t) or not re.search(r"noteDlgMode === 'edit'", t):
+    raise SystemExit('R50：openEditDlg 模式復用缺失')
 if re.search(r'30\. 類型過濾', t): raise SystemExit('R46：節號 30 與 R29 標註衝突')
 # R47（3q）：測量浮窗四件套 + 非模態紀律（無 mask、絕對定位、可拖動）
 for pat in [r'id="measurebtn"', r'\./geographiclib/geographiclib\.min\.js',

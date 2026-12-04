@@ -147,7 +147,42 @@ fn main() -> glib::ExitCode {
                 }
             }
             eprintln!("[kmlens] SPLIT 探针：pane {first}+{pane_b:?}");
-            // 同步鏈路：pane A（先建，持焦點=主從源）開同步 → fire moveend → 中繼到 pane B
+            // 修復驗證①：openRecent 來源窗路由——主屏(openRecent) 餵 KMLENS_RECENT_FILE，
+            // 断言 pane A docKey=recent 文件名、pane B 保持 DROP2 文件名
+            if let Ok(p) = std::env::var("KMLENS_RECENT_FILE") {
+                if !p.is_empty() {
+                    push_js_to(first, format!("\
+                        (function w(){{ \
+                          if (typeof KmlensHost === 'undefined' || !KmlensHost.openRecent) {{ return setTimeout(w, 100); }} \
+                          setTimeout(function(){{ KmlensHost.openRecent('{p}'); }}, 900); \
+                        }})();"));
+                }
+            }
+            // 修復驗證②③：pane B 側欄 ☰ 可展開（寫 localStorage 供 probe 讀）+ 反向同步
+            // （pane B setView 獨特視角 → moveend → 宿主中繼 → pane A 跟隨）
+            if let Some(pb) = pane_b {
+                push_js_to(pb, "\
+                    (function w(){ \
+                      if (!(typeof map !== 'undefined' && map && document.getElementById('side'))) { return setTimeout(w, 100); } \
+                      var s = document.getElementById('side'); \
+                      toggleSide(true); \
+                      var ok = !s.classList.contains('hide') && getComputedStyle(s).display !== 'none'; \
+                      try { localStorage.setItem('__kmlensSplitSide', ok ? '1' : '0'); } catch(e) {} \
+                      (function v(){ \
+                        if (!window.__kmlensSync) { return setTimeout(v, 100); } \
+                        setTimeout(function(){ map.setView([31.234, 121.456], 9, {animate:false}); }, 5000); \
+                      })(); \
+                    })();".to_string());
+            }
+            // 修復驗證④：退出分屏（KMLENS_EXIT_SPLIT=1 時 3s 後主屏點「退出分屏」）
+            if std::env::var("KMLENS_EXIT_SPLIT").as_deref() == Ok("1") {
+                push_js_to(first, "\
+                    (function w(){ \
+                      if (typeof KmlensHost === 'undefined' || !KmlensHost.exitSplit) { return setTimeout(w, 100); } \
+                      setTimeout(function(){ KmlensHost.exitSplit(); window.__kmlensExitFired = true; }, 3000); \
+                    })();".to_string());
+            }
+            // 同步鏈路：pane A 開同步 → fire moveend → 中繼到 pane B
             push_js_to(first, "\
                 window.__kmlensDualLog = []; \
                 (function w(){ \
@@ -1538,6 +1573,11 @@ fn probe_kernel_state(win_id: u64) {
     // PDIAG 分 5 檔每檔 1s + 滾輪驗證，讀數延後到 11s
     let wait_ms = if std::env::var("KMLENS_PDIAG").as_deref() == Ok("1") { 11000 }
         else if std::env::var("KMLENS_PDIAG").as_deref() == Ok("2") { 8000 }
+        // R62 fix：DUAL/SPLIT 探针的鏈路有多步延時，必須讓 KMLENS_PROBE_WAIT 生效
+        else if std::env::var("KMLENS_DUAL").as_deref() == Ok("1")
+            || std::env::var("KMLENS_SPLIT").as_deref() == Ok("1") {
+            std::env::var("KMLENS_PROBE_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(6500)
+        }
         else if std::env::var("KMLENS_POPZOOM").as_deref() == Ok("1")
         || std::env::var("KMLENS_RELOAD").as_deref() == Ok("1")
         || std::env::var("KMLENS_FOLD").as_deref() == Ok("1")
@@ -1689,6 +1729,7 @@ fn probe_kernel_state(win_id: u64) {
                             errs: (window.__kmlensErrs || []).slice(-6), \
                             ready: window.__kmlensEditReady === true, \
                             log: window.__kmlensEditLog || null }; })(), \
+                 side: (function(){ try { return localStorage.getItem('__kmlensSplitSide'); } catch(e){ return null; } })(), \
                  sync: (function(){ \
                    var c = (typeof map!=='undefined'&&map)?map.getCenter():null; \
                    return { on: window.__kmlensSync === true, \
@@ -1858,7 +1899,8 @@ fn handle_host_message(value: &javascriptcore6::Value, win_id: u64) {
         "openExternalError" => toast(msg.msg.as_deref().unwrap_or("未知错误")),
         "openRecent" => {
             if let Some(uri) = msg.uri {
-                open_path_main(Path::new(&uri), false);
+                // R62 fix：來源窗路由（原走 open_path_main → active_win_id，分屏時落副屏）
+                open_path_to(win_id, Path::new(&uri), false);
             }
         }
         "clearRecents" => {
@@ -2016,27 +2058,54 @@ fn handle_host_message(value: &javascriptcore6::Value, win_id: u64) {
                 let _ = make_pane(&app, win_id, true);
             }
         }
+        // R62 fix：退出分屏——還原窗口 child 為 pane A webview，註銷 pane B，關同步
+        "exitSplit" => {
+            let pane_b_id = SPLIT_PANE.swap(0, Ordering::SeqCst);
+            if pane_b_id == 0 {
+                return;
+            }
+            if SYNC_ON.swap(false, Ordering::SeqCst) {
+                let ids: Vec<u64> = wins().with(|ws| ws.borrow().iter().map(|w| w.id).collect());
+                for id in ids {
+                    push_js_to(id, "window.__kmlensSync = false;".to_string());
+                }
+            }
+            if let (Some(pane_a), Some(win)) = (
+                with_webview_win(win_id, |w| w.clone()),
+                with_window_win(win_id, |w| w.clone()),
+            ) {
+                if let Some(paned) = win.child().and_then(|c| c.downcast::<gtk::Paned>().ok()) {
+                    paned.set_end_child(None::<&gtk::Widget>);
+                    paned.set_start_child(None::<&gtk::Widget>);
+                    win.set_child(Some(&pane_a));
+                }
+            }
+            wins().with(|ws| ws.borrow_mut().retain(|w| w.id != pane_b_id));
+            ACTIVE_WIN.store(win_id, Ordering::SeqCst);
+            eprintln!("[kmlens] 退出分屏：pane {pane_b_id} 註銷");
+        }
         // R61/B2：視口同步全局開關（任一窗口切換，兩端同態）
         "syncSet" => {
             let on = msg.on == Some(1);
             SYNC_ON.store(on, Ordering::SeqCst);
             eprintln!("[kmlens] 視口同步：{}", if on { "開" } else { "關" });
-            // 廣播新狀態到所有窗口；開啟時源窗立即上報當前視口讓他窗跟齊
+            // 廣播新狀態到所有窗口；開啟時【僅觸發窗】上報當前視口讓他窗跟齊
+            // （R62 fix：兩窗同時上報會互相覆蓋成交叉視口）
             let ids: Vec<u64> = wins().with(|ws| ws.borrow().iter().map(|w| w.id).collect());
             for id in ids {
-                push_js_to(id, format!(
-                    "window.__kmlensSync = {}; if (window.__kmlensSyncRep) window.__kmlensSyncRep();",
-                    on
-                ));
+                let report = if on && id == win_id {
+                    " if (window.__kmlensSyncRep) window.__kmlensSyncRep();"
+                } else {
+                    ""
+                };
+                push_js_to(id, format!("window.__kmlensSync = {};{}", on, report));
             }
         }
-        // R61/B2：視口中繼——僅聚焦窗（主從源）的 moveend 轉發到其他窗；跟隨窗 setView 觸發的
-        // moveend 因非聚焦被丟棄，天然無反饋環
+        // R61/B2 + R62 fix：視口中繼——任意窗的 moveend 均可作源（拖哪窗哪窗跟），
+        // 跟隨窗的 setView 回傳由內核 __kmlensSyncMuting 抑制，不再依賴焦點判定
+        // （焦點追蹤在 WebView 內點擊時不可靠，曾致主屏拖動被丟棄=同步失效）
         "syncView" => {
             if !SYNC_ON.load(Ordering::SeqCst) {
-                return;
-            }
-            if win_id != active_win_id() {
                 return;
             }
             let (lat, lng, z, b) = match (&msg.lat, &msg.lng, &msg.z, &msg.b) {
@@ -2284,6 +2353,9 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
     }},
     newSplit: function() {{
       send({{m:'newSplit'}});
+    }},
+    exitSplit: function() {{
+      send({{m:'exitSplit'}});
     }},
     syncSet: function(on) {{
       send({{m:'syncSet', on:on ? 1 : 0}});

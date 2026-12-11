@@ -1,9 +1,10 @@
 #!/bin/sh
 # ============ Kmlens 桌面版一键安装（Linux deb） ============
 # 用法：
-#   curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/install.sh | bash
+#   （本文件为实现，入口为仓库根 install.sh，亦可直接用本路径）
 # 可选环境变量：
-#   KMLENS_VERSION=0.22.2        指定版本（默认取最新 desktop-v* release）
+#   KMLENS_VERSION=0.31.4        指定版本（默认取最新 desktop-v* release）
 #   GH_PROXY=https://mirror.ghproxy.com   GitHub 加速镜像（前缀式，需同时支持 github.com 与 api.github.com）
 # 产物：/usr/bin/kmlens + /usr/share/kmlens/（内核资产）；应用菜单「Kmlens」或命令行 kmlens 启动
 

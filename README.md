@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.5` / 桌面 `0.29.2`（桌面版本戳以看板为准）。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.5` / 桌面 `0.31.4`（桌面版本戳以看板为准）。
 
 **Android**（1.9.0，720×1600 真机）
 
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | ![主界面](docs/screenshots/screenshot-android-home.webp) | ![图层树](docs/screenshots/screenshot-android-layers.webp) | ![要素弹窗](docs/screenshots/screenshot-android-popup.webp) | ![轨迹回放](docs/screenshots/screenshot-android-playback.webp) |
 
-**Desktop**（0.20.2，GTK4）
+**Desktop**（0.31，GTK4）
 
 | 主界面（侧栏 + 底图行） | 坐标/地名搜索 |
 |---|---|
@@ -35,6 +35,8 @@
 - **WMS 图层**（Android/桌面）：贴入含 `LAYERS` 参数的 WMS 地址即挂为叠加层
 - **MBTiles 栅格底图**（Android/桌面）：本地 `.mbtiles` 瓦片包（XYZ/TMS 自动翻转），Android 经 SAF、桌面经文件选择
 - **实用工具**：截图导出相册/文件（Android/桌面）、坐标或地名搜索跳转、文件重载、双指旋转手势（Android）/ Shift 拖拽旋转（桌面）
+- **街景查看**（桌面）：右键地图任意坐标 →「街景…」，国内自动走百度交互全景、国外走 Mapillary 交互影像（面板内可切换）；Key 仅存本机（设置 →「街景服務 Key…」），缺失时自动引导填写
+- **桌面设置**：无边框模式、HTTP 代理（勾选状态即时生效并刷新）、图内标注拖动与属性编辑、双窗口视口同步
 
 ## 系统要求
 
@@ -53,11 +55,11 @@ adb install -r kmlens-release-<版本>.apk
 桌面版（Linux，Debian/Ubuntu 系）一键安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/install.sh | bash
 ```
 
-> 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com sh`（镜像需同时代理 github.com 与 api.github.com）。
-> 指定版本：`KMLENS_VERSION=0.20.2`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
+> 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com bash`（镜像需同时代理 raw.githubusercontent.com、github.com 与 api.github.com）。
+> 指定版本：`KMLENS_VERSION=0.31.4`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
 
 ## 构建
 
@@ -75,6 +77,16 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 ## 技术栈
 
 原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
+
+## 桌面版近期修复（0.29.2 → 0.31.4）
+
+- **新增街景查看**：右键坐标直达百度全景 / Mapillary 交互影像
+- 修复部分 Linux 环境地图画布消失（WebKitGTK DMABUF 渲染器兼容，自动回退共享内存）
+- 修复大量要素时标签随地图拖动消失（标签上限 + 位置同步）
+- 修复时间轴含未来年份的数据默认不显示（资料全距自动全显）
+- 修复街景 Key 与代理设置不保存、重启后丢失
+- 修复代理对话框恒显空值、代理与无边框模式勾选状态不刷新
+- 修复百度街景加载失败（JSAPI 加载方式与全景实例化写法）
 
 ## 文档索引
 

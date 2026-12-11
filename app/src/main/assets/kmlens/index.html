@@ -120,17 +120,10 @@
   .treebar button:hover{color:#e6edf7;border-color:#3d7ef0}
   .treebar .gft{min-width:26px;text-align:center}
   .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}
-  #gfwrap{position:relative;display:inline-flex}
-  #gfsel.gft.part{border-color:#3d7ef0;color:#79b8ff;font-weight:600}
-  #gfpanel{position:fixed;z-index:9200;min-width:150px;background:#161b22;
-    border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:6px}
-  #gfpanel .gfr{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:6px;cursor:pointer;
-    font-size:12.5px;color:#c9d1d9;user-select:none;-webkit-user-select:none}
-  #gfpanel .gfr:hover{background:rgba(255,255,255,.06)}
-  #gfpanel input[type=checkbox]{accent-color:#3d7ef0;margin:0}
-  #gfpanel label{cursor:pointer}
-  #gfpanel .gfall{margin-top:4px;padding:7px 9px;border-top:1px solid #30363d;font-size:12.5px;color:#79b8ff;cursor:pointer}
-  #gfpanel .gfall:hover{background:rgba(255,255,255,.06)}
+  .kmlbl{background:rgba(20,26,34,.85);color:#e6edf7;border:1px solid #3d7ef0;border-radius:4px;
+    font-size:11px;line-height:1.3;padding:1px 6px;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
+  .kmlbl::before{display:none}
+  #treebar2{padding-top:2px}
 
   #list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:6px}
   .row{display:flex;align-items:center;gap:7px;padding:5px 12px;cursor:pointer;
@@ -318,6 +311,51 @@
   #proxydlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
     border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
   #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 45（R73）：街景面板與 Key 設置彈框 */
+  #svmask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #svmask[hidden]{display:none}
+  #svdlg{width:min(920px,94vw);height:min(640px,88vh);display:flex;flex-direction:column;
+    background:linear-gradient(180deg,#161b22,#11161d);border:1px solid #30363d;border-radius:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden}
+  #svhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #21262d}
+  #svhead h3{margin:0;font-size:15px;color:#e6edf3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #svlat{font-size:12px;color:#8b949e;font-weight:400}
+  #svtabs{flex:1;display:flex;gap:6px;justify-content:flex-end}
+  #svtabs button{background:none;border:0;color:#c9d1d9;padding:4px 8px;border-radius:6px;cursor:pointer;
+    font-size:12px;font-family:inherit}
+  #svtabs button:hover{background:#21262d}
+  #svx{background:none;border:1px solid #30363d;border-radius:8px;color:#c9d1d9;width:30px;height:30px;
+    cursor:pointer;font-size:13px;font-family:inherit;flex:none}
+  #svx:hover{border-color:#f85149;color:#f85149}
+  #svbody{flex:1;position:relative;background:#0d1117}
+  #svcontent{position:absolute;inset:0}
+  #svcontent>div{width:100%;height:100%}
+  #sverr{position:absolute;left:14px;top:12px;right:14px;margin:0;font-size:13px;color:#f85149;
+    background:rgba(13,17,23,.92);border:1px solid rgba(248,81,73,.4);border-radius:8px;padding:10px 12px;z-index:5}
+  #sverr[hidden]{display:none}
+  #svcredit{position:absolute;left:14px;bottom:10px;margin:0;font-size:11px;color:#8b949e;z-index:5}
+  #svcredit[hidden]{display:none}
+  #svkeymask{position:fixed;inset:0;z-index:10100;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #svkeymask[hidden]{display:none}
+  #svkeydlg{width:min(430px,92vw);background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #svkeydlg h3{margin:0 0 6px;font-size:15px;color:#e6edf3}
+  #svkeydlg .svhint{margin:0 0 12px;font-size:12px;color:#8b949e;line-height:1.7;white-space:pre-line}
+  #svkeydlg input{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;border-radius:8px;
+    color:#e6edf3;font-size:13px;padding:8px 10px;outline:none;margin-bottom:8px;font-family:inherit}
+  #svkeydlg input:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #svkeyerr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #svkeyerr[hidden]{display:none}
+  #svkeydlg .btnrow{display:flex;gap:10px}
+  #svkeysave{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+    border:none;border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  #svkeysave:hover{filter:brightness(1.06)}
+  #svkeydlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
+  #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
 
   /* 2u（R18）/2x（R21）：按钮列固定右缘，侧栏开启时面板让位（按钮不随开合移动） */
   #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px}
@@ -572,13 +610,13 @@
           <button id="tinv">反選</button>
           <button id="tfold" title="折疊全部圖層（僅樹列表顯示，不影響地圖顯隱）">全折</button>
           <button id="tunfold" title="展開全部圖層（僅樹列表顯示，不影響地圖顯隱）">全展</button>
-          <span id="gfwrap"><button id="gfsel" class="gft" title="按幾何類型篩選顯示（面/線/點，僅顯示過濾不改勾選；有隱藏類型時顯示 n/3 徽標）">篩選</button>
-          <div id="gfpanel" hidden>
-            <div class="gfr"><input type="checkbox" id="gfc-poly" checked><label for="gfc-poly">面</label></div>
-            <div class="gfr"><input type="checkbox" id="gfc-line" checked><label for="gfc-line">線</label></div>
-            <div class="gfr"><input type="checkbox" id="gfc-pt" checked><label for="gfc-pt">點</label></div>
-            <div class="gfall" id="gfall">全部顯示</div>
-          </div></span>
+        </div>
+        <div class="treebar" id="treebar2">
+          <button id="gfpoly" class="gft" title="顯示/隱藏全部面（多邊形）要素（僅顯示過濾，不改勾選）">面</button>
+          <button id="gfline" class="gft" title="顯示/隱藏全部線要素（僅顯示過濾，不改勾選）">線</button>
+          <button id="gfpt" class="gft" title="顯示/隱藏全部點要素（僅顯示過濾，不改勾選）">點</button>
+          <button id="gfall" class="gft" title="面/線/點三類型全部顯示">全顯</button>
+          <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
         </div>
         <input id="tf" type="search" placeholder="篩選圖層 / 要素名稱" autocomplete="off">
       </div>
@@ -660,6 +698,37 @@
     <div class="btnrow">
       <button id="notesave" type="button">保存並同步</button>
       <button id="noteno" type="button" class="ghost">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="svmask" hidden>
+  <div id="svdlg" role="dialog" aria-modal="true" aria-labelledby="svttl">
+    <div id="svhead">
+      <h3 id="svttl">街景 <span id="svlat"></span></h3>
+      <div id="svtabs"></div>
+      <button id="svx" title="關閉街景">✕</button>
+    </div>
+    <div id="svbody">
+      <div id="svcontent"></div>
+      <p id="sverr" hidden></p>
+      <p id="svcredit" hidden></p>
+    </div>
+  </div>
+</div>
+
+<div id="svkeymask" hidden>
+  <div id="svkeydlg" role="dialog" aria-modal="true" aria-labelledby="svkeyttl">
+    <h3 id="svkeyttl">街景服務 Key</h3>
+    <p class="svhint">百度：百度地圖開放平台 (lbs.baidu.com) 註冊應用取得 AK，需開通全景權限。
+Mapillary：mapillary.com 開發者頁註冊應用取得 Access Token。
+Key 僅存本機 settings.json，請求直連服務方；無覆蓋或無權限時面板內提示。</p>
+    <input id="svbak" type="text" placeholder="百度地圖 AK（留空停用）" autocomplete="off" spellcheck="false">
+    <input id="svmtk" type="text" placeholder="Mapillary Access Token（留空停用）" autocomplete="off" spellcheck="false">
+    <p id="svkeyerr" hidden></p>
+    <div class="btnrow">
+      <button id="svkeysave" type="button">保存</button>
+      <button id="svkeyno" type="button" class="ghost">關閉</button>
     </div>
   </div>
 </div>
@@ -849,6 +918,7 @@ let byKey = new Map(), keyOf = new Map();
 let hasTime = false;
 let domain = {...PRESETS.late}, year = 1491;
 let curPreset = 'late';
+let timeBypass = false;   /* 41 節：資料全距激活時無視時標全顯 */
 let pendingResolve = null;
 let syncing = false;
 let selKey = null;
@@ -1425,6 +1495,7 @@ function parseGeoJSON(j, fname){
     const nm = featName(p, i);
     const fg = L.featureGroup(parts);
     fg.bindPopup(popupHtml(nm, [p.desc, p.note].filter(Boolean).join(' · ') + propsTable(p)), {maxWidth:360, autoPan:true});
+    labelBind(fg, nm);   /* 42：常顯名稱標籤 */
     node.group.addLayer(fg);
 
     const kind = /Polygon/.test(f.geometry.type) ? 'polygon'
@@ -1537,6 +1608,7 @@ function mountDocs(docs, docName){
 
     domain = {...PRESETS.data};
     curPreset = 'data';
+    timeBypass = true;   /* 41：初始即全顯（R68 改拍板） */
     markPresetActive('data');
 
     year = Math.floor(hi);
@@ -1867,7 +1939,7 @@ function pickItem(k){
   }
   if (changed){ repaintTreeChecks(); syncFolders(); }
 
-  if (hasTime && f.tb != null){
+  if (hasTime && f.tb != null && !timeBypass){   /* 41：全顯模式不遷移年份不退出 */
     const e = f.te == null ? f.tb : f.te;
     if (!(f.tb <= year && year <= e)){
       setYear(Math.min(Math.max(f.tb, domain.min), domain.max));
@@ -1906,10 +1978,64 @@ function highlight(k, on){
 }
 
 /* ===================== 9. 時間 ===================== */
+/* 42 節：要素常顯名稱標籤（permanent tooltip） */
+let labelOn = false;
+try { labelOn = localStorage.getItem('kmlens_label_v1') === '1'; } catch(err){}
+function labelNameOf(f){
+  try { const ed = (editsCur || {})[featKeyOf(f)]; if (ed && ed.name) return ed.name; } catch(err){}
+  return f.name;
+}
+function labelBind(fg, nm){
+  if (labelOn && fg && nm) fg.bindTooltip(String(nm), {permanent:true, direction:'top', className:'kmlbl', offset:[0,-6]});
+  return fg;
+}
+function applyLabels(){
+  feats.forEach(f => {
+    if (!f.fg) return;
+    /* 坑（R69 实证）：unbindTooltip 只清 _tooltip 引用，不关闭已 open 的 permanent
+       tooltip——DOM 残留 tooltip pane（tips 累积 6→12→18）；hover 场景由 mouseout 关闭，
+       permanent 必须显式 closeTooltip() 先于 unbindTooltip() */
+    if (f.fg.getTooltip && f.fg.getTooltip()) { try { f.fg.closeTooltip(); } catch(err){} }
+    f.fg.unbindTooltip();
+    if (labelOn) labelBind(f.fg, labelNameOf(f));
+  });
+}
+/* 44 節：視口內標籤上限（WebKitGTK 千級 tooltip 合成壓力致拖動後標籤/要素丟層） */
+const LABEL_MAX = 120;
+function labelSync(){
+  if (!labelOn || typeof map === 'undefined' || !map) return;
+  const c = map.getCenter();
+  const b = map.getBounds().pad(0.2);
+  const cand = [];
+  feats.forEach(f => {
+    const fg = f.fg;
+    if (!fg || !fg._map || !fg.getTooltip || !fg.getTooltip()) return;
+    const ll = fg.getTooltip().getLatLng ? fg.getTooltip().getLatLng() : null;
+    if (ll && b.contains(ll)){
+      const dx = ll.lat - c.lat, dy = (ll.lng - c.lng) * 0.6;
+      cand.push([dx*dx + dy*dy, fg]);
+    }
+  });
+  cand.sort((x, y) => x[0] - y[0]);
+  const keep = new Set();
+  for (let i = 0; i < cand.length && i < LABEL_MAX; i++) keep.add(cand[i][1]);
+  feats.forEach(f => {
+    const fg = f.fg;
+    if (!fg || !fg.getTooltip || !fg.getTooltip()) return;
+    const open = fg.isTooltipOpen && fg.isTooltipOpen();
+    const want = keep.has(fg);
+    if (want && !open){ try { fg.openTooltip(); } catch(err){} }
+    else if (!want && open){ try { fg.closeTooltip(); } catch(err){} }
+  });
+}
+(function lbBoot(){
+  if (typeof map === 'undefined' || !map){ setTimeout(lbBoot, 60); return; }
+  map.on('moveend', labelSync);
+})();
 function applyTime(y){
   let shown = 0;
   feats.forEach(f => {
-    const on = (!hasTime || f.tb == null
+    const on = (!hasTime || f.tb == null || timeBypass   /* 41：資料全距無視時標 */
       || (f.tb <= y && y <= (f.te == null ? f.tb : f.te)))
       && (typeof geomFilter === 'undefined' || geomFilter[f.kind] !== false);   /* 3p：類型過濾 */
     if (on !== f.shown){
@@ -1924,12 +2050,20 @@ function applyTime(y){
     if (on) shown++;
   });
   const lo = domain.min < 0 ? '前' + (-domain.min) : domain.min;
-  STATUS(`顯示 ${shown} / ${feats.length} 項　${domain.label} ${lo}–${domain.max}`);
+  STATUS(`顯示 ${shown} / ${feats.length} 項　${domain.label} ${lo}–${domain.max}${timeBypass ? '（全部顯示）' : ''}`);
   refreshAll();
+  labelSync();   /* 44：視口標籤上限同步 */
   return shown;
 }
 
+function clearTimeBypass(){   /* 41 節：用戶時間交互退出全顯（2-1 拍板） */
+  if (!timeBypass) return;
+  timeBypass = false;
+  curPreset = null;
+  markPresetActive(null);
+}
 function setYear(y, opt = {}){
+  if (!opt.silent) clearTimeBypass();
   const next = Math.max(domain.min, Math.min(domain.max, Math.round(y)));
   if (next === year && opt.skipIfSame) return;
   year = next;
@@ -2134,11 +2268,14 @@ function initSlider(){
         range:{min:domain.min, max:domain.max},
         format:{to:v => Math.round(v), from:v => Number(v)}
       });
+      syncing = true;   /* 41：抑制 on('update') 綁定即觸發（誤清 bypass） */
       sliderEl.noUiSlider.on('update', vals => {
         if (syncing) return;
+        clearTimeBypass();   /* 41：用戶拖動退出全顯 */
         const y = Number(vals[0]);
         if (Number.isFinite(y)) setYear(y, {silent:true});
       });
+      syncing = false;
       return;
     }
   } catch(e){
@@ -2154,7 +2291,7 @@ function initSlider(){
   inp.type = 'range';
   inp.min = domain.min; inp.max = domain.max; inp.step = 1; inp.value = year;
   inp.style.cssText = 'width:100%;accent-color:#3d7ef0;cursor:pointer';
-  inp.oninput = () => setYear(Number(inp.value), {silent:true});
+  inp.oninput = () => { clearTimeBypass(); setYear(Number(inp.value), {silent:true}); };   /* 41：用戶拖動退出全顯 */
   sliderEl.appendChild(inp);
   sliderEl._native = inp;
 }
@@ -2443,6 +2580,7 @@ document.querySelectorAll('[data-preset]').forEach(btn => {
     if (!p || !hasTime) return;
     domain = {...p};
     curPreset = btn.dataset.preset;
+    timeBypass = (btn.dataset.preset === 'data');   /* 41：資料全距=無視時標全顯 */
     markPresetActive(curPreset);
     year = Math.max(domain.min, Math.min(domain.max, year));
     sparkDirty = true;
@@ -2585,6 +2723,7 @@ function buildFeature(f){
   let _nm = f.name, _ds = f.descHtml || '';
   try { const ed = (editsCur || {})[featKeyOf(f)]; if (ed){ if (ed.name) _nm = ed.name; if (ed.desc != null) _ds = ed.desc; } } catch(err){}
   fg.bindPopup(popupHtml(_nm, _ds), {maxWidth:360, autoPan:true});
+  labelBind(fg, _nm);   /* 42：常顯名稱標籤 */
   /* R50：Leaflet 1.9 FeatureGroup.openPopup 會把 _source 重指為事件 target（子 layer）——
      反向引用供 popupopen 精確定位要素（.kc 複製座標/.ke 編輯） */
   fg.eachLayer(l => { l.__kmlensFeat = f; });
@@ -2990,10 +3129,12 @@ function openSetMenu(){
   ];
   if (typeof host.setProxy === 'function')
     items.push({ label: '使用代理…', fn: openProxy });
+  if (typeof host.setSvKeys === 'function')
+    items.push({ label: '街景服務 Key…', fn: openSvKey });
   if (typeof host.toggleFullscreen === 'function')
     items.push({ label: '全螢幕（F11）', fn: () => host.toggleFullscreen() });
   if (typeof host.toggleDecorated === 'function')
-    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });
+    items.push({ label: '無邊框模式' + (host.getDecorated && !host.getDecorated() ? '  ✓' : ''), fn: () => { host.toggleDecorated(); /* R76：宿主不回推，本地同步鏡像修 ✓ 恆陳舊 */ if (host.getDecorated) window.__kmlensDecorated = !window.__kmlensDecorated; } });
   /* R62 fix：分屏對比排在「新窗口」之前（用戶要求） */
   if (typeof host.newSplit === 'function')
     items.push({ label: '分屏對比（左右）', fn: () => host.newSplit() });
@@ -3028,7 +3169,12 @@ function openSetMenu(){
 /* ---------- 代理彈框（宿主橋：setProxy/getProxy） ---------- */
 function openProxy(){
   let p = { on:false, host:'', port:'' };
-  try { if (window.KmlensHost && window.KmlensHost.getProxy) p = JSON.parse(KmlensHost.getProxy()) || p; } catch(e){}
+  /* R75 修：getProxy 返回的是對象（shim 注入 JSON 字面量），非字符串——JSON.parse 必炸致對話框恆顯空值 */
+  try {
+    var raw = (window.KmlensHost && window.KmlensHost.getProxy) ? KmlensHost.getProxy() : null;
+    if (raw && typeof raw === 'object') p = raw;
+    else if (raw) p = JSON.parse(raw) || p;
+  } catch(e){}
   $('proxyon').checked = !!p.on;
   $('proxyhost').value = p.host || '';
   $('proxyport').value = p.port || '';
@@ -3047,6 +3193,8 @@ function saveProxy(){
     if (!/^\d{1,5}$/.test(port) || +port < 1 || +port > 65535){ fail('連接埠需為 1-65535'); return; }
   }
   err.hidden = true;
+  /* R76 修：同步本地鏡像——宿主不回推，__kmlensProxy 停留啟動注入值致勾選恆陳舊 */
+  window.__kmlensProxy = { on: on, host: host, port: +port || 0 };
   try { localStorage.setItem('kmlens_proxy', JSON.stringify({on, host, port})); } catch(e){}
   if (window.KmlensHost && window.KmlensHost.setProxy) KmlensHost.setProxy(on, host, port);
   closeProxy();
@@ -3141,12 +3289,23 @@ function openCoordMenu(lat, lng, cx, cy){
   noteRow.onmouseleave = () => { noteRow.style.background = 'none'; noteRow.style.color = '#c9d1d9'; };
   noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openNoteDlg(lat, lng); };
   menu.appendChild(noteRow);
+  /* 45（R73）：街景入口（桌面專屬——宿主橋存在才註冊） */
+  if (window.KmlensHost && typeof KmlensHost.setSvKeys === 'function'){
+    var svRow = document.createElement('button');
+    svRow.textContent = '街景…';
+    svRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#8ec2f2;'+
+      'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+    svRow.onmouseenter = () => { svRow.style.background = '#21262d'; svRow.style.color = '#fff'; };
+    svRow.onmouseleave = () => { svRow.style.background = 'none'; svRow.style.color = '#8ec2f2'; };
+    svRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openStreetView(lat, lng); };
+    menu.appendChild(svRow);
+  }
   mask.addEventListener('click', closeCoordMenu);
   mask.appendChild(menu);
   document.body.appendChild(mask);
   coordMenu = mask;
   /* 鼠标点弹出，贴近右/下边缘时向内翻转 */
-  const mw = 220, mh = 170;
+  const mw = 220, mh = 205;
   let x = cx + 6, y = cy + 6;
   if (x + mw > window.innerWidth) x = Math.max(6, window.innerWidth - mw - 6);
   if (y + mh > window.innerHeight) y = Math.max(6, cy - mh - 6);
@@ -3405,39 +3564,36 @@ $('tunfold').onclick = () => {
 
 /* ===================== 31. 類型過濾（R46） ===================== */
 var geomFilter = { polygon: true, line: true, point: true };
-const GFK = [['gfc-poly', 'polygon'], ['gfc-line', 'line'], ['gfc-pt', 'point']];
+const GFK = [['gfpoly', 'polygon'], ['gfline', 'line'], ['gfpt', 'point']];
 function gfSync(){
-  const b = document.getElementById('gfsel');
-  if (!b) return;
-  const off = GFK.filter(x => !geomFilter[x[1]]).length;
-  b.textContent = off ? '篩選 ' + off + '/3' : '篩選';
-  b.classList.toggle('part', off > 0);
+  GFK.forEach(x => {
+    const b = document.getElementById(x[0]);
+    if (b) b.classList.toggle('off', !geomFilter[x[1]]);
+  });
 }
 function gfApply(){
   applyTime(year);   /* 單點權威重估 shown；重開過濾時未建層要素由 R30 補建路徑重建 */
   gfSync();
 }
 GFK.forEach(x => {
-  const cb = document.getElementById(x[0]);
-  if (cb) cb.onchange = () => { geomFilter[x[1]] = cb.checked; gfApply(); };
+  const b = document.getElementById(x[0]);
+  if (b) b.onclick = () => { geomFilter[x[1]] = !geomFilter[x[1]]; gfApply(); };
 });
+const gfallBtn = document.getElementById('gfall');
+if (gfallBtn) gfallBtn.onclick = () => { GFK.forEach(x => { geomFilter[x[1]] = true; }); gfApply(); };
+/* 42 節：標題標籤開關（默認關，localStorage 記憶 kmlens_label_v1） */
 (function(){
-  const sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel');
-  if (!sel || !pan) return;
-  document.body.appendChild(pan);
-  sel.onclick = (e) => {
-    e.stopPropagation();
-    if (pan.hidden){ const r = sel.getBoundingClientRect(); pan.hidden = false; const w = pan.offsetWidth || 150; pan.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px'; pan.style.top = (r.bottom + 6) + 'px'; }
-    else pan.hidden = true;
-  };
-  document.addEventListener('click', (e) => { if (!pan.hidden && !pan.contains(e.target)) pan.hidden = true; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pan.hidden = true; });
-  const all = document.getElementById('gfall');
-  if (all) all.onclick = () => {
-    GFK.forEach(x => { geomFilter[x[1]] = true; const c = document.getElementById(x[0]); if (c) c.checked = true; });
-    gfApply();
-    pan.hidden = true;
-  };
+  const lb = document.getElementById('lblbtn');
+  if (!lb) return;
+  lb.classList.toggle('off', !labelOn);
+  if (labelOn) applyLabels();   /* 記憶為開：掛載前已建 fg 由創建點 labelBind 覆蓋；此處兜底重綁 */
+  lb.addEventListener('click', () => {
+    labelOn = !labelOn;
+    try { localStorage.setItem('kmlens_label_v1', labelOn ? '1' : '0'); } catch(err){}
+    lb.classList.toggle('off', !labelOn);
+    applyLabels();
+    labelSync();   /* 44：開啟後立即收斂到視口上限 */
+  });
 })();
 gfSync();
 
@@ -4165,6 +4321,7 @@ function rebuildDrawn(){
     const f = { key: 'k' + feats.length, name: it.name || ('繪製' + it.kind), desc: it.desc || '', descHtml: it.desc || '',
                 tb: null, te: null, fg: fg, folder: { group: rootL, checked: true }, shown: true,
                 kind: it.kind, built: true, drawn: true, drawnId: it.id };
+    labelBind(fg, f.name);   /* 42：常顯名稱標籤 */
     fg.eachLayer(l => { l.__kmlensFeat = f; });
     feats.push(f);
     if (f.shown) rootL.addLayer(fg);
@@ -4365,6 +4522,240 @@ if (location.search.indexOf('pane=b') > -1){
     if (typeof map !== 'undefined' && map) { try { map.invalidateSize(); } catch(e){} }
   });
   ro.observe(m);
+})();
+
+/* ===================== 45. 街景服務（R73，桌面專屬） ===================== */
+/* Provider 抽象：baidu（JSAPI v4.0 交互全景，BD-09）+ mapillary（mapillary-js v4 本地資產，WGS84）。
+   Key 由宿主注入 __kmlensSvKeys（settings.json 跨重啟），設置菜單與右鍵入口均按橋存在性門控；
+   保存雙寫 localStorage（kmlens_svkeys）與 KmlensHost.setSvKeys。 */
+function svKeysGet(){
+  /* R75 修：注入鍵雙空（未配置）時必須回退 localStorage——空對象 truthy 會遮蔽本地持久值 */
+  try {
+    var lk = JSON.parse(localStorage.getItem('kmlens_svkeys') || '{}') || {};
+    var ib = (window.__kmlensSvKeys && typeof window.__kmlensSvKeys === 'object') ? (window.__kmlensSvKeys.baidu || '') : '';
+    var im = (window.__kmlensSvKeys && typeof window.__kmlensSvKeys === 'object') ? (window.__kmlensSvKeys.mapillary || '') : '';
+    if (ib || im) return { baidu: ib, mapillary: im };
+    return { baidu: lk.baidu || '', mapillary: lk.mapillary || '' };
+  } catch(e){ return { baidu: '', mapillary: '' }; }
+}
+/* 45-1：WGS84 → BD-09（GCJ02 中間步驟，標準公開算法；百度 JSAPI 坐標系） */
+var SV_PI = Math.PI;
+function wgs2bd(lat, lng){
+  function tfLat(x, y){
+    var r = -100.0 + 2.0*x + 3.0*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+    r += (20.0*Math.sin(6.0*x*SV_PI) + 20.0*Math.sin(2.0*x*SV_PI)) * 2.0/3.0;
+    r += (20.0*Math.sin(y*SV_PI) + 40.0*Math.sin(y/3.0*SV_PI)) * 2.0/3.0;
+    r += (160.0*Math.sin(y/12.0*SV_PI) + 320.0*Math.sin(y*SV_PI/30.0)) * 2.0/3.0;
+    return r;
+  }
+  function tfLon(x, y){
+    var r = 300.0 + x + 2.0*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+    r += (20.0*Math.sin(6.0*x*SV_PI) + 20.0*Math.sin(2.0*x*SV_PI)) * 2.0/3.0;
+    r += (20.0*Math.sin(x*SV_PI) + 40.0*Math.sin(x/3.0*SV_PI)) * 2.0/3.0;
+    r += (150.0*Math.sin(x/12.0*SV_PI) + 300.0*Math.sin(x/30.0*SV_PI)) * 2.0/3.0;
+    return r;
+  }
+  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return { lat: lat, lng: lng };
+  var a = 6378245.0, ee = 0.00669342162296594300;
+  var dLat = tfLat(lng - 105.0, lat - 105.0), dLon = tfLon(lng - 105.0, lat - 105.0);
+  var rad = lat / 180.0 * SV_PI, magic = 1 - ee * Math.pow(Math.sin(rad), 2);
+  var sq = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sq) * SV_PI);
+  dLon = (dLon * 180.0) / (a / sq * Math.cos(rad) * SV_PI);
+  var gLat = lat + dLat, gLon = lng + dLon;
+  var z = Math.sqrt(gLon*gLon + gLat*gLat) - 0.00002 * Math.sin(gLat * SV_PI * 3000.0 / 180.0);
+  var th = Math.atan2(gLat, gLon) + 0.000003 * Math.cos(gLon * SV_PI * 3000.0 / 180.0);
+  return { lat: z * Math.sin(th) + 0.006, lng: z * Math.cos(th) + 0.0065 };
+}
+/* 45-2：腳本惰性載入器——readyCheck 命中（全局已存在，探针樁亦走此路）則零網絡直返 */
+function loadSvScript(src, readyCheck, cb){
+  if (readyCheck && readyCheck()) { cb(null); return; }
+  var s = document.createElement('script');
+  var done = false;
+  var to = setTimeout(function(){ if (!done){ done = true; cb(new Error('腳本載入超時（15s）')); } }, 15000);
+  s.onload = function(){ if (!done){ done = true; clearTimeout(to); cb(null); } };
+  s.onerror = function(){ if (!done){ done = true; clearTimeout(to); cb(new Error('腳本載入失敗（網絡或地址無效）')); } };
+  s.src = src;
+  document.head.appendChild(s);
+}
+var svCur = null, svPano = null, svMly = null, svTab = null;
+function svContentReset(){
+  var c = document.getElementById('svcontent');
+  if (c) c.innerHTML = '';
+  try { if (svMly && typeof svMly.remove === 'function') svMly.remove(); } catch(e){}
+  svMly = null; svPano = null;
+  var er = document.getElementById('sverr');
+  if (er) er.hidden = true;
+  var cr = document.getElementById('svcredit');
+  if (cr) cr.hidden = true;
+}
+function svTabMark(k){
+  var tabs = document.getElementById('svtabs');
+  if (!tabs) return;
+  for (var i = 0; i < tabs.children.length; i++){
+    var on = tabs.children[i].id === 'svtab-' + k;
+    tabs.children[i].style.color = on ? '#f0b445' : '#c9d1d9';
+    tabs.children[i].style.fontWeight = on ? '600' : '400';
+  }
+}
+function svSwitch(k, keys){
+  svTab = k;
+  svContentReset();
+  svTabMark(k);
+  var c = document.getElementById('svcontent');
+  var box = document.createElement('div');
+  box.id = 'svbox';
+  c.appendChild(box);
+  var done = function(err, info){
+    if (err){
+      var er = document.getElementById('sverr');
+      er.textContent = '街景載入失敗：' + (err.message || err);
+      er.hidden = false;
+    } else if (info && info.credit){
+      var cr = document.getElementById('svcredit');
+      cr.textContent = info.credit;
+      cr.hidden = false;
+    }
+  };
+  if (k === 'baidu') svOpenBaidu(box, svCur.lat, svCur.lng, keys.baidu, done);
+  else svOpenMly(box, svCur.lat, svCur.lng, keys.mapillary, done);
+}
+function openStreetView(lat, lng){
+  /* 桌面專屬門控：宿主橋不存在（Android）直接返回 */
+  if (!(window.KmlensHost && typeof KmlensHost.setSvKeys === 'function')) return;
+  var keys = svKeysGet();
+  if (!keys.baidu && !keys.mapillary){
+    STATUS('街景未配置 Key——請在「設置 → 街景服務 Key…」填入');
+    openSvKey();
+    return;
+  }
+  svCur = { lat: lat, lng: lng };
+  document.getElementById('svlat').textContent = '(' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ')';
+  var inCN = lat > 3 && lat < 54 && lng > 72 && lng < 136;
+  var av = [];
+  if (keys.baidu) av.push('baidu');
+  if (keys.mapillary) av.push('mly');
+  /* 排序：中國範圍百度優先，否則 Mapillary 優先 */
+  var pref = inCN ? 'baidu' : 'mly';
+  av.sort(function(x, y){ return (x === pref ? 0 : 1) - (y === pref ? 0 : 1); });
+  var tabs = document.getElementById('svtabs');
+  tabs.innerHTML = '';
+  av.forEach(function(k){
+    var b = document.createElement('button');
+    b.id = 'svtab-' + k;
+    b.textContent = (k === 'baidu' ? '百度全景' : 'Mapillary');
+    b.onclick = function(){ svSwitch(k, keys); };
+    tabs.appendChild(b);
+  });
+  document.getElementById('svmask').hidden = false;
+  svSwitch(av[0], keys);
+}
+function svClose(){
+  document.getElementById('svmask').hidden = true;
+  svContentReset();
+}
+/* 45-3：百度交互全景（JSAPI v4.0：PanoramaService 檢索 500m → Panorama setId）。
+   R76 修：api?v=4.0 loader 用 document.write 注入真包——頁面加載後動態注入的腳本中
+   document.write 被 WebKit 拒絕（parser-denied），真包（getscript，雙命名空間
+   window.BMap = window.BMapGL = 同一對象）根本不載入。改直連 getscript 跳過 loader；
+   readyCheck/調用點兼容 BMap || BMapGL。 */
+function svOpenBaidu(box, lat, lng, ak, done){
+  loadSvScript('https://api.map.baidu.com/getscript?v=4.0&ak=' + encodeURIComponent(ak) + '&services=',
+    function(){ var BM = window.BMap || window.BMapGL; return typeof BM !== 'undefined' && BM && BM.Panorama; },
+    function(err){
+      if (err) { done(err); return; }
+      try {
+        var BM = window.BMap || window.BMapGL;
+        var bd = wgs2bd(lat, lng);
+        var pt = new BM.Point(bd.lng, bd.lat);
+        var svc = new BM.PanoramaService();
+        svc.getPanoramaByLocation(pt, 500, function(data){
+          try {
+            var pid = data && (data.id || data.svid);
+            if (!pid) { done(new Error('500 米內無百度全景覆蓋（或 AK 無全景權限）')); return; }
+            svPano = BM.Panorama('svbox', { navigationControl: true });
+            svPano.setId(pid);
+            done(null, { credit: '百度全景服務' });
+          } catch(e2) { done(e2); }
+        });
+      } catch(e) { done(e); }
+    });
+}
+/* 45-4：Mapillary 交互影像（本地 vendor UMD + Graph API 檢索 ±300m 最近影像） */
+function svOpenMly(box, lat, lng, token, done){
+  loadSvScript('./vendor/mapillary/mapillary.js',
+    function(){ return typeof window.mapillary !== 'undefined' && window.mapillary.Viewer; },
+    function(err){
+      if (err) { done(err); return; }
+      try {
+        if (!document.getElementById('mlycss')){
+          var l = document.createElement('link');
+          l.id = 'mlycss'; l.rel = 'stylesheet'; l.href = './vendor/mapillary/mapillary.css';
+          document.head.appendChild(l);
+        }
+        var dLat = 0.0027, dLng = 0.0033 / Math.max(Math.cos(lat * Math.PI / 180), 0.2);
+        var bbox = (lng - dLng).toFixed(6) + ',' + (lat - dLat).toFixed(6) + ','
+                 + (lng + dLng).toFixed(6) + ',' + (lat + dLat).toFixed(6);
+        var url = 'https://graph.mapillary.com/images?access_token=' + encodeURIComponent(token)
+          + '&bbox=' + bbox + '&fields=id,computed_geometry';
+        fetch(url).then(function(r){ return r.json(); }).then(function(j){
+          try {
+            var best = null, bd2 = Infinity;
+            (j.data || []).forEach(function(im){
+              var g = im.computed_geometry || im.geometry;
+              if (!g || !g.coordinates) return;
+              var dy = g.coordinates[1] - lat;
+              var dx = (g.coordinates[0] - lng) * Math.cos(lat * Math.PI / 180);
+              var d2 = dy * dy + dx * dx;
+              if (d2 < bd2) { bd2 = d2; best = im; }
+            });
+            if (!best) { done(new Error('±300 米內無 Mapillary 影像')); return; }
+            svMly = new window.mapillary.Viewer({ accessToken: token, container: box, imageId: best.id });
+            done(null, { credit: '影像 © Mapillary 貢獻者（CC BY-SA 4.0）' });
+          } catch(e2) { done(e2); }
+        }).catch(function(e){ done(e); });
+      } catch(e) { done(e); }
+    });
+}
+/* 45-5：Key 設置彈框（雙寫 localStorage + 宿主橋） */
+function openSvKey(){
+  var k = svKeysGet();
+  document.getElementById('svbak').value = k.baidu;
+  document.getElementById('svmtk').value = k.mapillary;
+  document.getElementById('svkeyerr').hidden = true;
+  document.getElementById('svkeymask').hidden = false;
+}
+function closeSvKey(){
+  document.getElementById('svkeymask').hidden = true;
+}
+function saveSvKeys(){
+  var obj = { baidu: document.getElementById('svbak').value.trim(),
+              mapillary: document.getElementById('svmtk').value.trim() };
+  try { localStorage.setItem('kmlens_svkeys', JSON.stringify(obj)); } catch(e){}
+  window.__kmlensSvKeys = obj;
+  if (window.KmlensHost && typeof KmlensHost.setSvKeys === 'function')
+    KmlensHost.setSvKeys(JSON.stringify(obj));
+  closeSvKey();
+  STATUS((obj.baidu || obj.mapillary) ? '街景 Key 已保存' : '街景 Key 已清空');
+}
+(function svBoot(){
+  var sx = document.getElementById('svx');
+  if (sx) sx.onclick = svClose;
+  var ks = document.getElementById('svkeysave');
+  if (ks) ks.onclick = saveSvKeys;
+  var kn = document.getElementById('svkeyno');
+  if (kn) kn.onclick = closeSvKey;
+  var sm = document.getElementById('svmask');
+  if (sm) sm.addEventListener('click', function(e){ if (e.target === sm) svClose(); });
+  var km = document.getElementById('svkeymask');
+  if (km) km.addEventListener('click', function(e){ if (e.target === km) closeSvKey(); });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){
+      var a = document.getElementById('svkeymask'), b = document.getElementById('svmask');
+      if (a && !a.hidden) closeSvKey();
+      else if (b && !b.hidden) svClose();
+    }
+  });
 })();
 
 </script>

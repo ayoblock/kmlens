@@ -19,6 +19,11 @@ pub struct Settings {
     pub proxy_host: String,
     #[serde(rename = "proxyPort", default)]
     pub proxy_port: u16,
+    /// R73 街景 Key（桌面专属）：百度地图 AK / Mapillary Access Token，空串 = 停用
+    #[serde(rename = "svBaidu", default)]
+    pub sv_baidu: String,
+    #[serde(rename = "svMapillary", default)]
+    pub sv_mapillary: String,
 }
 
 fn default_true() -> bool {
@@ -27,7 +32,14 @@ fn default_true() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { decorated: true, proxy_on: false, proxy_host: String::new(), proxy_port: 0 }
+        Settings {
+            decorated: true,
+            proxy_on: false,
+            proxy_host: String::new(),
+            proxy_port: 0,
+            sv_baidu: String::new(),
+            sv_mapillary: String::new(),
+        }
     }
 }
 
@@ -54,6 +66,11 @@ pub fn save(s: &Settings) {
 /// 内核 shim 注入用：代理状态的 JSON 字面量。
 pub fn proxy_json_literal(s: &Settings) -> String {
     serde_json::json!({ "on": s.proxy_on, "host": s.proxy_host, "port": s.proxy_port }).to_string()
+}
+
+/// 内核 shim 注入用：街景 Key 的 JSON 字面量（键名与内核 svKeysGet 约定一致）。
+pub fn sv_json_literal(s: &Settings) -> String {
+    serde_json::json!({ "baidu": s.sv_baidu, "mapillary": s.sv_mapillary }).to_string()
 }
 
 #[cfg(test)]
@@ -87,12 +104,17 @@ mod tests {
             proxy_on: true,
             proxy_host: "127.0.0.1".into(),
             proxy_port: 7890,
+            sv_baidu: "testak".into(),
+            sv_mapillary: String::new(),
         };
         save(&s);
         let back = load();
         assert_eq!(back, s);
         let lit = proxy_json_literal(&back);
         assert!(lit.contains(r#""on":true"#) && lit.contains("7890"), "proxy literal: {lit}");
+        // R73：街景 Key 字面量键名与内核 svKeysGet 约定一致
+        let sv = sv_json_literal(&back);
+        assert!(sv.contains(r#""baidu":"testak""#) && sv.contains(r#""mapillary":""#), "sv literal: {sv}");
         // 非法 JSON 容错：读到默认值
         let dir = std::path::PathBuf::from("/tmp/kmlens_settings_test_bad");
         std::fs::create_dir_all(&dir).unwrap();

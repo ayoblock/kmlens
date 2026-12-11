@@ -1479,7 +1479,7 @@ function openSetMenu(){
   if (typeof host.toggleFullscreen === 'function')
     items.push({ label: '全螢幕（F11）', fn: () => host.toggleFullscreen() });
   if (typeof host.toggleDecorated === 'function')
-    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });
+    items.push({ label: '無邊框模式' + (host.getDecorated && !host.getDecorated() ? '  ✓' : ''), fn: () => { host.toggleDecorated(); /* R76：宿主不回推，本地同步鏡像修 ✓ 恆陳舊 */ if (host.getDecorated) window.__kmlensDecorated = !window.__kmlensDecorated; } });
   const mask = document.createElement('div');
   mask.style.cssText = 'position:fixed;inset:0;z-index:9000;background:transparent';
   const menu = document.createElement('div');
@@ -1503,7 +1503,12 @@ function openSetMenu(){
 /* ---------- 代理彈框（宿主橋：setProxy/getProxy） ---------- */
 function openProxy(){
   let p = { on:false, host:'', port:'' };
-  try { if (window.KmlensHost && window.KmlensHost.getProxy) p = JSON.parse(KmlensHost.getProxy()) || p; } catch(e){}
+  /* R75 修：getProxy 返回的是對象（shim 注入 JSON 字面量），非字符串——JSON.parse 必炸致對話框恆顯空值 */
+  try {
+    var raw = (window.KmlensHost && window.KmlensHost.getProxy) ? KmlensHost.getProxy() : null;
+    if (raw && typeof raw === 'object') p = raw;
+    else if (raw) p = JSON.parse(raw) || p;
+  } catch(e){}
   $('proxyon').checked = !!p.on;
   $('proxyhost').value = p.host || '';
   $('proxyport').value = p.port || '';
@@ -1522,6 +1527,8 @@ function saveProxy(){
     if (!/^\\d{1,5}$/.test(port) || +port < 1 || +port > 65535){ fail('連接埠需為 1-65535'); return; }
   }
   err.hidden = true;
+  /* R76 修：同步本地鏡像——宿主不回推，__kmlensProxy 停留啟動注入值致勾選恆陳舊 */
+  window.__kmlensProxy = { on: on, host: host, port: +port || 0 };
   try { localStorage.setItem('kmlens_proxy', JSON.stringify({on, host, port})); } catch(e){}
   if (window.KmlensHost && window.KmlensHost.setProxy) KmlensHost.setProxy(on, host, port);
   closeProxy();
@@ -3974,9 +3981,9 @@ function mount(parsed){
 # ============ R61：3z 雙窗口視口同步 ============
 # 3z-1：⚙ 設置菜單加「新窗口」「視口同步」兩項（openSetMenu 動態 items，label 實時反映同步態）
 rep("""  if (typeof host.toggleDecorated === 'function')
-    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });""",
+    items.push({ label: '無邊框模式' + (host.getDecorated && !host.getDecorated() ? '  ✓' : ''), fn: () => { host.toggleDecorated(); /* R76：宿主不回推，本地同步鏡像修 ✓ 恆陳舊 */ if (host.getDecorated) window.__kmlensDecorated = !window.__kmlensDecorated; } });""",
 """  if (typeof host.toggleDecorated === 'function')
-    items.push({ label: '無邊框模式' + (host.getDecorated && host.getDecorated() ? '  ✓' : ''), fn: () => host.toggleDecorated() });
+    items.push({ label: '無邊框模式' + (host.getDecorated && !host.getDecorated() ? '  ✓' : ''), fn: () => { host.toggleDecorated(); /* R76：宿主不回推，本地同步鏡像修 ✓ 恆陳舊 */ if (host.getDecorated) window.__kmlensDecorated = !window.__kmlensDecorated; } });
   /* R62 fix：分屏對比排在「新窗口」之前（用戶要求） */
   if (typeof host.newSplit === 'function')
     items.push({ label: '分屏對比（左右）', fn: () => host.newSplit() });
@@ -4058,6 +4065,702 @@ if (location.search.indexOf('pane=b') > -1){
 </body>""", '40a-2')
 
 # 40a-3（R62 fix）：菜单项已合併入 3z-1（分屏對比→新窗口→視口同步→退出分屏 順序），此处不再追加
+
+# ============ 41（R67）：資料全距無視時標全顯（拍板 1-2 初始維持現狀 / 2-1 拖動退出並取消高亮） ============
+
+# 41-1) 狀態位
+rep("""let curPreset = 'late';""",
+"""let curPreset = 'late';
+let timeBypass = false;   /* 41 節：資料全距激活時無視時標全顯 */""", '41-1')
+
+# 41-2) applyTime 條件旁路（排在 3p-3 之後：其改寫後的錨文本）
+rep("""    const on = (!hasTime || f.tb == null
+      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te)))""",
+"""    const on = (!hasTime || f.tb == null || timeBypass   /* 41：資料全距無視時標 */
+      || (f.tb <= y && y <= (f.te == null ? f.tb : f.te)))""", '41-2')
+
+# 41-3) STATUS 文案
+rep("""  STATUS(`顯示 ${shown} / ${feats.length} 項　${domain.label} ${lo}–${domain.max}`);""",
+"""  STATUS(`顯示 ${shown} / ${feats.length} 項　${domain.label} ${lo}–${domain.max}${timeBypass ? '（全部顯示）' : ''}`);""", '41-3')
+
+# 41-4) 要素列表跳轉：全顯模式下不遷移年份（否則 setYear 非 silent 會誤退出全顯）
+rep("""  if (hasTime && f.tb != null){
+    const e = f.te == null ? f.tb : f.te;""",
+"""  if (hasTime && f.tb != null && !timeBypass){   /* 41：全顯模式不遷移年份不退出 */
+    const e = f.te == null ? f.tb : f.te;""", '41-4')
+
+# 41-5) setYear 非 silent（軸上拖動/跳轉框）退出全顯；clearTimeBypass 函數聲明提升，initSlider 可用
+rep("""function setYear(y, opt = {}){
+  const next = Math.max(domain.min, Math.min(domain.max, Math.round(y)));""",
+"""function clearTimeBypass(){   /* 41 節：用戶時間交互退出全顯（2-1 拍板） */
+  if (!timeBypass) return;
+  timeBypass = false;
+  curPreset = null;
+  markPresetActive(null);
+}
+function setYear(y, opt = {}){
+  if (!opt.silent) clearTimeBypass();
+  const next = Math.max(domain.min, Math.min(domain.max, Math.round(y)));""", '41-5')
+
+# 41-6) 滑桿用戶回調退出全顯（noUi update 與原生 oninput 均走 silent，須在回調內清）
+# 坑（R67 實證）：noUiSlider.on('update') 綁定即同步觸發一次 update（源碼 X 函數：
+# "update"===t.split(".")[0] && l.forEach(...I("update",e))），綁定期間 syncing=false
+# 會誤觸 clearTimeBypass 清掉剛置位的 bypass——綁定前後用既有 syncing 標志抑制，
+# 用戶拖動（syncing=false）不受影響。
+rep("""      sliderEl.noUiSlider.on('update', vals => {
+        if (syncing) return;
+        const y = Number(vals[0]);
+        if (Number.isFinite(y)) setYear(y, {silent:true});
+      });""",
+"""      syncing = true;   /* 41：抑制 on('update') 綁定即觸發（誤清 bypass） */
+      sliderEl.noUiSlider.on('update', vals => {
+        if (syncing) return;
+        clearTimeBypass();   /* 41：用戶拖動退出全顯 */
+        const y = Number(vals[0]);
+        if (Number.isFinite(y)) setYear(y, {silent:true});
+      });
+      syncing = false;""", '41-6')
+rep("""  inp.oninput = () => setYear(Number(inp.value), {silent:true});""",
+"""  inp.oninput = () => { clearTimeBypass(); setYear(Number(inp.value), {silent:true}); };   /* 41：用戶拖動退出全顯 */""", '41-6b')
+
+# 41-7) 預設點擊：資料全距置 bypass，其它預設清（掛載默認高亮不改變行為——41-1 初值 false，1-2 拍板）
+rep("""    domain = {...p};
+    curPreset = btn.dataset.preset;
+    markPresetActive(curPreset);""",
+"""    domain = {...p};
+    curPreset = btn.dataset.preset;
+    timeBypass = (btn.dataset.preset === 'data');   /* 41：資料全距=無視時標全顯 */
+    markPresetActive(curPreset);""", '41-7')
+
+# 41-8)（R68，用戶改拍板 1-1）初始即全顯——mount hasTime 分支置 bypass（初始不再只顯最末年代元素）
+rep("""    domain = {...PRESETS.data};
+    curPreset = 'data';
+    markPresetActive('data');""",
+"""    domain = {...PRESETS.data};
+    curPreset = 'data';
+    timeBypass = true;   /* 41：初始即全顯（R68 改拍板） */
+    markPresetActive('data');""", '41-8')
+
+# ==================== 42 節（R69）：要素常顯名稱標籤 ====================
+# 拍板 1-1 全類型（點/線/面）/ 2-1 默認關手動開 / 3-1 localStorage 持久化。
+# 標籤來源復用 featName 命名啟發式（R9）+ R50 側車改名覆寫；搜索藍點 popup 與標註釘子不受影響。
+# 42-1) treebar「標題」按鈕（篩選下拉之後）
+rep("""          </div></span>
+        </div>
+        <input id="tf" type="search\"""",
+"""          </div></span>
+          <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
+        </div>
+        <input id="tf" type="search\"""", '42-1')
+
+# 42-2) 標籤樣式（Leaflet tooltip 默認白底+箭頭，改深色小字無箭頭）
+rep("""  .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}""",
+"""  .treebar .gft.off{opacity:.35;border-style:dashed;text-decoration:line-through}
+  .kmlbl{background:rgba(20,26,34,.85);color:#e6edf7;border:1px solid #3d7ef0;border-radius:4px;
+    font-size:11px;line-height:1.3;padding:1px 6px;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
+  .kmlbl::before{display:none}""", '42-2')
+
+# 42-3) 狀態 + helper（labelNameOf 復刻 R50 側車改名覆寫；applyLabels 全量重綁用於 toggle）
+rep("""function applyTime(y){""",
+"""/* 42 節：要素常顯名稱標籤（permanent tooltip） */
+let labelOn = false;
+try { labelOn = localStorage.getItem('kmlens_label_v1') === '1'; } catch(err){}
+function labelNameOf(f){
+  try { const ed = (editsCur || {})[featKeyOf(f)]; if (ed && ed.name) return ed.name; } catch(err){}
+  return f.name;
+}
+function labelBind(fg, nm){
+  if (labelOn && fg && nm) fg.bindTooltip(String(nm), {permanent:true, direction:'top', className:'kmlbl', offset:[0,-6]});
+  return fg;
+}
+function applyLabels(){
+  feats.forEach(f => {
+    if (!f.fg) return;
+    /* 坑（R69 实证）：unbindTooltip 只清 _tooltip 引用，不关闭已 open 的 permanent
+       tooltip——DOM 残留 tooltip pane（tips 累积 6→12→18）；hover 场景由 mouseout 关闭，
+       permanent 必须显式 closeTooltip() 先于 unbindTooltip() */
+    if (f.fg.getTooltip && f.fg.getTooltip()) { try { f.fg.closeTooltip(); } catch(err){} }
+    f.fg.unbindTooltip();
+    if (labelOn) labelBind(f.fg, labelNameOf(f));
+  });
+}
+function applyTime(y){""", '42-3')
+
+# 42-4) GeoJSON 路徑創建點綁定
+rep("""    fg.bindPopup(popupHtml(nm, [p.desc, p.note].filter(Boolean).join(' · ') + propsTable(p)), {maxWidth:360, autoPan:true});""",
+"""    fg.bindPopup(popupHtml(nm, [p.desc, p.note].filter(Boolean).join(' · ') + propsTable(p)), {maxWidth:360, autoPan:true});
+    labelBind(fg, nm);   /* 42：常顯名稱標籤 */""", '42-4')
+
+# 42-5) KML buildFeature 創建點綁定（_nm 已含 R50 側車覆寫）
+rep("""  fg.bindPopup(popupHtml(_nm, _ds), {maxWidth:360, autoPan:true});""",
+"""  fg.bindPopup(popupHtml(_nm, _ds), {maxWidth:360, autoPan:true});
+  labelBind(fg, _nm);   /* 42：常顯名稱標籤 */""", '42-5')
+
+# 42-6) 繪製要素創建點綁定
+rep("""    const f = { key: 'k' + feats.length, name: it.name || ('繪製' + it.kind), desc: it.desc || '', descHtml: it.desc || '',
+                tb: null, te: null, fg: fg, folder: { group: rootL, checked: true }, shown: true,
+                kind: it.kind, built: true, drawn: true, drawnId: it.id };""",
+"""    const f = { key: 'k' + feats.length, name: it.name || ('繪製' + it.kind), desc: it.desc || '', descHtml: it.desc || '',
+                tb: null, te: null, fg: fg, folder: { group: rootL, checked: true }, shown: true,
+                kind: it.kind, built: true, drawn: true, drawnId: it.id };
+    labelBind(fg, f.name);   /* 42：常顯名稱標籤 */""", '42-6')
+
+# 42-7) toggle handler + 初始渲染（gfsel 交互塊之後）
+rep("""})();
+gfSync();""",
+"""})();
+/* 42 節：標題標籤開關（默認關，localStorage 記憶 kmlens_label_v1） */
+(function(){
+  const lb = document.getElementById('lblbtn');
+  if (!lb) return;
+  lb.classList.toggle('off', !labelOn);
+  if (labelOn) applyLabels();   /* 記憶為開：掛載前已建 fg 由創建點 labelBind 覆蓋；此處兜底重綁 */
+  lb.addEventListener('click', () => {
+    labelOn = !labelOn;
+    try { localStorage.setItem('kmlens_label_v1', labelOn ? '1' : '0'); } catch(err){}
+    lb.classList.toggle('off', !labelOn);
+    applyLabels();
+  });
+})();
+gfSync();""", '42-7')
+
+# ==================== 43 節（R70）：取消「篩選」下拉，面/線/點/全顯/標題 平鋪第二行 ====================
+# 拍板：桌面端特有改造——第一行 全開/全關/反選/全折/全展，第二行 面/線/點/全顯/標題（treebar2）。
+# 43-1) HTML：gfwrap 下拉結構**整個 span**替換為平鋪按鈕行（3s-1 產物全文 + 42-1 lblbtn 行；R69 實證：
+# 只錨尾標籤會把 span 開頭留在原地——殘留 gfsel/gfpanel 未閉合結構）
+rep("""          <span id="gfwrap"><button id="gfsel" class="gft" title="按幾何類型篩選顯示（面/線/點，僅顯示過濾不改勾選；有隱藏類型時顯示 n/3 徽標）">篩選</button>
+          <div id="gfpanel" hidden>
+            <div class="gfr"><input type="checkbox" id="gfc-poly" checked><label for="gfc-poly">面</label></div>
+            <div class="gfr"><input type="checkbox" id="gfc-line" checked><label for="gfc-line">線</label></div>
+            <div class="gfr"><input type="checkbox" id="gfc-pt" checked><label for="gfc-pt">點</label></div>
+            <div class="gfall" id="gfall">全部顯示</div>
+          </div></span>
+          <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
+        </div>
+        <input id="tf" type="search\"""",
+"""        </div>
+        <div class="treebar" id="treebar2">
+          <button id="gfpoly" class="gft" title="顯示/隱藏全部面（多邊形）要素（僅顯示過濾，不改勾選）">面</button>
+          <button id="gfline" class="gft" title="顯示/隱藏全部線要素（僅顯示過濾，不改勾選）">線</button>
+          <button id="gfpt" class="gft" title="顯示/隱藏全部點要素（僅顯示過濾，不改勾選）">點</button>
+          <button id="gfall" class="gft" title="面/線/點三類型全部顯示">全顯</button>
+          <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
+        </div>
+        <input id="tf" type="search\"""", '43-1')
+
+# 43-2) CSS：刪 #gfwrap/#gfsel.part/#gfpanel 下拉面板系列（42-2 的 .kmlbl 行位於其前，錨按產物順序）
+rep("""  .kmlbl::before{display:none}
+  #gfwrap{position:relative;display:inline-flex}
+  #gfsel.gft.part{border-color:#3d7ef0;color:#79b8ff;font-weight:600}
+  #gfpanel{position:fixed;z-index:9200;min-width:150px;background:#161b22;
+    border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:6px}
+  #gfpanel .gfr{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:6px;cursor:pointer;
+    font-size:12.5px;color:#c9d1d9;user-select:none;-webkit-user-select:none}
+  #gfpanel .gfr:hover{background:rgba(255,255,255,.06)}
+  #gfpanel input[type=checkbox]{accent-color:#3d7ef0;margin:0}
+  #gfpanel label{cursor:pointer}
+  #gfpanel .gfall{margin-top:4px;padding:7px 9px;border-top:1px solid #30363d;font-size:12.5px;color:#79b8ff;cursor:pointer}
+  #gfpanel .gfall:hover{background:rgba(255,255,255,.06)}""",
+"""  .kmlbl::before{display:none}
+  #treebar2{padding-top:2px}""", '43-2')
+
+# 43-3) JS：GFK 改按鈕 id；gfSync 徽標改按鈕 off 態
+rep("""const GFK = [['gfc-poly', 'polygon'], ['gfc-line', 'line'], ['gfc-pt', 'point']];
+function gfSync(){
+  const b = document.getElementById('gfsel');
+  if (!b) return;
+  const off = GFK.filter(x => !geomFilter[x[1]]).length;
+  b.textContent = off ? '篩選 ' + off + '/3' : '篩選';
+  b.classList.toggle('part', off > 0);
+}""",
+"""const GFK = [['gfpoly', 'polygon'], ['gfline', 'line'], ['gfpt', 'point']];
+function gfSync(){
+  GFK.forEach(x => {
+    const b = document.getElementById(x[0]);
+    if (b) b.classList.toggle('off', !geomFilter[x[1]]);
+  });
+}""", '43-3')
+
+# 43-4) JS：checkbox onchange → 按鈕 onclick
+rep("""GFK.forEach(x => {
+  const cb = document.getElementById(x[0]);
+  if (cb) cb.onchange = () => { geomFilter[x[1]] = cb.checked; gfApply(); };
+});""",
+"""GFK.forEach(x => {
+  const b = document.getElementById(x[0]);
+  if (b) b.onclick = () => { geomFilter[x[1]] = !geomFilter[x[1]]; gfApply(); };
+});""", '43-4')
+
+# 43-5) JS：下拉交互塊（gfsel 開合/click-away/Esc/移掛 body）刪除，gfall 改按鈕綁定
+rep("""(function(){
+  const sel = document.getElementById('gfsel'), pan = document.getElementById('gfpanel');
+  if (!sel || !pan) return;
+  document.body.appendChild(pan);
+  sel.onclick = (e) => {
+    e.stopPropagation();
+    if (pan.hidden){ const r = sel.getBoundingClientRect(); pan.hidden = false; const w = pan.offsetWidth || 150; pan.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px'; pan.style.top = (r.bottom + 6) + 'px'; }
+    else pan.hidden = true;
+  };
+  document.addEventListener('click', (e) => { if (!pan.hidden && !pan.contains(e.target)) pan.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pan.hidden = true; });
+  const all = document.getElementById('gfall');
+  if (all) all.onclick = () => {
+    GFK.forEach(x => { geomFilter[x[1]] = true; const c = document.getElementById(x[0]); if (c) c.checked = true; });
+    gfApply();
+    pan.hidden = true;
+  };
+})();""",
+"""const gfallBtn = document.getElementById('gfall');
+if (gfallBtn) gfallBtn.onclick = () => { GFK.forEach(x => { geomFilter[x[1]] = true; }); gfApply(); };""", '43-5')
+
+# ===================== 44 節（R71）：視口內常顯標籤上限 =====================
+# 缺陷（用戶報告）：千級元素 KML 拖動底圖後標題消失；開標題+篩選後拖動元素和標題一起消失。
+# 實證（LBLPAN 探针）：pan 後 DOM/canvas 像素層全健康（tips1000 全在、nz 隨視野變化）——
+# 消失發生在渲染合成層，與 R31b WebKitGTK 3D 合成缺陷同源：千級 permanent tooltip DOM
+# 掛滿 tooltipPane，拖動重柵格化時丟層。根因 R69 標籤無上限。
+# 修法：moveend/applyTime 同步——僅視口內（pad 0.2）且離中心最近的前 LABEL_MAX 個開標籤，
+# 其餘 closeTooltip（不清綁定，回到視口即 openTooltip 恢復）。
+rep("""    f.fg.unbindTooltip();
+    if (labelOn) labelBind(f.fg, labelNameOf(f));
+  });
+}
+function applyTime(y){""",
+"""    f.fg.unbindTooltip();
+    if (labelOn) labelBind(f.fg, labelNameOf(f));
+  });
+}
+/* 44 節：視口內標籤上限（WebKitGTK 千級 tooltip 合成壓力致拖動後標籤/要素丟層） */
+const LABEL_MAX = 120;
+function labelSync(){
+  if (!labelOn || typeof map === 'undefined' || !map) return;
+  const c = map.getCenter();
+  const b = map.getBounds().pad(0.2);
+  const cand = [];
+  feats.forEach(f => {
+    const fg = f.fg;
+    if (!fg || !fg._map || !fg.getTooltip || !fg.getTooltip()) return;
+    const ll = fg.getTooltip().getLatLng ? fg.getTooltip().getLatLng() : null;
+    if (ll && b.contains(ll)){
+      const dx = ll.lat - c.lat, dy = (ll.lng - c.lng) * 0.6;
+      cand.push([dx*dx + dy*dy, fg]);
+    }
+  });
+  cand.sort((x, y) => x[0] - y[0]);
+  const keep = new Set();
+  for (let i = 0; i < cand.length && i < LABEL_MAX; i++) keep.add(cand[i][1]);
+  feats.forEach(f => {
+    const fg = f.fg;
+    if (!fg || !fg.getTooltip || !fg.getTooltip()) return;
+    const open = fg.isTooltipOpen && fg.isTooltipOpen();
+    const want = keep.has(fg);
+    if (want && !open){ try { fg.openTooltip(); } catch(err){} }
+    else if (!want && open){ try { fg.closeTooltip(); } catch(err){} }
+  });
+}
+(function lbBoot(){
+  if (typeof map === 'undefined' || !map){ setTimeout(lbBoot, 60); return; }
+  map.on('moveend', labelSync);
+})();
+function applyTime(y){""", '44-1')
+
+# 44-2) applyTime 尾部同步標籤（時間軸/類型過濾/補建後 fg 增刪會使 open 數超限或不足）
+rep("""  refreshAll();
+  return shown;
+}""",
+"""  refreshAll();
+  labelSync();   /* 44：視口標籤上限同步 */
+  return shown;
+}""", '44-2')
+
+# 44-3) 標題開關 handler：記憶開啟/點擊切換後都做視口同步
+rep("""  lb.classList.toggle('off', !labelOn);
+  if (labelOn) applyLabels();   /* 記憶為開：掛載前已建 fg 由創建點 labelBind 覆蓋；此處兜底重綁 */
+  lb.addEventListener('click', () => {
+    labelOn = !labelOn;
+    try { localStorage.setItem('kmlens_label_v1', labelOn ? '1' : '0'); } catch(err){}
+    lb.classList.toggle('off', !labelOn);
+    applyLabels();
+  });""",
+"""  lb.classList.toggle('off', !labelOn);
+  if (labelOn) applyLabels();   /* 記憶為開：掛載前已建 fg 由創建點 labelBind 覆蓋；此處兜底重綁 */
+  lb.addEventListener('click', () => {
+    labelOn = !labelOn;
+    try { localStorage.setItem('kmlens_label_v1', labelOn ? '1' : '0'); } catch(err){}
+    lb.classList.toggle('off', !labelOn);
+    applyLabels();
+    labelSync();   /* 44：開啟後立即收斂到視口上限 */
+  });""", '44-3')
+
+# ===== R73：街景服務（45 節，桌面專屬——Android 無 setSvKeys 橋，入口不註冊）=====
+# Provider 抽象：baidu = JSAPI v4.0 交互全景（BD-09，wgs2bd 內置轉換，getPanoramaByLocation 檢索 500m，Panorama 工廠調用傳容器 id）；
+# mapillary = mapillary-js v4 UMD（本地 vendor 資產，WebGL）+ Graph API 檢索最近影像（WGS84）。
+# Key 雙寫 localStorage kmlens_svkeys（同窗即時）與 KmlensHost.setSvKeys（settings.json 跨重啟），
+# 宿主啟動注入 __kmlensSvKeys；無 Key 時右鍵入口打開 Key 設置彈框。
+# 45-1) CSS：街景面板（大模態，交互全景需要大畫幅）與 Key 設置彈框
+rep("""  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
+"""  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 45（R73）：街景面板與 Key 設置彈框 */
+  #svmask{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #svmask[hidden]{display:none}
+  #svdlg{width:min(920px,94vw);height:min(640px,88vh);display:flex;flex-direction:column;
+    background:linear-gradient(180deg,#161b22,#11161d);border:1px solid #30363d;border-radius:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden}
+  #svhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #21262d}
+  #svhead h3{margin:0;font-size:15px;color:#e6edf3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #svlat{font-size:12px;color:#8b949e;font-weight:400}
+  #svtabs{flex:1;display:flex;gap:6px;justify-content:flex-end}
+  #svtabs button{background:none;border:0;color:#c9d1d9;padding:4px 8px;border-radius:6px;cursor:pointer;
+    font-size:12px;font-family:inherit}
+  #svtabs button:hover{background:#21262d}
+  #svx{background:none;border:1px solid #30363d;border-radius:8px;color:#c9d1d9;width:30px;height:30px;
+    cursor:pointer;font-size:13px;font-family:inherit;flex:none}
+  #svx:hover{border-color:#f85149;color:#f85149}
+  #svbody{flex:1;position:relative;background:#0d1117}
+  #svcontent{position:absolute;inset:0}
+  #svcontent>div{width:100%;height:100%}
+  #sverr{position:absolute;left:14px;top:12px;right:14px;margin:0;font-size:13px;color:#f85149;
+    background:rgba(13,17,23,.92);border:1px solid rgba(248,81,73,.4);border-radius:8px;padding:10px 12px;z-index:5}
+  #sverr[hidden]{display:none}
+  #svcredit{position:absolute;left:14px;bottom:10px;margin:0;font-size:11px;color:#8b949e;z-index:5}
+  #svcredit[hidden]{display:none}
+  #svkeymask{position:fixed;inset:0;z-index:10100;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #svkeymask[hidden]{display:none}
+  #svkeydlg{width:min(430px,92vw);background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #svkeydlg h3{margin:0 0 6px;font-size:15px;color:#e6edf3}
+  #svkeydlg .svhint{margin:0 0 12px;font-size:12px;color:#8b949e;line-height:1.7;white-space:pre-line}
+  #svkeydlg input{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;border-radius:8px;
+    color:#e6edf3;font-size:13px;padding:8px 10px;outline:none;margin-bottom:8px;font-family:inherit}
+  #svkeydlg input:focus{border-color:#3d7ef0;box-shadow:0 0 0 3px rgba(61,126,240,.22)}
+  #svkeyerr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #svkeyerr[hidden]{display:none}
+  #svkeydlg .btnrow{display:flex;gap:10px}
+  #svkeysave{flex:1;background:linear-gradient(180deg,#f0b445,#d29922);color:#1b1206;font-weight:600;
+    border:none;border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer;font-family:inherit}
+  #svkeysave:hover{filter:brightness(1.06)}
+  #svkeydlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
+    border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
+  #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""", '45-1')
+
+# 45-2) 面板與 Key 設置彈框 HTML（插在 proxymask 前）
+rep("""<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">
+    <h3 id="proxyttl">使用代理</h3>""",
+"""<div id="svmask" hidden>
+  <div id="svdlg" role="dialog" aria-modal="true" aria-labelledby="svttl">
+    <div id="svhead">
+      <h3 id="svttl">街景 <span id="svlat"></span></h3>
+      <div id="svtabs"></div>
+      <button id="svx" title="關閉街景">✕</button>
+    </div>
+    <div id="svbody">
+      <div id="svcontent"></div>
+      <p id="sverr" hidden></p>
+      <p id="svcredit" hidden></p>
+    </div>
+  </div>
+</div>
+
+<div id="svkeymask" hidden>
+  <div id="svkeydlg" role="dialog" aria-modal="true" aria-labelledby="svkeyttl">
+    <h3 id="svkeyttl">街景服務 Key</h3>
+    <p class="svhint">百度：百度地圖開放平台 (lbs.baidu.com) 註冊應用取得 AK，需開通全景權限。
+Mapillary：mapillary.com 開發者頁註冊應用取得 Access Token。
+Key 僅存本機 settings.json，請求直連服務方；無覆蓋或無權限時面板內提示。</p>
+    <input id="svbak" type="text" placeholder="百度地圖 AK（留空停用）" autocomplete="off" spellcheck="false">
+    <input id="svmtk" type="text" placeholder="Mapillary Access Token（留空停用）" autocomplete="off" spellcheck="false">
+    <p id="svkeyerr" hidden></p>
+    <div class="btnrow">
+      <button id="svkeysave" type="button">保存</button>
+      <button id="svkeyno" type="button" class="ghost">關閉</button>
+    </div>
+  </div>
+</div>
+
+<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">
+    <h3 id="proxyttl">使用代理</h3>""", '45-2')
+
+# 45-3) 設置菜單項合併入 45-3b（必須按橋存在性門控，Android 無橋不註冊）
+# 45-3b) 橋存在性門控（Android 無 setSvKeys 橋 → 設置項不註冊）
+rep("""  if (typeof host.setProxy === 'function')
+    items.push({ label: '使用代理…', fn: openProxy });""",
+"""  if (typeof host.setProxy === 'function')
+    items.push({ label: '使用代理…', fn: openProxy });
+  if (typeof host.setSvKeys === 'function')
+    items.push({ label: '街景服務 Key…', fn: openSvKey });""", '45-3b')
+
+# 45-4) 右鍵坐標菜單加「街景…」入口（桌面橋存在才註冊；R23 2z + R29 3e-3 之後）
+rep("""  noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openNoteDlg(lat, lng); };
+  menu.appendChild(noteRow);
+  mask.addEventListener('click', closeCoordMenu);""",
+"""  noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openNoteDlg(lat, lng); };
+  menu.appendChild(noteRow);
+  /* 45（R73）：街景入口（桌面專屬——宿主橋存在才註冊） */
+  if (window.KmlensHost && typeof KmlensHost.setSvKeys === 'function'){
+    var svRow = document.createElement('button');
+    svRow.textContent = '街景…';
+    svRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#8ec2f2;'+
+      'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+    svRow.onmouseenter = () => { svRow.style.background = '#21262d'; svRow.style.color = '#fff'; };
+    svRow.onmouseleave = () => { svRow.style.background = 'none'; svRow.style.color = '#8ec2f2'; };
+    svRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openStreetView(lat, lng); };
+    menu.appendChild(svRow);
+  }
+  mask.addEventListener('click', closeCoordMenu);""", '45-4')
+
+# 45-4b) 菜單高度估計補一行（R29 加標註行 130→170，本輪再加街景行）
+rep("  const mw = 220, mh = 170;",
+    "  const mw = 220, mh = 205;", '45-4b')
+
+# 45-5) 45 節主 JS（轉換/loader/provider/面板/Key 彈框；錨 40a-2 尾）
+rep("""  ro.observe(m);
+})();
+
+</script>
+</body>""",
+"""  ro.observe(m);
+})();
+
+/* ===================== 45. 街景服務（R73，桌面專屬） ===================== */
+/* Provider 抽象：baidu（JSAPI v4.0 交互全景，BD-09）+ mapillary（mapillary-js v4 本地資產，WGS84）。
+   Key 由宿主注入 __kmlensSvKeys（settings.json 跨重啟），設置菜單與右鍵入口均按橋存在性門控；
+   保存雙寫 localStorage（kmlens_svkeys）與 KmlensHost.setSvKeys。 */
+function svKeysGet(){
+  /* R75 修：注入鍵雙空（未配置）時必須回退 localStorage——空對象 truthy 會遮蔽本地持久值 */
+  try {
+    var lk = JSON.parse(localStorage.getItem('kmlens_svkeys') || '{}') || {};
+    var ib = (window.__kmlensSvKeys && typeof window.__kmlensSvKeys === 'object') ? (window.__kmlensSvKeys.baidu || '') : '';
+    var im = (window.__kmlensSvKeys && typeof window.__kmlensSvKeys === 'object') ? (window.__kmlensSvKeys.mapillary || '') : '';
+    if (ib || im) return { baidu: ib, mapillary: im };
+    return { baidu: lk.baidu || '', mapillary: lk.mapillary || '' };
+  } catch(e){ return { baidu: '', mapillary: '' }; }
+}
+/* 45-1：WGS84 → BD-09（GCJ02 中間步驟，標準公開算法；百度 JSAPI 坐標系） */
+var SV_PI = Math.PI;
+function wgs2bd(lat, lng){
+  function tfLat(x, y){
+    var r = -100.0 + 2.0*x + 3.0*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+    r += (20.0*Math.sin(6.0*x*SV_PI) + 20.0*Math.sin(2.0*x*SV_PI)) * 2.0/3.0;
+    r += (20.0*Math.sin(y*SV_PI) + 40.0*Math.sin(y/3.0*SV_PI)) * 2.0/3.0;
+    r += (160.0*Math.sin(y/12.0*SV_PI) + 320.0*Math.sin(y*SV_PI/30.0)) * 2.0/3.0;
+    return r;
+  }
+  function tfLon(x, y){
+    var r = 300.0 + x + 2.0*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+    r += (20.0*Math.sin(6.0*x*SV_PI) + 20.0*Math.sin(2.0*x*SV_PI)) * 2.0/3.0;
+    r += (20.0*Math.sin(x*SV_PI) + 40.0*Math.sin(x/3.0*SV_PI)) * 2.0/3.0;
+    r += (150.0*Math.sin(x/12.0*SV_PI) + 300.0*Math.sin(x/30.0*SV_PI)) * 2.0/3.0;
+    return r;
+  }
+  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return { lat: lat, lng: lng };
+  var a = 6378245.0, ee = 0.00669342162296594300;
+  var dLat = tfLat(lng - 105.0, lat - 105.0), dLon = tfLon(lng - 105.0, lat - 105.0);
+  var rad = lat / 180.0 * SV_PI, magic = 1 - ee * Math.pow(Math.sin(rad), 2);
+  var sq = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sq) * SV_PI);
+  dLon = (dLon * 180.0) / (a / sq * Math.cos(rad) * SV_PI);
+  var gLat = lat + dLat, gLon = lng + dLon;
+  var z = Math.sqrt(gLon*gLon + gLat*gLat) - 0.00002 * Math.sin(gLat * SV_PI * 3000.0 / 180.0);
+  var th = Math.atan2(gLat, gLon) + 0.000003 * Math.cos(gLon * SV_PI * 3000.0 / 180.0);
+  return { lat: z * Math.sin(th) + 0.006, lng: z * Math.cos(th) + 0.0065 };
+}
+/* 45-2：腳本惰性載入器——readyCheck 命中（全局已存在，探针樁亦走此路）則零網絡直返 */
+function loadSvScript(src, readyCheck, cb){
+  if (readyCheck && readyCheck()) { cb(null); return; }
+  var s = document.createElement('script');
+  var done = false;
+  var to = setTimeout(function(){ if (!done){ done = true; cb(new Error('腳本載入超時（15s）')); } }, 15000);
+  s.onload = function(){ if (!done){ done = true; clearTimeout(to); cb(null); } };
+  s.onerror = function(){ if (!done){ done = true; clearTimeout(to); cb(new Error('腳本載入失敗（網絡或地址無效）')); } };
+  s.src = src;
+  document.head.appendChild(s);
+}
+var svCur = null, svPano = null, svMly = null, svTab = null;
+function svContentReset(){
+  var c = document.getElementById('svcontent');
+  if (c) c.innerHTML = '';
+  try { if (svMly && typeof svMly.remove === 'function') svMly.remove(); } catch(e){}
+  svMly = null; svPano = null;
+  var er = document.getElementById('sverr');
+  if (er) er.hidden = true;
+  var cr = document.getElementById('svcredit');
+  if (cr) cr.hidden = true;
+}
+function svTabMark(k){
+  var tabs = document.getElementById('svtabs');
+  if (!tabs) return;
+  for (var i = 0; i < tabs.children.length; i++){
+    var on = tabs.children[i].id === 'svtab-' + k;
+    tabs.children[i].style.color = on ? '#f0b445' : '#c9d1d9';
+    tabs.children[i].style.fontWeight = on ? '600' : '400';
+  }
+}
+function svSwitch(k, keys){
+  svTab = k;
+  svContentReset();
+  svTabMark(k);
+  var c = document.getElementById('svcontent');
+  var box = document.createElement('div');
+  box.id = 'svbox';
+  c.appendChild(box);
+  var done = function(err, info){
+    if (err){
+      var er = document.getElementById('sverr');
+      er.textContent = '街景載入失敗：' + (err.message || err);
+      er.hidden = false;
+    } else if (info && info.credit){
+      var cr = document.getElementById('svcredit');
+      cr.textContent = info.credit;
+      cr.hidden = false;
+    }
+  };
+  if (k === 'baidu') svOpenBaidu(box, svCur.lat, svCur.lng, keys.baidu, done);
+  else svOpenMly(box, svCur.lat, svCur.lng, keys.mapillary, done);
+}
+function openStreetView(lat, lng){
+  /* 桌面專屬門控：宿主橋不存在（Android）直接返回 */
+  if (!(window.KmlensHost && typeof KmlensHost.setSvKeys === 'function')) return;
+  var keys = svKeysGet();
+  if (!keys.baidu && !keys.mapillary){
+    STATUS('街景未配置 Key——請在「設置 → 街景服務 Key…」填入');
+    openSvKey();
+    return;
+  }
+  svCur = { lat: lat, lng: lng };
+  document.getElementById('svlat').textContent = '(' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ')';
+  var inCN = lat > 3 && lat < 54 && lng > 72 && lng < 136;
+  var av = [];
+  if (keys.baidu) av.push('baidu');
+  if (keys.mapillary) av.push('mly');
+  /* 排序：中國範圍百度優先，否則 Mapillary 優先 */
+  var pref = inCN ? 'baidu' : 'mly';
+  av.sort(function(x, y){ return (x === pref ? 0 : 1) - (y === pref ? 0 : 1); });
+  var tabs = document.getElementById('svtabs');
+  tabs.innerHTML = '';
+  av.forEach(function(k){
+    var b = document.createElement('button');
+    b.id = 'svtab-' + k;
+    b.textContent = (k === 'baidu' ? '百度全景' : 'Mapillary');
+    b.onclick = function(){ svSwitch(k, keys); };
+    tabs.appendChild(b);
+  });
+  document.getElementById('svmask').hidden = false;
+  svSwitch(av[0], keys);
+}
+function svClose(){
+  document.getElementById('svmask').hidden = true;
+  svContentReset();
+}
+/* 45-3：百度交互全景（JSAPI v4.0：PanoramaService 檢索 500m → Panorama setId）。
+   R76 修：api?v=4.0 loader 用 document.write 注入真包——頁面加載後動態注入的腳本中
+   document.write 被 WebKit 拒絕（parser-denied），真包（getscript，雙命名空間
+   window.BMap = window.BMapGL = 同一對象）根本不載入。改直連 getscript 跳過 loader；
+   readyCheck/調用點兼容 BMap || BMapGL。 */
+function svOpenBaidu(box, lat, lng, ak, done){
+  loadSvScript('https://api.map.baidu.com/getscript?v=4.0&ak=' + encodeURIComponent(ak) + '&services=',
+    function(){ var BM = window.BMap || window.BMapGL; return typeof BM !== 'undefined' && BM && BM.Panorama; },
+    function(err){
+      if (err) { done(err); return; }
+      try {
+        var BM = window.BMap || window.BMapGL;
+        var bd = wgs2bd(lat, lng);
+        var pt = new BM.Point(bd.lng, bd.lat);
+        var svc = new BM.PanoramaService();
+        svc.getPanoramaByLocation(pt, 500, function(data){
+          try {
+            var pid = data && (data.id || data.svid);
+            if (!pid) { done(new Error('500 米內無百度全景覆蓋（或 AK 無全景權限）')); return; }
+            svPano = BM.Panorama('svbox', { navigationControl: true });
+            svPano.setId(pid);
+            done(null, { credit: '百度全景服務' });
+          } catch(e2) { done(e2); }
+        });
+      } catch(e) { done(e); }
+    });
+}
+/* 45-4：Mapillary 交互影像（本地 vendor UMD + Graph API 檢索 ±300m 最近影像） */
+function svOpenMly(box, lat, lng, token, done){
+  loadSvScript('./vendor/mapillary/mapillary.js',
+    function(){ return typeof window.mapillary !== 'undefined' && window.mapillary.Viewer; },
+    function(err){
+      if (err) { done(err); return; }
+      try {
+        if (!document.getElementById('mlycss')){
+          var l = document.createElement('link');
+          l.id = 'mlycss'; l.rel = 'stylesheet'; l.href = './vendor/mapillary/mapillary.css';
+          document.head.appendChild(l);
+        }
+        var dLat = 0.0027, dLng = 0.0033 / Math.max(Math.cos(lat * Math.PI / 180), 0.2);
+        var bbox = (lng - dLng).toFixed(6) + ',' + (lat - dLat).toFixed(6) + ','
+                 + (lng + dLng).toFixed(6) + ',' + (lat + dLat).toFixed(6);
+        var url = 'https://graph.mapillary.com/images?access_token=' + encodeURIComponent(token)
+          + '&bbox=' + bbox + '&fields=id,computed_geometry';
+        fetch(url).then(function(r){ return r.json(); }).then(function(j){
+          try {
+            var best = null, bd2 = Infinity;
+            (j.data || []).forEach(function(im){
+              var g = im.computed_geometry || im.geometry;
+              if (!g || !g.coordinates) return;
+              var dy = g.coordinates[1] - lat;
+              var dx = (g.coordinates[0] - lng) * Math.cos(lat * Math.PI / 180);
+              var d2 = dy * dy + dx * dx;
+              if (d2 < bd2) { bd2 = d2; best = im; }
+            });
+            if (!best) { done(new Error('±300 米內無 Mapillary 影像')); return; }
+            svMly = new window.mapillary.Viewer({ accessToken: token, container: box, imageId: best.id });
+            done(null, { credit: '影像 © Mapillary 貢獻者（CC BY-SA 4.0）' });
+          } catch(e2) { done(e2); }
+        }).catch(function(e){ done(e); });
+      } catch(e) { done(e); }
+    });
+}
+/* 45-5：Key 設置彈框（雙寫 localStorage + 宿主橋） */
+function openSvKey(){
+  var k = svKeysGet();
+  document.getElementById('svbak').value = k.baidu;
+  document.getElementById('svmtk').value = k.mapillary;
+  document.getElementById('svkeyerr').hidden = true;
+  document.getElementById('svkeymask').hidden = false;
+}
+function closeSvKey(){
+  document.getElementById('svkeymask').hidden = true;
+}
+function saveSvKeys(){
+  var obj = { baidu: document.getElementById('svbak').value.trim(),
+              mapillary: document.getElementById('svmtk').value.trim() };
+  try { localStorage.setItem('kmlens_svkeys', JSON.stringify(obj)); } catch(e){}
+  window.__kmlensSvKeys = obj;
+  if (window.KmlensHost && typeof KmlensHost.setSvKeys === 'function')
+    KmlensHost.setSvKeys(JSON.stringify(obj));
+  closeSvKey();
+  STATUS((obj.baidu || obj.mapillary) ? '街景 Key 已保存' : '街景 Key 已清空');
+}
+(function svBoot(){
+  var sx = document.getElementById('svx');
+  if (sx) sx.onclick = svClose;
+  var ks = document.getElementById('svkeysave');
+  if (ks) ks.onclick = saveSvKeys;
+  var kn = document.getElementById('svkeyno');
+  if (kn) kn.onclick = closeSvKey;
+  var sm = document.getElementById('svmask');
+  if (sm) sm.addEventListener('click', function(e){ if (e.target === sm) svClose(); });
+  var km = document.getElementById('svkeymask');
+  if (km) km.addEventListener('click', function(e){ if (e.target === km) closeSvKey(); });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){
+      var a = document.getElementById('svkeymask'), b = document.getElementById('svmask');
+      if (a && !a.hidden) closeSvKey();
+      else if (b && !b.hidden) svClose();
+    }
+  });
+})();
+
+</script>
+</body>""", '45-5')
 
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
@@ -4155,6 +4858,35 @@ if re.search(r'id="year"', t) or re.search(r"\$\('year'\)", t) or re.search(r"<b
     raise SystemExit('R39：#year 文本應已全部移除')
 if re.search(r'id="jump"', t) is None or re.search(r"\$\('jump'\)\.value = year", t) is None:
     raise SystemExit('R39：#jump 跳轉框及其同步更新應保留')
+
+# R67 41：資料全距無視時標全顯——狀態位/條件旁路/退出函數/滑桿回調/預設置位五處必須齊全
+missing41 = [m for m in [r'let timeBypass = false',
+                         r'f\.tb == null \|\| timeBypass',
+                         r'function clearTimeBypass',
+                         r'if \(!opt\.silent\) clearTimeBypass\(\);',
+                         r"clearTimeBypass\(\);\s*/\* 41：用戶拖動退出全顯 \*/",
+                         r"syncing = true;\s*/\* 41：抑制 on\('update'\) 綁定即觸發",
+                         r"inp\.oninput = \(\) => \{ clearTimeBypass\(\); setYear",
+                         r'timeBypass = \(btn\.dataset\.preset === \'data\'\);',
+                         r'timeBypass = true;   /\* 41：初始即全顯（R68 改拍板） \*/',
+                         r"timeBypass \? '（全部顯示）'",
+                         r'f\.tb != null && !timeBypass']
+             if not re.search(m, t)]
+if missing41: raise SystemExit('R67 41 資料全距全顯補丁缺失: ' + ', '.join(missing41))
+
+# R69 42 節：要素常顯名稱標籤（全類型/默認關/持久化）
+missing42lbl = [m for m in [r'id="lblbtn"',
+                            r"localStorage\.getItem\('kmlens_label_v1'\)",
+                            r'function labelNameOf',
+                            r'function labelBind',
+                            r'function applyLabels',
+                            r"labelBind\(fg, nm\);",
+                            r"labelBind\(fg, _nm\);",
+                            r"labelBind\(fg, f\.name\);",
+                            r"className:'kmlbl'",
+                            r"lb\.classList\.toggle\('off', !labelOn\)"]
+              if not re.search(m, t)]
+if missing42lbl: raise SystemExit('R69 42 標題標籤補丁缺失: ' + ', '.join(missing42lbl))
 
 # R42：視窗四至——按鈕/對話框/33 節填充與複製必須齊全
 missing42 = [m for m in [r'id="extbtn"', r'id="extmask"', r'id="extcopyn"', r'id="extcopyc"',
@@ -4272,8 +5004,26 @@ if re.search(r'geocodeTdt\(q\)\.catch\(\(\) => \[\]\)\]\)\);|const rs = await Pr
 for pat in [r'class="spop"', r'data-act="copy"', r'data-act="note"', r'__kmlensSearchCopy',
             r'\.spop \.spc\{', r'popupopen', r'openNoteDlg\(it\.lat, it\.lng\)']:
     if not re.search(pat, t): raise SystemExit('R49 藍點信息框補丁缺失: ' + pat)
-if 'bindTooltip' in t:
-    raise SystemExit('R49：bindTooltip 應已由 bindPopup 替代')
+# R49 斷言精確化（R69）：bindTooltip 僅允許 42 節常顯名稱標籤（kmlbl）使用；
+# 搜索藍點仍為 bindPopup（R49 語義）。全文 finditer('bindTooltip') 會誤配 unbindTooltip
+# 與註釋文本（R69 實證 1/3/2 假報），改為：全文獨立 bind 恰 1 處（labelBind 內）+
+# applyLabels 函數塊內關鍵語句齊全（close 先於 unbind 的 DOM 殘留修法）
+if len(re.findall(r'\bbindTooltip\b', t)) != 1:
+    raise SystemExit('R69：全文獨立 bindTooltip 應恰 1 處（labelBind）')
+m_lab = re.search(r'function applyLabels\(\)\{.*?\n\}', t, re.S)
+if not m_lab: raise SystemExit('R69：applyLabels 定義缺失')
+blk = m_lab.group(0)
+for pat in [r'getTooltip', r'closeTooltip\(\)', r'unbindTooltip\(\)',
+            r'labelBind\(f\.fg, labelNameOf\(f\)\)']:
+    if not re.search(pat, blk): raise SystemExit('R69 applyLabels 缺語句: ' + pat)
+for pat in [r"className:'kmlbl'", r'permanent:true']:
+    if not re.search(pat, t): raise SystemExit('R69 42 標籤參數缺失: ' + pat)
+# R71 44 節：視口內標籤上限（千級 tooltip 合成壓力致拖動丟層）
+for pat in [r'const LABEL_MAX = 120', r'function labelSync\(\)', r"map\.on\('moveend', labelSync\)",
+            r'fg\.isTooltipOpen', r'fg\.openTooltip\(\)', r'fg\.closeTooltip\(\)',
+            r'labelSync\(\);   /\* 44：視口標籤上限同步 \*/',
+            r'labelSync\(\);   /\* 44：開啟後立即收斂到視口上限 \*/']:
+    if not re.search(pat, t): raise SystemExit('R71 44 視口標籤上限補丁缺失: ' + pat)
 # 27 节顶层禁止裸 L 引用（顶层执行时 Leaflet 尚未加载，R24b 教训）
 m27 = re.search(r'/\* ===================== 27\..*?(?=<\/script>)', t, re.S)
 if m27:
@@ -4335,8 +5085,8 @@ if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m30.group(0), re.M) or re.sear
     raise SystemExit('R29：30 節存在頂層 L 引用')
 if t.count('applyNotes();') != 1:
     raise SystemExit('R29：applyNotes 應恰在 mount 內調用 1 處')
-if not re.search(r'mh = 170', t):
-    raise SystemExit('R29：右鍵菜單高度未調整（新增標註行溢出）')
+if not re.search(r'mh = 205', t):
+    raise SystemExit('R29/R73：右鍵菜單高度未調整（標註行+街景行溢出）')
 m29 = re.search(r'/\* ===================== 29\..*?(?=<\/script>)', t, re.S)
 if not m29:
     raise SystemExit('R28：29 節缺失')
@@ -4344,12 +5094,14 @@ if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m29.group(0), re.M) or re.sear
     raise SystemExit('R28：29 節存在頂層 L 引用')
 if not re.search(r"applyFolds\(\);\n  applyNotes\(\);\n  applyEdits\(\);\n  applyDrawn\(\);\n  buildFeatureList\(\);", t) or t.count('applyFolds();') != 1:
     raise SystemExit('R28/R50：applyFolds 應恰在 mount 的 buildTreeUI 後調用 1 處（恢復鏈含 applyEdits/applyDrawn）')
-# R46→R51（3s）：類型過濾收進「篩選」下拉（方案 B）——面板 DOM + checkbox 狀態機 + n/3 徽標
-for pat in [r'id="gfsel"', r'id="gfpanel"', r'id="gfc-poly"', r'id="gfc-line"', r'id="gfc-pt"',
-            r'id="gfall"', r'function gfSync', r'function gfApply', r'const GFK = ']:
-    if not re.search(pat, t): raise SystemExit('R51 3s 篩選下拉補丁缺失: ' + pat)
-if re.search(r'function bindGeomFilter', t) or re.search(r"getElementById\('gfpoly'\)", t):
-    raise SystemExit('R51：舊三按鈕綁定（gfpoly/bindGeomFilter）殘留未清除')
+# R46→R70（43 節）：類型過濾平鋪第二行（面/線/點/全顯/標題，treebar2）——下拉形態已廢除
+for pat in [r'id="treebar2"', r'id="gfpoly"', r'id="gfline"', r'id="gfpt"',
+            r'id="gfall"', r'id="lblbtn"', r'function gfSync', r'function gfApply', r'const GFK = ',
+            r"getElementById\('gfall'\)"]:
+    if not re.search(pat, t): raise SystemExit('R70 43 篩選平鋪補丁缺失: ' + pat)
+for pat in [r'id="gfsel"', r'id="gfpanel"', r'id="gfc-poly"', r'function bindGeomFilter',
+            r'document\.body\.appendChild\(pan\)']:
+    if re.search(pat, t): raise SystemExit('R70：舊下拉形態殘留未清除: ' + pat)
 for pat in [r'var geomFilter = \{ polygon: true, line: true, point: true \}',
             r"geomFilter\[f\.kind\] !== false"]:
     if not re.search(pat, t): raise SystemExit('R46→R51 類型過濾狀態機缺失: ' + pat)
@@ -4358,9 +5110,7 @@ if not re.search(r'31\. 類型過濾', t): raise SystemExit('R46：31 節缺失'
 for pat in [r'id="munitbtn"', r'id="mupanel"', r'<select id="munit" hidden',
             r"sel\.dispatchEvent\(new Event\('change'\)\)", r'muropt', r'mugr']:
     if not re.search(pat, t): raise SystemExit('R51 3s 單位面板補丁缺失: ' + pat)
-# R58（3x）：篩選面板移掛 body（containing block 退化修復）
-if 'document.body.appendChild(pan);' not in t: raise SystemExit('R58 3x 篩選面板移掛 body 缺失')
-if re.search(r'#gfpanel\{position:absolute', t): raise SystemExit('R58：gfpanel 仍為 absolute（3w-2 未生效）')
+# R58（3x）：篩選面板移掛 body（containing block 退化修復）——R70 平鋪化後面板不存在，斷言廢除
 # R59（3y）：folder 描述/來源路徑 tooltip
 for pat in [r'function newNode\(name, parent, desc\)',
             r"newNode\(nm, node, \(K\.txt\(c, 'description'\)",
@@ -4415,6 +5165,26 @@ if "label:'天地图'" not in t or 'tianditu.gov.cn/DataServer' not in t:
 # R13：WKT/年代启发式补丁校验
 for pat in [r'function featTime\(', r'featTime\(p\)', r'tb: ft\.b, te: ft\.e']:
     if not re.search(pat, t): raise SystemExit('R13 featTime 补丁缺失: ' + pat)
+
+# R73（45）：街景服務——provider/轉換/面板/Key 雙寫/桌面橋門控必須齊全
+for pat in [r'function wgs2bd\(', r'function openStreetView\(', r'function svOpenBaidu\(',
+            r'function svOpenMly\(', r'function loadSvScript\(', r'function svKeysGet\(',
+            r'function openSvKey\(', r"KmlensHost\.setSvKeys",
+            r"typeof KmlensHost\.setSvKeys === 'function'",
+            r'id="svmask"', r'id="svkeymask"', r"id = 'svtab-'",
+            # R76：百度 getscript 直連（api loader 的 document.write 被 WebKit 拒）+ 鏡像同步
+            r'api\.map\.baidu\.com/getscript\?v=4\.0', r"BM\.Panorama\('svbox'", r'window\.BMap \|\| window\.BMapGL',
+            r'__kmlensProxy = \{ on: on', r'window\.__kmlensDecorated = !window\.__kmlensDecorated',
+            # R77：無邊框模式 ✓ 語義——__kmlensDecorated 存 decorated（true=常規窗口），標籤是「無邊框模式」故顯勾須取反
+            r"無邊框模式' \+ \(host\.getDecorated && !host\.getDecorated\(\)",
+            r'graph\.mapillary\.com/images',
+            # R75：持久化修復斷言——svKeysGet 空注入必回退 localStorage；openProxy 直收對象
+            r'注入鍵雙空（未配置）時必須回退 localStorage', r"typeof raw === 'object'", r'getProxy 返回的是對象',
+            r'\./vendor/mapillary/mapillary\.js', r'45\. 街景服務',
+            r"'街景…'", r'kmlens_svkeys']:
+    if not re.search(pat, t): raise SystemExit('R73 45 節街景補丁缺失: ' + pat)
+if not re.search(r"function openStreetView\(lat, lng\)\{\s*\n\s*/\* 桌面專屬門控", t):
+    raise SystemExit('R73：openStreetView 缺桌面專屬門控（Android 無橋必須零副作用）')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

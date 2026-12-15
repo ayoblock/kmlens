@@ -4391,11 +4391,14 @@ rep("""  lb.classList.toggle('off', !labelOn);
     labelSync();   /* 44：開啟後立即收斂到視口上限 */
   });""", '44-3')
 
-# ===== R73：街景服務（45 節，桌面專屬——Android 無 setSvKeys 橋，入口不註冊）=====
-# Provider 抽象：baidu = JSAPI v4.0 交互全景（BD-09，wgs2bd 內置轉換，getPanoramaByLocation 檢索 500m，Panorama 工廠調用傳容器 id）；
+# ===== R73→R80：街景服務（45 節，桌面專屬——Android 無 setSvKeys 橋，入口不註冊）=====
+# R80：百度街景整體移除（R79 拍板）；新增 Google 街景——免 Key，maps/embed?pb iframe
+#（官方「分享→嵌入地圖」產品，Google 用內部 key 加載 init_embed.js 渲染；空 pano id + 坐標
+# 吸附最近全景，WGS84 直傳免轉換；跨域 iframe 無法探知載入成敗，svcredit 承載提示）。
+# Provider 抽象：google = iframe 免 Key（WGS84）；
 # mapillary = mapillary-js v4 UMD（本地 vendor 資產，WebGL）+ Graph API 檢索最近影像（WGS84）。
-# Key 雙寫 localStorage kmlens_svkeys（同窗即時）與 KmlensHost.setSvKeys（settings.json 跨重啟），
-# 宿主啟動注入 __kmlensSvKeys；無 Key 時右鍵入口打開 Key 設置彈框。
+# Mapillary Token 雙寫 localStorage kmlens_svkeys（同窗即時）與 KmlensHost.setSvKeys（settings.json 跨重啟），
+# 宿主啟動注入 __kmlensSvKeys；右鍵兩行入口：Mapillary 街景（無 Token 先彈 Key 設置）與 Google 街景（免 Key 直開）。
 # 45-1) CSS：街景面板（大模態，交互全景需要大畫幅）與 Key 設置彈框
 rep("""  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
 """  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
@@ -4424,6 +4427,14 @@ rep("""  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
   #sverr[hidden]{display:none}
   #svcredit{position:absolute;left:14px;bottom:10px;margin:0;font-size:11px;color:#8b949e;z-index:5}
   #svcredit[hidden]{display:none}
+  /* 45（R80）：面板底部工具行——跳轉網頁版（Maps URLs API 免 Key 直開瀏覽器街景） */
+  /* 45（R80）：標題欄中部「跳轉網頁版」——Maps URLs API 免 Key 直開瀏覽器街景（膠囊 ghost 樣式） */
+  #svmid{flex:1;display:flex;justify-content:center;min-width:0}
+  #svjump{background:rgba(240,180,69,.08);color:#c9d1d9;font-weight:600;
+    border:1px solid #30363d;border-radius:999px;padding:5px 16px;font-size:12px;cursor:pointer;
+    font-family:inherit;white-space:nowrap}
+  #svjump:hover{border-color:#f0b445;color:#f0b445;background:rgba(240,180,69,.16)}
+  #svtabs{flex:none;display:flex;gap:6px}
   #svkeymask{position:fixed;inset:0;z-index:10100;display:flex;align-items:center;justify-content:center;
     background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
   #svkeymask[hidden]{display:none}
@@ -4453,6 +4464,7 @@ rep("""<div id="proxymask" hidden>
   <div id="svdlg" role="dialog" aria-modal="true" aria-labelledby="svttl">
     <div id="svhead">
       <h3 id="svttl">街景 <span id="svlat"></span></h3>
+      <div id="svmid"><button id="svjump" type="button" title="在系統瀏覽器打開此坐標的 Google 街景網頁版">跳轉網頁版</button></div>
       <div id="svtabs"></div>
       <button id="svx" title="關閉街景">✕</button>
     </div>
@@ -4467,10 +4479,8 @@ rep("""<div id="proxymask" hidden>
 <div id="svkeymask" hidden>
   <div id="svkeydlg" role="dialog" aria-modal="true" aria-labelledby="svkeyttl">
     <h3 id="svkeyttl">街景服務 Key</h3>
-    <p class="svhint">百度：百度地圖開放平台 (lbs.baidu.com) 註冊應用取得 AK，需開通全景權限。
-Mapillary：mapillary.com 開發者頁註冊應用取得 Access Token。
-Key 僅存本機 settings.json，請求直連服務方；無覆蓋或無權限時面板內提示。</p>
-    <input id="svbak" type="text" placeholder="百度地圖 AK（留空停用）" autocomplete="off" spellcheck="false">
+    <p class="svhint">Mapillary：mapillary.com 開發者頁註冊應用取得 Access Token。
+Google 街景免 Key 直連。Token 僅存本機 settings.json，請求直連服務方；無覆蓋或無權限時面板內提示。</p>
     <input id="svmtk" type="text" placeholder="Mapillary Access Token（留空停用）" autocomplete="off" spellcheck="false">
     <p id="svkeyerr" hidden></p>
     <div class="btnrow">
@@ -4499,22 +4509,25 @@ rep("""  noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openN
   mask.addEventListener('click', closeCoordMenu);""",
 """  noteRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openNoteDlg(lat, lng); };
   menu.appendChild(noteRow);
-  /* 45（R73）：街景入口（桌面專屬——宿主橋存在才註冊） */
+  /* 45（R80）：街景入口兩行——Mapillary 街景 / Google 街景（桌面專屬——宿主橋存在才註冊） */
   if (window.KmlensHost && typeof KmlensHost.setSvKeys === 'function'){
-    var svRow = document.createElement('button');
-    svRow.textContent = '街景…';
-    svRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#8ec2f2;'+
-      'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
-    svRow.onmouseenter = () => { svRow.style.background = '#21262d'; svRow.style.color = '#fff'; };
-    svRow.onmouseleave = () => { svRow.style.background = 'none'; svRow.style.color = '#8ec2f2'; };
-    svRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openStreetView(lat, lng); };
-    menu.appendChild(svRow);
+    ['Mapillary 街景|mly', 'Google 街景|google'].forEach(function(item){
+      var parts = item.split('|');
+      var svRow = document.createElement('button');
+      svRow.textContent = parts[0];
+      svRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#8ec2f2;'+
+        'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+      svRow.onmouseenter = () => { svRow.style.background = '#21262d'; svRow.style.color = '#fff'; };
+      svRow.onmouseleave = () => { svRow.style.background = 'none'; svRow.style.color = '#8ec2f2'; };
+      svRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); openStreetView(lat, lng, parts[1]); };
+      menu.appendChild(svRow);
+    });
   }
   mask.addEventListener('click', closeCoordMenu);""", '45-4')
 
-# 45-4b) 菜單高度估計補一行（R29 加標註行 130→170，本輪再加街景行）
+# 45-4b) 菜單高度估計補行（R29 標註行 130→170，R73 街景行 170→205，R80 街景兩行 205→240，鏈上直接 170→240）
 rep("  const mw = 220, mh = 170;",
-    "  const mw = 220, mh = 205;", '45-4b')
+    "  const mw = 220, mh = 240;", '45-4b')
 
 # 45-5) 45 節主 JS（轉換/loader/provider/面板/Key 彈框；錨 40a-2 尾）
 rep("""  ro.observe(m);
@@ -4525,48 +4538,18 @@ rep("""  ro.observe(m);
 """  ro.observe(m);
 })();
 
-/* ===================== 45. 街景服務（R73，桌面專屬） ===================== */
-/* Provider 抽象：baidu（JSAPI v4.0 交互全景，BD-09）+ mapillary（mapillary-js v4 本地資產，WGS84）。
-   Key 由宿主注入 __kmlensSvKeys（settings.json 跨重啟），設置菜單與右鍵入口均按橋存在性門控；
+/* ===================== 45. 街景服務（R73→R80，桌面專屬） ===================== */
+/* R80：百度移除，Google 街景免 Key iframe（maps/embed?pb 空pano 坐標吸附）+ Mapillary。
+   Mapillary Token 由宿主注入 __kmlensSvKeys（settings.json 跨重啟），設置菜單與右鍵入口均按橋存在性門控；
    保存雙寫 localStorage（kmlens_svkeys）與 KmlensHost.setSvKeys。 */
 function svKeysGet(){
-  /* R75 修：注入鍵雙空（未配置）時必須回退 localStorage——空對象 truthy 會遮蔽本地持久值 */
+  /* R75 修保留：注入鍵為空（未配置）時必須回退 localStorage——空對象 truthy 會遮蔽本地持久值 */
   try {
     var lk = JSON.parse(localStorage.getItem('kmlens_svkeys') || '{}') || {};
-    var ib = (window.__kmlensSvKeys && typeof window.__kmlensSvKeys === 'object') ? (window.__kmlensSvKeys.baidu || '') : '';
     var im = (window.__kmlensSvKeys && typeof window.__kmlensSvKeys === 'object') ? (window.__kmlensSvKeys.mapillary || '') : '';
-    if (ib || im) return { baidu: ib, mapillary: im };
-    return { baidu: lk.baidu || '', mapillary: lk.mapillary || '' };
-  } catch(e){ return { baidu: '', mapillary: '' }; }
-}
-/* 45-1：WGS84 → BD-09（GCJ02 中間步驟，標準公開算法；百度 JSAPI 坐標系） */
-var SV_PI = Math.PI;
-function wgs2bd(lat, lng){
-  function tfLat(x, y){
-    var r = -100.0 + 2.0*x + 3.0*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
-    r += (20.0*Math.sin(6.0*x*SV_PI) + 20.0*Math.sin(2.0*x*SV_PI)) * 2.0/3.0;
-    r += (20.0*Math.sin(y*SV_PI) + 40.0*Math.sin(y/3.0*SV_PI)) * 2.0/3.0;
-    r += (160.0*Math.sin(y/12.0*SV_PI) + 320.0*Math.sin(y*SV_PI/30.0)) * 2.0/3.0;
-    return r;
-  }
-  function tfLon(x, y){
-    var r = 300.0 + x + 2.0*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
-    r += (20.0*Math.sin(6.0*x*SV_PI) + 20.0*Math.sin(2.0*x*SV_PI)) * 2.0/3.0;
-    r += (20.0*Math.sin(x*SV_PI) + 40.0*Math.sin(x/3.0*SV_PI)) * 2.0/3.0;
-    r += (150.0*Math.sin(x/12.0*SV_PI) + 300.0*Math.sin(x/30.0*SV_PI)) * 2.0/3.0;
-    return r;
-  }
-  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return { lat: lat, lng: lng };
-  var a = 6378245.0, ee = 0.00669342162296594300;
-  var dLat = tfLat(lng - 105.0, lat - 105.0), dLon = tfLon(lng - 105.0, lat - 105.0);
-  var rad = lat / 180.0 * SV_PI, magic = 1 - ee * Math.pow(Math.sin(rad), 2);
-  var sq = Math.sqrt(magic);
-  dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sq) * SV_PI);
-  dLon = (dLon * 180.0) / (a / sq * Math.cos(rad) * SV_PI);
-  var gLat = lat + dLat, gLon = lng + dLon;
-  var z = Math.sqrt(gLon*gLon + gLat*gLat) - 0.00002 * Math.sin(gLat * SV_PI * 3000.0 / 180.0);
-  var th = Math.atan2(gLat, gLon) + 0.000003 * Math.cos(gLon * SV_PI * 3000.0 / 180.0);
-  return { lat: z * Math.sin(th) + 0.006, lng: z * Math.cos(th) + 0.0065 };
+    if (im) return { mapillary: im };
+    return { mapillary: lk.mapillary || '' };
+  } catch(e){ return { mapillary: '' }; }
 }
 /* 45-2：腳本惰性載入器——readyCheck 命中（全局已存在，探针樁亦走此路）則零網絡直返 */
 function loadSvScript(src, readyCheck, cb){
@@ -4579,12 +4562,12 @@ function loadSvScript(src, readyCheck, cb){
   s.src = src;
   document.head.appendChild(s);
 }
-var svCur = null, svPano = null, svMly = null, svTab = null;
+var svCur = null, svMly = null, svTab = null;
 function svContentReset(){
   var c = document.getElementById('svcontent');
   if (c) c.innerHTML = '';
   try { if (svMly && typeof svMly.remove === 'function') svMly.remove(); } catch(e){}
-  svMly = null; svPano = null;
+  svMly = null;
   var er = document.getElementById('sverr');
   if (er) er.hidden = true;
   var cr = document.getElementById('svcredit');
@@ -4618,33 +4601,29 @@ function svSwitch(k, keys){
       cr.hidden = false;
     }
   };
-  if (k === 'baidu') svOpenBaidu(box, svCur.lat, svCur.lng, keys.baidu, done);
+  if (k === 'google') svOpenGoogle(box, svCur.lat, svCur.lng, done);
   else svOpenMly(box, svCur.lat, svCur.lng, keys.mapillary, done);
 }
-function openStreetView(lat, lng){
+function openStreetView(lat, lng, pre){
   /* 桌面專屬門控：宿主橋不存在（Android）直接返回 */
   if (!(window.KmlensHost && typeof KmlensHost.setSvKeys === 'function')) return;
   var keys = svKeysGet();
-  if (!keys.baidu && !keys.mapillary){
-    STATUS('街景未配置 Key——請在「設置 → 街景服務 Key…」填入');
+  if (pre === 'mly' && !keys.mapillary){
+    STATUS('Mapillary 未配置 Token——請在「設置 → 街景服務 Key…」填入');
     openSvKey();
     return;
   }
   svCur = { lat: lat, lng: lng };
   document.getElementById('svlat').textContent = '(' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ')';
-  var inCN = lat > 3 && lat < 54 && lng > 72 && lng < 136;
-  var av = [];
-  if (keys.baidu) av.push('baidu');
-  if (keys.mapillary) av.push('mly');
-  /* 排序：中國範圍百度優先，否則 Mapillary 優先 */
-  var pref = inCN ? 'baidu' : 'mly';
-  av.sort(function(x, y){ return (x === pref ? 0 : 1) - (y === pref ? 0 : 1); });
+  /* R80：tab 序 = 入口 provider 優先；Mapillary 無 Token 時不出 tab */
+  var av = pre === 'mly' ? ['mly', 'google'] : ['google', 'mly'];
+  if (!keys.mapillary) av = ['google'];
   var tabs = document.getElementById('svtabs');
   tabs.innerHTML = '';
   av.forEach(function(k){
     var b = document.createElement('button');
     b.id = 'svtab-' + k;
-    b.textContent = (k === 'baidu' ? '百度全景' : 'Mapillary');
+    b.textContent = (k === 'mly' ? 'Mapillary' : 'Google 街景');
     b.onclick = function(){ svSwitch(k, keys); };
     tabs.appendChild(b);
   });
@@ -4655,32 +4634,21 @@ function svClose(){
   document.getElementById('svmask').hidden = true;
   svContentReset();
 }
-/* 45-3：百度交互全景（JSAPI v4.0：PanoramaService 檢索 500m → Panorama setId）。
-   R76 修：api?v=4.0 loader 用 document.write 注入真包——頁面加載後動態注入的腳本中
-   document.write 被 WebKit 拒絕（parser-denied），真包（getscript，雙命名空間
-   window.BMap = window.BMapGL = 同一對象）根本不載入。改直連 getscript 跳過 loader；
-   readyCheck/調用點兼容 BMap || BMapGL。 */
-function svOpenBaidu(box, lat, lng, ak, done){
-  loadSvScript('https://api.map.baidu.com/getscript?v=4.0&ak=' + encodeURIComponent(ak) + '&services=',
-    function(){ var BM = window.BMap || window.BMapGL; return typeof BM !== 'undefined' && BM && BM.Panorama; },
-    function(err){
-      if (err) { done(err); return; }
-      try {
-        var BM = window.BMap || window.BMapGL;
-        var bd = wgs2bd(lat, lng);
-        var pt = new BM.Point(bd.lng, bd.lat);
-        var svc = new BM.PanoramaService();
-        svc.getPanoramaByLocation(pt, 500, function(data){
-          try {
-            var pid = data && (data.id || data.svid);
-            if (!pid) { done(new Error('500 米內無百度全景覆蓋（或 AK 無全景權限）')); return; }
-            svPano = BM.Panorama('svbox', { navigationControl: true });
-            svPano.setId(pid);
-            done(null, { credit: '百度全景服務' });
-          } catch(e2) { done(e2); }
-        });
-      } catch(e) { done(e); }
-    });
+/* 45-3：Google 街景（R80：免 Key iframe——官方「分享→嵌入地圖」maps/embed?pb 產品，
+   Google 以內部 key 加載 init_embed.js 渲染，空 pano id + 坐標 → 吸附最近全景，WGS84 直傳免轉換。
+   跨域 iframe 無法探知載入成敗：本處不做任何成敗推斷（R77 教訓：布爾語義務必核對方向，
+   不報虛假成功/失敗），svcredit 承載「無畫面」提示文案。 */
+function svOpenGoogle(box, lat, lng, done){
+  try {
+    var f = document.createElement('iframe');
+    f.style.cssText = 'width:100%;height:100%;border:0;display:block';
+    f.setAttribute('allowfullscreen', '');
+    f.src = 'https://www.google.com/maps/embed?pb=!1m0!4v' + Date.now()
+      + '!6m8!1m7!1s!2m2!1d' + lat.toFixed(6) + '!2d' + lng.toFixed(6)
+      + '!3f0!4f0!5f0.7820865974627469';
+    box.appendChild(f);
+    done(null, { credit: 'Google 街景 · 若長時間無畫面 = 該點無覆蓋或網絡不可達' });
+  } catch(e) { done(e); }
 }
 /* 45-4：Mapillary 交互影像（本地 vendor UMD + Graph API 檢索 ±300m 最近影像） */
 function svOpenMly(box, lat, lng, token, done){
@@ -4720,9 +4688,7 @@ function svOpenMly(box, lat, lng, token, done){
 }
 /* 45-5：Key 設置彈框（雙寫 localStorage + 宿主橋） */
 function openSvKey(){
-  var k = svKeysGet();
-  document.getElementById('svbak').value = k.baidu;
-  document.getElementById('svmtk').value = k.mapillary;
+  document.getElementById('svmtk').value = svKeysGet().mapillary;
   document.getElementById('svkeyerr').hidden = true;
   document.getElementById('svkeymask').hidden = false;
 }
@@ -4730,18 +4696,29 @@ function closeSvKey(){
   document.getElementById('svkeymask').hidden = true;
 }
 function saveSvKeys(){
-  var obj = { baidu: document.getElementById('svbak').value.trim(),
-              mapillary: document.getElementById('svmtk').value.trim() };
+  var obj = { mapillary: document.getElementById('svmtk').value.trim() };
   try { localStorage.setItem('kmlens_svkeys', JSON.stringify(obj)); } catch(e){}
   window.__kmlensSvKeys = obj;
   if (window.KmlensHost && typeof KmlensHost.setSvKeys === 'function')
     KmlensHost.setSvKeys(JSON.stringify(obj));
   closeSvKey();
-  STATUS((obj.baidu || obj.mapillary) ? '街景 Key 已保存' : '街景 Key 已清空');
+  STATUS(obj.mapillary ? '街景 Key 已保存' : '街景 Key 已清空');
+}
+/* 45-6：跳轉網頁版（R80：Maps URLs API 免 Key——pano 模式按坐標吸附街景，系統默認瀏覽器打開） */
+function svJumpWeb(){
+  if (!(window.KmlensHost && typeof KmlensHost.openExternal === 'function')){
+    STATUS('跳轉網頁版需桌面版宿主支持');
+    return;
+  }
+  if (!svCur) return;
+  KmlensHost.openExternal('https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='
+    + svCur.lat.toFixed(6) + ',' + svCur.lng.toFixed(6));
 }
 (function svBoot(){
   var sx = document.getElementById('svx');
   if (sx) sx.onclick = svClose;
+  var jb = document.getElementById('svjump');
+  if (jb) jb.onclick = svJumpWeb;
   var ks = document.getElementById('svkeysave');
   if (ks) ks.onclick = saveSvKeys;
   var kn = document.getElementById('svkeyno');
@@ -5085,8 +5062,8 @@ if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m30.group(0), re.M) or re.sear
     raise SystemExit('R29：30 節存在頂層 L 引用')
 if t.count('applyNotes();') != 1:
     raise SystemExit('R29：applyNotes 應恰在 mount 內調用 1 處')
-if not re.search(r'mh = 205', t):
-    raise SystemExit('R29/R73：右鍵菜單高度未調整（標註行+街景行溢出）')
+if not re.search(r'mh = 240', t):
+    raise SystemExit('R29/R73/R80：右鍵菜單高度未調整（標註行+街景兩行溢出）')
 m29 = re.search(r'/\* ===================== 29\..*?(?=<\/script>)', t, re.S)
 if not m29:
     raise SystemExit('R28：29 節缺失')
@@ -5167,24 +5144,31 @@ for pat in [r'function featTime\(', r'featTime\(p\)', r'tb: ft\.b, te: ft\.e']:
     if not re.search(pat, t): raise SystemExit('R13 featTime 补丁缺失: ' + pat)
 
 # R73（45）：街景服務——provider/轉換/面板/Key 雙寫/桌面橋門控必須齊全
-for pat in [r'function wgs2bd\(', r'function openStreetView\(', r'function svOpenBaidu\(',
+for pat in [r'function openStreetView\(', r'function svOpenGoogle\(',
             r'function svOpenMly\(', r'function loadSvScript\(', r'function svKeysGet\(',
             r'function openSvKey\(', r"KmlensHost\.setSvKeys",
             r"typeof KmlensHost\.setSvKeys === 'function'",
             r'id="svmask"', r'id="svkeymask"', r"id = 'svtab-'",
-            # R76：百度 getscript 直連（api loader 的 document.write 被 WebKit 拒）+ 鏡像同步
-            r'api\.map\.baidu\.com/getscript\?v=4\.0', r"BM\.Panorama\('svbox'", r'window\.BMap \|\| window\.BMapGL',
+            # R80：Google 免 Key iframe（官方 maps/embed?pb 產品，空 pano id 坐標吸附）
+            r'google\.com/maps/embed\?pb=', r'!6m8!1m7!1s!2m2!1d', r"createElement\('iframe'\)",
             r'__kmlensProxy = \{ on: on', r'window\.__kmlensDecorated = !window\.__kmlensDecorated',
             # R77：無邊框模式 ✓ 語義——__kmlensDecorated 存 decorated（true=常規窗口），標籤是「無邊框模式」故顯勾須取反
             r"無邊框模式' \+ \(host\.getDecorated && !host\.getDecorated\(\)",
             r'graph\.mapillary\.com/images',
-            # R75：持久化修復斷言——svKeysGet 空注入必回退 localStorage；openProxy 直收對象
-            r'注入鍵雙空（未配置）時必須回退 localStorage', r"typeof raw === 'object'", r'getProxy 返回的是對象',
+            # R75：持久化修復斷言保留——openProxy 直收對象；svKeysGet 回退 localStorage（鍵縮為 mapillary）
+            r"typeof raw === 'object'", r'getProxy 返回的是對象', r'回退 localStorage',
             r'\./vendor/mapillary/mapillary\.js', r'45\. 街景服務',
-            r"'街景…'", r'kmlens_svkeys']:
-    if not re.search(pat, t): raise SystemExit('R73 45 節街景補丁缺失: ' + pat)
-if not re.search(r"function openStreetView\(lat, lng\)\{\s*\n\s*/\* 桌面專屬門控", t):
+            r'Mapillary 街景', r"'Google 街景'", r"kmlens_svkeys",
+            r"pre === 'mly' && !keys\.mapillary",
+            # R80：跳轉網頁版按鈕 + openExternal 橋（僅 http/https，Maps URLs API pano 模式）
+            r'id="svjump"', r'function svJumpWeb\(', r'map_action=pano&viewpoint=', r'openExternal']:
+    if not re.search(pat, t): raise SystemExit('R80 45 節街景補丁缺失: ' + pat)
+if not re.search(r"function openStreetView\(lat, lng, pre\)\{\s*\n\s*/\* 桌面專屬門控", t):
     raise SystemExit('R73：openStreetView 缺桌面專屬門控（Android 無橋必須零副作用）')
+# R80：百度街景整體移除——內核產物不得殘留 svOpenBaidu/wgs2bd/inCN/BMap/getscript 任何痕跡
+if re.search(r'api\.map\.baidu\.com', t) or 'wgs2bd' in t or 'BMap' in t \
+        or re.search(r'svOpenBaidu|inCN|svPano|svbak', t):
+    raise SystemExit('R80：百度街景殘留（svOpenBaidu/wgs2bd/inCN/BMap/getscript/svPano/svbak）')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

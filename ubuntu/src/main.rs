@@ -739,10 +739,16 @@ fn make_window(app: &gtk::Application) -> u64 {
             })();".to_string());
     }
 
-    // KMLENS_SV=1：R73 45 節「街景服務」探针——樁模式零真實網絡（BMap/mapillary/fetch 全部打樁）。
-    // 鏈路：s0 右鍵菜單註冊（橋門控）→ s1 開面板（百度 tab 優先，BD-09 轉換偏移+Panorama 樁建構）
-    // → s2 切 Mapillary tab（stub fetch 命中最近影像）→ s3 關閉/重開（生命周期四態）→ s4 無 Key 降級（Key 彈框）。
-    if std::env::var("KMLENS_SV").as_deref() == Ok("1") {
+    // KMLENS_SV=1：R80 45 節「街景服務」探针——樁模式零真實網絡（mapillary/fetch 樁；Google 免 Key 為真 iframe，
+    // 斷言 src 屬性字符串而非網絡載入）。鏈路：s0 右鍵菜單兩行註冊（橋門控）
+    // → s1 Google 入口開面板（tab 序 google 優先 + iframe src 含 maps/embed?pb + credit 提示在位）
+    // → s2 切 Mapillary tab（stub fetch 命中最近影像）→ s3 關閉/重開（mly 入口 tab 序）
+    // → s4 無 Token 降級（Mapillary 入口彈 Key 彈框）。
+    if std::env::var("KMLENS_SV").as_deref() == Ok("1") || std::env::var("KMLENS_SV").as_deref() == Ok("2") {
+        // KMLENS_SV=2：視覺驗證模式（配 KMLENS_SHOT）——只開 Google tab 到 s1b 即保持彈窗開啟
+        if std::env::var("KMLENS_SV").as_deref() == Ok("2") {
+            push_js("window.__kmlensSvKeep = true;".to_string());
+        }
         push_js("\
             window.__kmlensSvLog = []; \
             (function w(){ \
@@ -752,25 +758,18 @@ fn make_window(app: &gtk::Application) -> u64 {
                 function gv(id){ return document.getElementById(id); } \
                 function step(fn, ms){ setTimeout(fn, ms || 420); } \
                 try { \
-                  /* s0：右鍵菜單街景行（桌面橋門控存在） */ \
+                  /* s0：右鍵菜單街景兩行（桌面橋門控存在） */ \
                   openCoordMenu(22.5469, 114.0546, 120, 120); \
                   var rows = coordMenu ? Array.prototype.map.call(coordMenu.querySelectorAll('button'), function(b){ return b.textContent; }) : []; \
-                  log.push('s0:menu' + (coordMenu ? 1 : 0) + ':rows' + rows.length + ':sv' + (rows.indexOf('街景…') > -1 ? 1 : 0)); \
+                  log.push('s0:menu' + (coordMenu ? 1 : 0) + ':rows' + rows.length \
+                    + ':gmly' + (rows.indexOf('Mapillary 街景') > -1 ? 1 : 0) \
+                    + ':gg' + (rows.indexOf('Google 街景') > -1 ? 1 : 0)); \
                   if (coordMenu) closeCoordMenu(); \
                   step(function(){ \
-                    /* 樁：鍵 + BMap + mapillary + graph fetch（鍵值全假） */ \
-                    window.__kmlensSvKeys = { baidu: 'TESTAK', mapillary: 'TESTTOK' }; \
-                    /* 探针衛生（R75）：localStorage 快照/恢復——樁鍵不得污染用戶真實 origin */ \
+                    /* 樁：Token + mapillary Viewer + graph fetch（鍵值全假；Google 免 Key 真 iframe 無需樁） */ \
+                    window.__kmlensSvKeys = { mapillary: 'TESTTOK' }; \
                     try { window.__kmlensSvLsBak = localStorage.getItem('kmlens_svkeys'); } catch(e){} \
                     try { localStorage.setItem('kmlens_svkeys', JSON.stringify(window.__kmlensSvKeys)); } catch(e){} \
-                    window.BMap = { \
-                      Point: function(lng, lat){ this.lng = lng; this.lat = lat; }, \
-                      PanoramaService: function(){ \
-                        this.getPanoramaByLocation = function(pt, r, cb){ window.__kmlensSvSvc = { lng: pt.lng, lat: pt.lat, r: r }; cb({ id: 'fakepano1' }); }; }, \
-                      Panorama: function(container, opts){ \
-                        window.__kmlensSvPanoCtor = typeof container === 'string' ? container : (container && container.id || 'NA'); \
-                        return { setId: function(id){ window.__kmlensSvPanoId = id; }, \
-                          setPov: function(){}, setPosition: function(){} }; } }; \
                     window.mapillary = { Viewer: function(opts){ \
                       window.__kmlensSvMly = { imageId: opts.imageId || null, token: !!opts.accessToken }; \
                       this.remove = function(){}; this.on = function(){}; } }; \
@@ -782,18 +781,21 @@ fn make_window(app: &gtk::Application) -> u64 {
                           { id: 'mlyimg2', computed_geometry: { coordinates: [114.0701, 22.5601] } } ] }); } }); } \
                       return realFetch.apply(this, arguments); }; \
                     window.__kmlensSvFetchRestore = function(){ window.fetch = realFetch; }; \
-                    /* s1：開面板——inCN 百度 tab 優先 */ \
-                    openStreetView(22.5469, 114.0546); \
+                    /* s1：Google 入口開面板——tab 序 google 優先 + 免 Key iframe 直建 */ \
+                    openStreetView(22.5469, 114.0546, 'google'); \
                     var mk = gv('svmask'); \
-                    var svc = (window.__kmlensSvSvc && typeof window.__kmlensSvSvc === 'object') ? window.__kmlensSvSvc : {}; \
-                    var dLng = svc.lng != null ? (svc.lng - 114.0546) : null; \
-                    var dLat = svc.lat != null ? (svc.lat - 22.5469) : null; \
-                    var cvOk = dLng != null && dLat != null && Math.abs(dLng) > 0.0005 && Math.abs(dLng) < 0.03 && Math.abs(dLat) > 0.0005 && Math.abs(dLat) < 0.03; \
+                    var tg = gv('svtab-google'); \
+                    var gf = gv('svcontent') ? gv('svcontent').querySelector('iframe') : null; \
                     log.push('s1:mask' + (mk && !mk.hidden ? 1 : 0) + ':tabs' + (gv('svtabs') ? gv('svtabs').children.length : -1) \
-                      + ':svc' + (svc.lng != null ? 1 : 0) + ':cv' + (cvOk ? 1 : 0) \
-                      + ':r' + (svc.r != null ? svc.r : 'NA') \
-                      + ':pano' + (window.__kmlensSvPanoId || 'NA') \
-                      + ':ctor' + (window.__kmlensSvPanoCtor || 'NA')); \
+                      + ':gfirst' + (gv('svtabs') && gv('svtabs').children[0] === tg ? 1 : 0) \
+                      + ':ifr' + (gf ? (String(gf.src).indexOf('google.com/maps/embed?pb=') > -1 ? 2 : 1) : 0) \
+                      + ':credit' + (function(){ var cr = gv('svcredit'); return cr && !cr.hidden ? 1 : 0; })()); \
+                    /* s1b：跳轉網頁版按鈕——樁 openExternal 攔截 URL（不真開瀏覽器），驗 pano 坐標拼接 */ \
+                    var jb = gv('svjump'); \
+                    if (window.KmlensHost) KmlensHost.openExternal = function(u){ window.__kmlensSvJump = u; }; \
+                    if (jb) jb.click(); \
+                    log.push('s1b:jump' + (String(window.__kmlensSvJump || '').indexOf('google.com/maps/@?api=1&map_action=pano&viewpoint=22.546900,114.054600') > -1 ? 2 : (jb ? 1 : 0))); \
+                    if (window.__kmlensSvKeep) { window.__kmlensSvReady = true; return; } \
                     /* s2：切 Mapillary tab（stub fetch 命中最近影像 mlyimg1） */ \
                     var tm = gv('svtab-mly'); if (tm) tm.click(); \
                     step(function(){ \
@@ -801,25 +803,26 @@ fn make_window(app: &gtk::Application) -> u64 {
                       var er = gv('sverr'); \
                       log.push('s2:mly' + (mo.imageId || 'NA') + ':token' + (mo.token ? 1 : 0) \
                         + ':err' + (er && !er.hidden ? er.textContent.slice(0, 40) : 'none')); \
-                      /* s3：關閉 → 重開 */ \
+                      /* s3：關閉 → mly 入口重開（tab 序 mly 優先） */ \
                       var sx = gv('svx'); if (sx) sx.click(); \
                       step(function(){ \
                         var closed = mk ? mk.hidden : 'nomask'; \
-                        openStreetView(22.5469, 114.0546); \
+                        openStreetView(22.5469, 114.0546, 'mly'); \
                         step(function(){ \
                           var reopened = mk ? !mk.hidden : false; \
-                          /* s4：無 Key 降級——清鍵重開應彈 Key 設置彈框 */ \
-                          window.__kmlensSvKeys = { baidu: '', mapillary: '' }; \
+                          var mfirst = (gv('svtabs') && gv('svtabs').children[0] && gv('svtabs').children[0].id === 'svtab-mly') ? 1 : 0; \
+                          /* s4：無 Token 降級——清鍵後 mly 入口應彈 Key 設置彈框 */ \
+                          window.__kmlensSvKeys = { mapillary: '' }; \
                           try { localStorage.removeItem('kmlens_svkeys'); } catch(e){} \
                           if (typeof svClose === 'function') svClose(); \
-                          openStreetView(22.5469, 114.0546); \
+                          openStreetView(22.5469, 114.0546, 'mly'); \
                           step(function(){ \
                             var km = gv('svkeymask'); \
-                            log.push('s3:close' + closed + ':reopen' + (reopened ? 1 : 0) \
+                            log.push('s3:close' + closed + ':reopen' + (reopened ? 1 : 0) + ':mfirst' + mfirst \
                               + ':nokey' + (km && !km.hidden ? 1 : 0)); \
                             if (window.__kmlensSvFetchRestore) window.__kmlensSvFetchRestore(); \
                             try { if (window.__kmlensSvLsBak === null) localStorage.removeItem('kmlens_svkeys'); else localStorage.setItem('kmlens_svkeys', window.__kmlensSvLsBak); } catch(e){} \
-                            try { delete window.BMap; delete window.mapillary; } catch(e){} \
+                            try { delete window.mapillary; } catch(e){} \
                             window.__kmlensSvReady = true; \
                           }, 450); \
                         }, 450); \
@@ -843,7 +846,7 @@ fn make_window(app: &gtk::Application) -> u64 {
               setTimeout(function(){ \
                 var log = window.__kmlensBridgeLog; \
                 try { \
-                  KmlensHost.setSvKeys(JSON.stringify({ baidu: 'BRIDGEBAIDU', mapillary: 'BRIDGEMLY' })); \
+                  KmlensHost.setSvKeys(JSON.stringify({ mapillary: 'BRIDGEMLY' })); \
                   log.push('sent:sv'); \
                   KmlensHost.setProxy(1, '127.0.0.1', '7899'); \
                   log.push('sent:proxy'); \
@@ -858,9 +861,9 @@ fn make_window(app: &gtk::Application) -> u64 {
             })();".to_string());
     }
 
-    // KMLENS_SVREAL=1：R76 街景真網診斷探针（非樁！讀真實 Key，診斷「Load failed」類問題）。
-    // 鏈路：真實 AK 開街景（inCN 百度優先）→ 輪詢 BMap/BMapGL 命名空間與 sverr（≤14s）
-    // → 切 Mapillary tab 記 sverr/fetch 結果。診斷數據進 __kmlensSvRealLog。
+    // KMLENS_SVREAL=1：R76→R80 街景真網診斷探针（非樁！讀真實 Token/真網 iframe）。
+    // R80 起無百度：開 Google 免 Key iframe（輪詢 sverr/iframe 在位 ≤14s；跨域無法探知
+    // 載入成敗，僅記 iframe src 在位）→ 切 Mapillary tab 記 sverr/fetch 結果。
     if std::env::var("KMLENS_SVREAL").as_deref() == Ok("1") {
         push_js("\
             window.__kmlensSvRealLog = []; \
@@ -869,9 +872,9 @@ fn make_window(app: &gtk::Application) -> u64 {
               setTimeout(function(){ \
                 var log = window.__kmlensSvRealLog; \
                 var k = svKeysGet(); \
-                log.push('keys:b' + (k.baidu ? k.baidu.length : 'NA') + ':m' + (k.mapillary ? k.mapillary.length : 'NA')); \
+                log.push('keys:m' + (k.mapillary ? k.mapillary.length : 'NA')); \
                 try { \
-                  openStreetView(22.5469, 114.0546); \
+                  openStreetView(22.5469, 114.0546, 'google'); \
                   log.push('open:ok:tabs' + (document.getElementById('svtabs') ? document.getElementById('svtabs').children.length : -1) \
                     + ':mask' + (function(){ var m = document.getElementById('svmask'); return m && !m.hidden ? 1 : 0; })()); \
                   var t0 = Date.now(); \
@@ -882,11 +885,10 @@ fn make_window(app: &gtk::Application) -> u64 {
                       if (ticks <= 3) log.push('poll:t' + ticks); \
                       var er = document.getElementById('sverr'); \
                       var errOn = er && !er.hidden; \
-                      var BM = window.BMap || window.BMapGL; \
-                      if ((BM && BM.Panorama) || errOn || Date.now() - t0 > 14000 || ticks > 40){ \
+                      if (errOn || Date.now() - t0 > 14000 || ticks > 40){ \
                         var tab = (document.querySelector('#svtabs button') || {}).textContent || 'NA'; \
-                        log.push('bd:tab' + tab + ':ns' + (window.BMap ? 'BMap' : (window.BMapGL ? 'BMapGL' : 'none')) \
-                          + ':pano' + (typeof svPano !== 'undefined' && svPano ? 1 : 0) \
+                        var gf = document.querySelector('#svcontent iframe'); \
+                        log.push('gg:tab' + tab + ':ifr' + (gf && String(gf.src).indexOf('google.com/maps/embed') > -1 ? 1 : 0) \
                           + ':ticks' + ticks \
                           + ':err' + (errOn ? er.textContent.slice(0, 60) : 'none')); \
                         var tm = document.getElementById('svtab-mly'); \
@@ -2089,9 +2091,8 @@ fn probe_kernel_state(win_id: u64) {
                         // KMLENS_BRIDGE：宿主側落盤校驗（settings.json 應含探针寫入的橋值）
                         if std::env::var("KMLENS_BRIDGE").as_deref() == Ok("1") {
                             let s = settings::load();
-                            eprintln!("[kmlens] 橋落盤校驗: proxyOn={} proxyHost={} proxyPort={} svBaidu={} svMapillary={}",
+                            eprintln!("[kmlens] 橋落盤校驗: proxyOn={} proxyHost={} proxyPort={} svMapillary={}",
                                 s.proxy_on, s.proxy_host, s.proxy_port,
-                                if s.sv_baidu.is_empty() { "空" } else { &s.sv_baidu },
                                 if s.sv_mapillary.is_empty() { "空" } else { &s.sv_mapillary });
                         }
                     }
@@ -2277,6 +2278,21 @@ fn handle_host_message(value: &javascriptcore6::Value, win_id: u64) {
     match msg.m.as_str() {
         "pickFile" => show_open_dialog(win_id),
         "openExternalError" => toast(msg.msg.as_deref().unwrap_or("未知错误")),
+        "openExternal" => {
+            // R80：街景面板「跳轉網頁版」——僅放行 http/https 交系統默認瀏覽器（防任意 scheme）
+            let url = msg.msg.as_deref().unwrap_or("");
+            if url.starts_with("https://") || url.starts_with("http://") {
+                match std::process::Command::new("xdg-open").arg(url).spawn() {
+                    Ok(_) => eprintln!("[kmlens] openExternal: {url}"),
+                    Err(e) => {
+                        eprintln!("[kmlens] openExternal 失敗: {e}");
+                        toast(&format!("無法打開瀏覽器：{e}"));
+                    }
+                }
+            } else {
+                eprintln!("[kmlens] openExternal 拒絕非 http(s) URL：{url}");
+            }
+        }
         "openRecent" => {
             if let Some(uri) = msg.uri {
                 // R62 fix：來源窗路由（原走 open_path_main → active_win_id，分屏時落副屏）
@@ -2334,12 +2350,10 @@ fn handle_host_message(value: &javascriptcore6::Value, win_id: u64) {
                 }
             };
             let mut s = settings::load();
-            s.sv_baidu = v.get("baidu").and_then(|x| x.as_str()).unwrap_or("").to_string();
             s.sv_mapillary = v.get("mapillary").and_then(|x| x.as_str()).unwrap_or("").to_string();
             settings::save(&s);
             eprintln!(
-                "[kmlens] 街景 Key 已保存（百度 {} / Mapillary {}）",
-                if s.sv_baidu.is_empty() { "未配置" } else { "已配置" },
+                "[kmlens] 街景 Key 已保存（Mapillary {}）",
                 if s.sv_mapillary.is_empty() { "未配置" } else { "已配置" }
             );
         }
@@ -2735,6 +2749,7 @@ fn shim_js(recents_json_literal: &str, decorated: bool, proxy_json_literal: &str
   window.KmlensHost = {{
     pickFile: function() {{ send({{m:'pickFile'}}); }},
     openExternalError: function(msg) {{ send({{m:'openExternalError', msg:String(msg == null ? '' : msg)}}); }},
+    openExternal: function(url) {{ send({{m:'openExternal', msg:String(url == null ? '' : url)}}); }},
     getRecents: function() {{ return window.__kmlensRecents; }},
     openRecent: function(uri) {{ send({{m:'openRecent', uri:String(uri)}}); }},
     clearRecents: function() {{ send({{m:'clearRecents'}}); }},

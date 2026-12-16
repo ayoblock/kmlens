@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.5` / 桌面 `0.31.5`（桌面版本戳以看板为准）。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.5` / 桌面 `0.31.6`（桌面版本戳以看板为准）。
 
 **Android**（1.9.0，720×1600 真机）
 
@@ -78,9 +78,10 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 
 原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
 
-## 桌面版近期修复（0.29.2 → 0.31.5）
+## 桌面版近期修复（0.29.2 → 0.31.6）
 
 - **新增街景查看**：右键坐标直达 Google 街景（免 Key 交互全景）/ Mapillary 交互影像，面板内可切换；标题栏「跳轉網頁版」一键在系统浏览器打开同坐标街景网页版
+- 修复有街景覆盖的坐标点 Google 街景 iframe 黑屏（改用坐标检索嵌入格式，自动吸附最近全景）
 - 修复部分 Linux 环境地图画布消失（WebKitGTK DMABUF 渲染器兼容，自动回退共享内存）
 - 修复大量要素时标签随地图拖动消失（标签上限 + 位置同步）
 - 修复时间轴含未来年份的数据默认不显示（资料全距自动全显）

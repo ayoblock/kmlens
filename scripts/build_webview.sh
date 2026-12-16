@@ -4634,18 +4634,20 @@ function svClose(){
   document.getElementById('svmask').hidden = true;
   svContentReset();
 }
-/* 45-3：Google 街景（R80：免 Key iframe——官方「分享→嵌入地圖」maps/embed?pb 產品，
-   Google 以內部 key 加載 init_embed.js 渲染，空 pano id + 坐標 → 吸附最近全景，WGS84 直傳免轉換。
-   跨域 iframe 無法探知載入成敗：本處不做任何成敗推斷（R77 教訓：布爾語義務必核對方向，
-   不報虛假成功/失敗），svcredit 承載「無畫面」提示文案。 */
+/* 45-3：Google 街景（R81：免 Key iframe——坐標檢索 pb 變體）。
+   R80 用「pano 嵌入」格式 !6m8!1m7!1s<id>… 且 id 留空——實測該格式空 id **不觸發坐標檢索**，
+   即使該點有全景也解析不到任何元數據（無地址卡片，版權欄「Image may be subject to copyright」）。
+   R81 改用 output=svembed 301 重定向到的坐標檢索格式 !6m6!1m5!2m2!1d<lat>!2d<lng>!4f0!5f1，
+   無頭 Firefox 對照實證：基多/時代廣場/深圳三點均能解析出地址卡片與全景作者，坐標吸附生效。
+   WGS84 直傳免轉換；跨域 iframe 無法探知圖塊載入成敗，不做虚假成敗推斷（R77 教訓），
+   svcredit 承載「無畫面」提示文案。 */
 function svOpenGoogle(box, lat, lng, done){
   try {
     var f = document.createElement('iframe');
     f.style.cssText = 'width:100%;height:100%;border:0;display:block';
     f.setAttribute('allowfullscreen', '');
-    f.src = 'https://www.google.com/maps/embed?pb=!1m0!4v' + Date.now()
-      + '!6m8!1m7!1s!2m2!1d' + lat.toFixed(6) + '!2d' + lng.toFixed(6)
-      + '!3f0!4f0!5f0.7820865974627469';
+    f.src = 'https://www.google.com/maps/embed?origin=mfe&pb=!3m1!1sen!5m1!1sen!6m6!1m5!2m2!1d'
+      + lat.toFixed(6) + '!2d' + lng.toFixed(6) + '!4f-0!5f1';
     box.appendChild(f);
     done(null, { credit: 'Google 街景 · 若長時間無畫面 = 該點無覆蓋或網絡不可達' });
   } catch(e) { done(e); }
@@ -5149,8 +5151,8 @@ for pat in [r'function openStreetView\(', r'function svOpenGoogle\(',
             r'function openSvKey\(', r"KmlensHost\.setSvKeys",
             r"typeof KmlensHost\.setSvKeys === 'function'",
             r'id="svmask"', r'id="svkeymask"', r"id = 'svtab-'",
-            # R80：Google 免 Key iframe（官方 maps/embed?pb 產品，空 pano id 坐標吸附）
-            r'google\.com/maps/embed\?pb=', r'!6m8!1m7!1s!2m2!1d', r"createElement\('iframe'\)",
+            # R81：Google 免 Key iframe 坐標檢索 pb 變體（R80 空 pano id 格式不檢索，已證偽）
+            r'google\.com/maps/embed\?origin=mfe&pb=', r'!6m6!1m5!2m2!1d', r'!4f-0!5f1', r"createElement\('iframe'\)",
             r'__kmlensProxy = \{ on: on', r'window\.__kmlensDecorated = !window\.__kmlensDecorated',
             # R77：無邊框模式 ✓ 語義——__kmlensDecorated 存 decorated（true=常規窗口），標籤是「無邊框模式」故顯勾須取反
             r"無邊框模式' \+ \(host\.getDecorated && !host\.getDecorated\(\)",
@@ -5169,6 +5171,9 @@ if not re.search(r"function openStreetView\(lat, lng, pre\)\{\s*\n\s*/\* 桌面�
 if re.search(r'api\.map\.baidu\.com', t) or 'wgs2bd' in t or 'BMap' in t \
         or re.search(r'svOpenBaidu|inCN|svPano|svbak', t):
     raise SystemExit('R80：百度街景殘留（svOpenBaidu/wgs2bd/inCN/BMap/getscript/svPano/svbak）')
+# R81：禁止退回 R80 的 pano 嵌入格式（空 id 不觸發坐標檢索，已實證黑屏）
+if re.search(r'!6m8!1m7!1s!2m2!1d', t):
+    raise SystemExit('R81：Google embed 退回空 pano id 格式（必須用坐標檢索 pb）')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

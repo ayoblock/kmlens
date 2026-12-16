@@ -788,7 +788,7 @@ fn make_window(app: &gtk::Application) -> u64 {
                     var gf = gv('svcontent') ? gv('svcontent').querySelector('iframe') : null; \
                     log.push('s1:mask' + (mk && !mk.hidden ? 1 : 0) + ':tabs' + (gv('svtabs') ? gv('svtabs').children.length : -1) \
                       + ':gfirst' + (gv('svtabs') && gv('svtabs').children[0] === tg ? 1 : 0) \
-                      + ':ifr' + (gf ? (String(gf.src).indexOf('google.com/maps/embed?pb=') > -1 ? 2 : 1) : 0) \
+                      + ':ifr' + (gf ? (String(gf.src).indexOf('google.com/maps/embed?origin=mfe&pb=!3m1!1sen!5m1!1sen!6m6!1m5!2m2!1d22.546900!2d114.054600!4f-0!5f1') > -1 ? 2 : 1) : 0) \
                       + ':credit' + (function(){ var cr = gv('svcredit'); return cr && !cr.hidden ? 1 : 0; })()); \
                     /* s1b：跳轉網頁版按鈕——樁 openExternal 攔截 URL（不真開瀏覽器），驗 pano 坐標拼接 */ \
                     var jb = gv('svjump'); \

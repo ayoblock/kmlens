@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.6` / 桌面 `0.31.7`（桌面版本戳以看板为准）。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.8` / 桌面 `0.32.1`（桌面版本戳以看板为准）。
 
 **Android**（1.9.0，720×1600 真机）
 
@@ -36,6 +36,7 @@
 - **MBTiles 栅格底图**（Android/桌面）：本地 `.mbtiles` 瓦片包（XYZ/TMS 自动翻转），Android 经 SAF、桌面经文件选择
 - **实用工具**：截图导出相册/文件（Android/桌面）、坐标或地名搜索跳转、文件重载、双指旋转手势（Android）/ Shift 拖拽旋转（桌面）
 - **街景查看**：桌面右键 / Android 长按地图任意坐标 →「Google 街景」（免 Key 交互全景）或「Mapillary 街景」；面板标题栏「跳轉網頁版」一键打开同坐标街景网页版；Mapillary Token 仅存本机（设置 →「街景服務 Key…」），缺失时自动引导填写
+- **查看气温**：右键 / 长按地图坐标 →「查看氣溫」（菜单位于「新增標註」之下），弹框展示当前气温（体感/湿度/风速/天气现象）与未来 3 天最高/最低温大图标卡片；「查看詳細」跳转 Windy 该坐标天气详情页。数据来自 Open-Meteo（免 Key，CC BY 4.0 署名）
 - **桌面设置**：无边框模式（Ctrl+Alt+B 切换）、HTTP 代理（勾选状态即时生效并刷新）、图内标注拖动与属性编辑、双窗口视口同步
 
 ## 系统要求
@@ -59,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/install.sh | b
 ```
 
 > 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com bash`（镜像需同时代理 raw.githubusercontent.com、github.com 与 api.github.com）。
-> 指定版本：`KMLENS_VERSION=0.31.7`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
+> 指定版本：`KMLENS_VERSION=0.32.1`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
 
 ## 构建
 
@@ -78,9 +79,16 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 
 原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
 
-## 近期修复（桌面 0.29.2 → 0.31.7 / Android 1.9.6）
+## 近期修复（桌面 0.29.2 → 0.32.1 / Android 1.9.8）
 
-- **新增街景查看**：桌面右键 / Android 长按坐标直达 Google 街景（免 Key 交互全景）/ Mapillary 交互影像，面板内可切换；标题栏「跳轉網頁版」一键打开同坐标街景网页版
+- **Android 天气弹框专项布局**（不影响桌面）：三天温度卡片改竖排（图标在上、数据在下），当前温度图标放大，「体感」之后的小字（湿度/风速/时间）移到第二行
+- **查看气温对齐 Android**：右键 / 长按坐标均可「查看氣溫」，菜单项上移至「新增標註」之下；三天温度卡片天气图标放大（约占卡片三分之一）
+
+- 修复气温弹框「查看详细」跳转无效：改用 Windy 坐标详情页（原 Open-Meteo 首页不接收坐标参数）
+- 修复气温弹框「查看详细」按钮无跳转、关闭按钮与点击框外无法关闭（长按绑定被地图初始化异常中断）
+- 气温弹框新增 Esc 键关闭；三天温度卡片改为图标在左、数值在右
+- **新增查看气温**：右键 / 长按坐标 →「查看氣溫」，弹框展示当前气温与未来 3 天温度卡片（含天气图标），可跳转 Windy 坐标详情页看详情
+- **新增街景查看**：右键 / 长按坐标直达 Google 街景（免 Key 交互全景）/ Mapillary 交互影像，面板内可切换；标题栏「跳轉網頁版」一键打开同坐标街景网页版
 - 修复有街景覆盖的坐标点 Google 街景 iframe 黑屏（改用坐标检索嵌入格式，自动吸附最近全景）
 - 修复窄屏街景弹窗标题栏元素重叠，顶部样式对齐参考图（坐标、跳转按钮、关闭与标签分行显示）
 - 新增桌面 Ctrl+Alt+B 切换无边框模式

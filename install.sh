@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/install.sh | bash
 # 实现：转发到仓库内 scripts/install.sh（自动查最新 desktop-v* release、下载 deb 并安装）。
 # 可选环境变量（透传给实现脚本）：
-#   KMLENS_VERSION=0.31.7              指定版本
+#   KMLENS_VERSION=0.32.1              指定版本
 #   GH_PROXY=https://mirror.ghproxy.com  GitHub 加速镜像（需支持 raw.githubusercontent.com / github.com / api.github.com）
 set -eu
 

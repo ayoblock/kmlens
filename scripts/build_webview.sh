@@ -4765,8 +4765,15 @@ rep("</script>\n</body>", """/* 46（R83）：Android 長按坐標菜單——Le
    Android WebView 長按不觸發 contextmenu，此處補 touch 長按（480ms）走同一 openCoordMenu。
    桌面鼠標不產生 touch 事件，零影響；長按後 preventDefault 抑制合成 click（避免立即關菜單/開 popup）。 */
 (function touchCoordMenu(){
-  var mapEl = map.getContainer();
-  var sx = 0, sy = 0, lat = 0, lng = 0, timer = null, fired = false;
+  /* R88 修復：map 由異步 init() 賦值，本 IIFE 同步執行時 map 仍為 null；
+     直接 map.getContainer() 拋 TypeError 會中斷其後全部頂層語句（含 47 節氣溫綁定 IIFE），
+     致氣溫彈框 x/框外/查看詳細全部失效。改為輪詢等待 map 就緒再綁定。 */
+  function bindTouch(){
+    if (!(typeof map !== 'undefined' && map && typeof map.getContainer === 'function')){
+      return setTimeout(bindTouch, 100);
+    }
+    var mapEl = map.getContainer();
+    var sx = 0, sy = 0, lat = 0, lng = 0, timer = null, fired = false;
   mapEl.addEventListener('touchstart', function(e){
     if (e.touches.length !== 1) return;
     var t = e.touches[0];
@@ -4790,12 +4797,204 @@ rep("</script>\n</body>", """/* 46（R83）：Android 長按坐標菜單——Le
       openCoordMenu(lat, lng, sx, sy);
     }
   }, { capture: true, passive: false });
-  mapEl.addEventListener('touchcancel', function(){
-    clearTimeout(timer); timer = null; fired = false;
-  }, { capture: true, passive: true });
+    mapEl.addEventListener('touchcancel', function(){
+      clearTimeout(timer); timer = null; fired = false;
+    }, { capture: true, passive: true });
+  }
+  bindTouch();
 })();
 </script>
 </body>""", '46')
+
+# ===== R87：氣溫（47 節，桌面專屬——Open-Meteo 免 Key，current + 未來 3 天）=====
+# 47-1) CSS：氣溫彈框——復用 svkeydlg 彈框視覺語言（漸變/圓角/陰影/ghost 膠囊按鈕）
+rep("""  #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 45（R84）：窄屏（Android 豎屏）標題欄兩行重排——避免坐標/跳轉/tabs/關閉擠一行溢出。""",
+"""  #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 47（R87）：氣溫彈框——復用 svkeydlg 彈框視覺語言（漸變/圓角/陰影/ghost 按鈕） */
+  #wxmask{position:fixed;inset:0;z-index:10150;display:flex;align-items:center;justify-content:center;
+    background:rgba(1,4,9,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  #wxmask[hidden]{display:none}
+  #wxdlg{width:min(470px,92vw);background:linear-gradient(180deg,#161b22,#11161d);
+    border:1px solid #30363d;border-radius:14px;padding:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04)}
+  #wxhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  #wxhead h3{margin:0;font-size:15px;color:#e6edf3;flex:1;min-width:0}
+  #wxcoord{font-size:12px;color:#8b949e;font-weight:400}
+  #wxjump{background:rgba(126,231,135,.08);color:#c9d1d9;border:1px solid #30363d;
+    border-radius:999px;padding:5px 14px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}
+  #wxjump:hover{border-color:#7ee787;color:#7ee787;background:rgba(126,231,135,.16)}
+  #wxx{background:none;border:1px solid #30363d;border-radius:8px;color:#c9d1d9;width:30px;height:30px;
+    cursor:pointer;font-size:13px;font-family:inherit;flex:none}
+  #wxx:hover{border-color:#f85149;color:#f85149}
+  #wxnow{font-size:13px;color:#c9d1d9;margin:6px 0;line-height:1.8}
+  #wxnow b{font-size:26px;color:#7ee787;font-weight:600;margin-right:6px}
+  #wxnow small{font-size:12px;color:#8b949e}
+  #wxdays{display:flex;gap:8px;margin-top:10px}
+  /* 47（R88）：卡片行佈局——左圖標、右數值（日期/天氣/溫度竪排） */
+  #wxdays .wxday{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;
+    border-radius:8px;padding:8px 10px;font-size:12px;color:#c9d1d9;
+    display:flex;align-items:center;gap:8px;text-align:left}
+  /* 47（R90）：圖標放大占卡片約 1/3——flex 固定 34% 寬 + 大號 emoji */
+  #wxdays .wxico{flex:0 0 34%;font-size:38px;line-height:1;display:flex;
+    align-items:center;justify-content:center}
+  #wxdays .wxinfo{flex:1;min-width:0}
+  #wxdays .wxday b{display:block;color:#e6edf3;font-size:12px;margin-bottom:2px}
+  #wxdays .wxtxt{display:block;color:#8b949e;font-size:11px;margin-bottom:2px}
+  #wxdays .wxtem{display:block;color:#c9d1d9;font-size:12px}
+  #wxnow .wxico{font-size:20px;vertical-align:middle;margin-right:4px}
+  /* 47（R91）：Android 專屬佈局——WebView UA 含 Android 時由內核給 html 加 kmlens-and 類，
+     桌面 WebKitGTK UA 不含 Android、不命中，零影響。①卡片竪排（圖標上、數據下）
+     ②當前溫度圖標放大 ③體感後小字第二行（wxsub 由 desktop inline→block） */
+  html.kmlens-and #wxnow .wxico{font-size:34px;vertical-align:middle;margin-right:8px}
+  html.kmlens-and #wxnow .wxsub{display:block;font-size:12px}
+  html.kmlens-and #wxdays .wxday{flex-direction:column;align-items:stretch;text-align:center;gap:4px}
+  html.kmlens-and #wxdays .wxico{flex:none;width:100%;font-size:46px}
+  html.kmlens-and #wxdays .wxinfo{flex:none;width:100%}
+  #wxerr{margin:0 0 8px;font-size:12px;color:#f85149}
+  #wxerr[hidden]{display:none}
+  #wxcredit{margin:12px 0 0;font-size:11px;color:#8b949e}
+  /* 45（R84）：窄屏（Android 豎屏）標題欄兩行重排——避免坐標/跳轉/tabs/關閉擠一行溢出。""", '47-1')
+
+# 47-2) 氣溫彈框 HTML（插在 proxymask 前，與街景/Key 彈框同層級）
+rep("""<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">""",
+"""<div id="wxmask" hidden>
+  <div id="wxdlg" role="dialog" aria-modal="true" aria-labelledby="wxttl">
+    <div id="wxhead">
+      <h3 id="wxttl">氣溫 <span id="wxcoord"></span></h3>
+      <button id="wxjump" type="button" title="在系統瀏覽器打開 Windy 天氣詳情">查看詳細</button>
+      <button id="wxx" title="關閉氣溫">✕</button>
+    </div>
+    <p id="wxerr" hidden></p>
+    <div id="wxnow">載入中…</div>
+    <div id="wxdays"></div>
+    <p id="wxcredit">氣象數據 © Open-Meteo · CC BY 4.0</p>
+  </div>
+</div>
+
+<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">""", '47-2')
+
+# 47-3) 右鍵坐標菜單加「查看氣溫」行（桌面橋 openExternal 存在才註冊；Android 無橋零副作用）
+rep("""  menu.appendChild(noteRow);
+  /* 45（R80）：街景入口兩行——Mapillary 街景 / Google 街景（桌面專屬——宿主橋存在才註冊） */""",
+"""  menu.appendChild(noteRow);
+  /* 47（R90）：氣溫入口上移到新增標註下、街景之前（桌面橋 openExternal 存在才註冊） */
+  if (window.KmlensHost && typeof KmlensHost.openExternal === 'function'){
+    var wxRow = document.createElement('button');
+    wxRow.textContent = '查看氣溫';
+    wxRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#7ee787;'+
+      'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+    wxRow.onmouseenter = () => { wxRow.style.background = '#21262d'; wxRow.style.color = '#fff'; };
+    wxRow.onmouseleave = () => { wxRow.style.background = 'none'; wxRow.style.color = '#7ee787'; };
+    wxRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); wxOpen(lat, lng); };
+    menu.appendChild(wxRow);
+  }
+  /* 45（R80）：街景入口兩行——Mapillary 街景 / Google 街景（桌面專屬——宿主橋存在才註冊） */""", '47-3')
+
+# 47-4) 菜單高度估計補行（R87 氣溫行 240→275）
+rep("  const mw = 220, mh = 240;", "  const mw = 220, mh = 275;", '47-4')
+
+# 47-5) 氣溫主 JS（錨 46 節尾——map 已定義）
+rep("</script>\n</body>", """/* ===================== 47. 氣溫（R87，桌面專屬——Open-Meteo 免 Key） ===================== */
+/* Open-Meteo Forecast API：current（約 15 分鐘更新，模型值）+ daily（未來 3 天最高/最低），
+   CC BY 4.0 數據署名在彈框底部；跨域 CORS 原生支持，桌面代理全局生效（apply_proxy）。 */
+var wxCur = null;
+function wxCode(c){
+  var m = {0:'晴',1:'大致晴',2:'局部多雲',3:'陰',45:'霧',48:'霧凇',51:'細雨',53:'細雨',55:'細雨',
+    56:'凍雨',57:'凍雨',61:'小雨',63:'中雨',65:'大雨',66:'凍雨',67:'凍雨',71:'小雪',73:'中雪',75:'大雪',
+    77:'米雪',80:'陣雨',81:'陣雨',82:'強陣雨',85:'陣雪',86:'陣雪',95:'雷暴',96:'雷暴伴冰雹',99:'雷暴伴冰雹'};
+  return m[c] !== undefined ? m[c] : ('代碼' + c);
+}
+/* WMO 天氣代碼 → emoji 圖像（離線可用，無外部資源；與 wxCode 文案一一對應） */
+function wxIcon(c){
+  var m = {0:'☀️',1:'🌤️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',51:'🌦️',53:'🌦️',55:'🌦️',
+    56:'🌧️',57:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',66:'🌧️',67:'🌧️',71:'🌨️',73:'🌨️',75:'🌨️',
+    77:'🌨️',80:'🌦️',81:'🌦️',82:'🌧️',85:'🌨️',86:'🌨️',95:'⛈️',96:'⛈️',99:'⛈️'};
+  return m[c] || '🌡️';
+}
+function wxClose(){ var m = document.getElementById('wxmask'); if (m) m.hidden = true; }
+function wxJump(){
+  if (!wxCur) return;
+  if (!(window.KmlensHost && typeof KmlensHost.openExternal === 'function')){
+    STATUS('跳轉詳情需桌面版宿主支持'); return;
+  }
+  /* R89：跳 Windy 坐標詳情頁——open-meteo.com 首頁不認 lat/lon 參數（只顯示寫死示例），
+     Windy 支持 /<lat>/<lon> 直達該點天氣詳情（圖形化預報/逐時/多圖層）。 */
+  var la = wxCur.lat.toFixed(4), lo = wxCur.lng.toFixed(4);
+  KmlensHost.openExternal('https://www.windy.com/' + la + '/' + lo + '?' + la + ',' + lo + ',8');
+}
+/* 47（R91）：Android 端識別——WebView UA 含 Android、桌面 WebKitGTK 不含；
+   加 html.kmlens-and 類啟用 Android 專屬天氣佈局（47-1 CSS 覆蓋塊）。 */
+if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('kmlens-and');
+function wxOpen(lat, lng){
+  if (!(window.KmlensHost && typeof KmlensHost.openExternal === 'function')) return;
+  var mask = document.getElementById('wxmask');
+  if (!mask) return;
+  wxCur = { lat: lat, lng: lng };
+  document.getElementById('wxcoord').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4);
+  var er = document.getElementById('wxerr'); er.hidden = true; er.textContent = '';
+  document.getElementById('wxnow').textContent = '載入中…';
+  document.getElementById('wxdays').innerHTML = '';
+  mask.hidden = false;
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4)
+    + '&longitude=' + lng.toFixed(4)
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min'
+    + '&forecast_days=3&timezone=auto';
+  fetch(url).then(function(r){
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(j){
+    var c = j.current || {}, d = j.daily || {};
+    var now = document.getElementById('wxnow');
+    if (typeof c.temperature_2m === 'number'){
+      now.innerHTML = '<span class="wxico">' + wxIcon(c.weather_code) + '</span><b>' + c.temperature_2m + '°C</b> <small>' + wxCode(c.weather_code)
+        + ' · 體感 ' + c.apparent_temperature + '°C<span class="wxsub"> · 濕度 ' + c.relative_humidity_2m
+        + '% · 風速 ' + c.wind_speed_10m + ' km/h · ' + String(c.time || '').slice(11,16) + '</span></small>';
+    } else {
+      now.textContent = '暫無氣象數據';
+    }
+    var box = document.getElementById('wxdays');
+    (d.time || []).slice(0, 3).forEach(function(day, i){
+      var row = document.createElement('div');
+      row.className = 'wxday';
+      var code = d.weather_code && d.weather_code[i];
+      row.innerHTML = '<span class="wxico">' + wxIcon(code) + '</span>'
+        + '<span class="wxinfo"><b>' + day.slice(5) + '</b>'
+        + '<span class="wxtxt">' + wxCode(code) + '</span>'
+        + '<span class="wxtem">' + Math.round(d.temperature_2m_max[i]) + '° / '
+        + Math.round(d.temperature_2m_min[i]) + '°</span></span>';
+      box.appendChild(row);
+    });
+    window.__kmlensWxDone = true;
+  }).catch(function(e){
+    document.getElementById('wxnow').textContent = '載入失敗';
+    var er2 = document.getElementById('wxerr');
+    er2.textContent = '網絡不可達或服務不可用——可點「查看詳細」在瀏覽器查看';
+    er2.hidden = false;
+    window.__kmlensWxDone = true;
+  });
+}
+(function(){
+  var m = document.getElementById('wxmask'); if (!m) return;
+  document.getElementById('wxx').onclick = wxClose;
+  document.getElementById('wxjump').onclick = wxJump;
+  m.addEventListener('click', function(e){ if (e.target === m) wxClose(); });
+  /* 47（R88）：ESC 關閉氣溫彈框（街景/Key 彈框優先——同 svBoot 語義） */
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){
+      var a = document.getElementById('svkeymask'), b = document.getElementById('svmask');
+      if (a && !a.hidden) return;
+      if (b && !b.hidden) return;
+      var w = document.getElementById('wxmask');
+      if (w && !w.hidden) wxClose();
+    }
+  });
+})();
+</script>
+</body>""", '47-5')
 
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
@@ -5120,8 +5319,8 @@ if re.search(r'^(const|let|var)\s+\w+\s*=\s*L\.', m30.group(0), re.M) or re.sear
     raise SystemExit('R29：30 節存在頂層 L 引用')
 if t.count('applyNotes();') != 1:
     raise SystemExit('R29：applyNotes 應恰在 mount 內調用 1 處')
-if not re.search(r'mh = 240', t):
-    raise SystemExit('R29/R73/R80：右鍵菜單高度未調整（標註行+街景兩行溢出）')
+if not re.search(r'mh = 275', t):
+    raise SystemExit('R29/R73/R80/R87：右鍵菜單高度未調整（標註行+街景兩行+氣溫行溢出）')
 m29 = re.search(r'/\* ===================== 29\..*?(?=<\/script>)', t, re.S)
 if not m29:
     raise SystemExit('R28：29 節缺失')
@@ -5235,11 +5434,47 @@ for pat in [r'46（R83）', r'function touchCoordMenu', r"addEventListener\('tou
             r"addEventListener\('touchend'", r'openCoordMenu\(lat, lng, sx, sy\)',
             r'480\);', r'passive: false']:
     if not re.search(pat, t): raise SystemExit('R83 46 節長按菜單補丁缺失: ' + pat)
+# R88（46）：touchCoordMenu 不得在 map 就緒前直接 map.getContainer()（會拋錯中斷其後全部頂層語句）
+if not re.search(r'function bindTouch\(\)', t):
+    raise SystemExit('R88：touchCoordMenu 缺少 bindTouch 輪詢（map 未就緒會中斷氣溫綁定）')
+if re.search(r'\(function touchCoordMenu\(\)\{\s*var mapEl = map\.getContainer\(\)', t):
+    raise SystemExit('R88：touchCoordMenu 不得同步直接 map.getContainer()（map 由異步 init 賦值）')
 # R84：窄屏標題欄兩行重排必須存在（防止坐標溢出壓到跳轉/tabs——真機截圖实证）
 for pat in [r'45（R84）', r'@media \(max-width:640px\)', r"grid-template-areas:'ttl mid x' 'tabs tabs tabs'",
             r'#svhead h3\{min-width:0\}', r'#svmid\{grid-area:mid;justify-content:flex-end\}',
             r'#svtabs\{grid-area:tabs;justify-content:flex-start\}']:
     if not re.search(pat, t): raise SystemExit('R84/R85 窄屏街景標題欄補丁缺失: ' + pat)
+# R87（47）：氣溫彈框補丁必須存在（Open-Meteo 免 Key，current + 3 日，跳轉官網，CC BY 4.0 署名）
+for pat in [r'47（R87）', r'id="wxmask"', r'id="wxdlg"', r'id="wxnow"', r'id="wxdays"',
+            r'id="wxjump"', r'id="wxcredit"', r'function wxOpen\(', r'function wxClose\(',
+            r'function wxJump\(', r'function wxIcon\(', r'wxico', r'wxinfo', r'wxtxt', r'wxtem',
+            r'api\.open-meteo\.com/v1/forecast', r'forecast_days=3',
+            r'daily=weather_code,temperature_2m_max,temperature_2m_min',
+            r'windy\.com/', r'CC BY 4\.0', r'查看氣溫', r'mh = 275']:
+    if not re.search(pat, t): raise SystemExit('R87 47 節氣溫補丁缺失: ' + pat)
+# R87 反斷言：氣溫服務不得引入需 Key 或境內備源（开工定案：只用 Open-Meteo）
+if re.search(r'api\.openweathermap\.org|weather\.cma\.cn|wttr\.in', t):
+    raise SystemExit('R87：氣溫服務不得引入需 Key 或備源')
+# R90：氣溫入口必須在「新增標註」之後、街景兩行之前（順序：noteRow → wxRow → svRow）
+_i_note = t.find('menu.appendChild(noteRow);')
+_i_wx = t.find('menu.appendChild(wxRow);')
+_i_sv = t.find('menu.appendChild(svRow);')
+if not (_i_note > -1 and _i_wx > _i_note and _i_sv > _i_wx):
+    raise SystemExit('R90：氣溫入口未上移到新增標註下/街景之前（note=%d wx=%d sv=%d）' % (_i_note, _i_wx, _i_sv))
+# R90：天氣卡片圖標須放大（flex 固定 34% 寬 + 大號 font-size，占卡片約 1/3）
+if not re.search(r'#wxdays \.wxico\{flex:0 0 34%;font-size:38px', t):
+    raise SystemExit('R90：天氣卡片圖標未放大（須占卡片約 1/3）')
+# R91（Android 專屬天氣佈局）：UA 識別注入 + kmlens-and 覆蓋塊 + wxsub 換行 span，缺一即攔
+for pat in [r"if \(/Android/i\.test\(navigator\.userAgent\)\) document\.documentElement\.classList\.add\('kmlens-and'\)",
+            r'html\.kmlens-and #wxnow \.wxico\{font-size:34px',
+            r'html\.kmlens-and #wxnow \.wxsub\{display:block',
+            r'html\.kmlens-and #wxdays \.wxday\{flex-direction:column',
+            r'html\.kmlens-and #wxdays \.wxico\{flex:none;width:100%;font-size:46px\}',
+            r'<span class="wxsub">']:
+    if not re.search(pat, t): raise SystemExit('R91：Android 專屬天氣佈局補丁缺失: ' + pat)
+# R91 反斷言：桌面基準規則不得被 Android 覆蓋改寫（裸 #wxnow .wxico 僅許 20px；lookbehind 排除 kmlens-and 前綴）
+if re.search(r'(?<!kmlens-and )#wxnow \.wxico\{font-size:(?!20px)[0-9]+px', t):
+    raise SystemExit('R91：桌面 #wxnow .wxico 基準規則被改動（須保持 20px）')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

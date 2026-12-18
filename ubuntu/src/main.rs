@@ -856,6 +856,78 @@ fn make_window(app: &gtk::Application) -> u64 {
             })();".to_string());
     }
 
+    // KMLENS_WX=1：R87 47 節「氣溫」探針——樁 fetch 零真實網絡（Open-Meteo 樁）。
+    // 鏈路：s0 右鍵菜單「查看氣溫」行註冊（橋門控）→ s1 彈框打開 + fetch URL 含 current/daily/3 天 + 卡片/署名
+    // → s2 跳轉官網 URL 帶坐標 → s3 關閉彈框。
+    if std::env::var("KMLENS_WX").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensWxLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof feats !== 'undefined' && feats && feats.length >= 5 && typeof wxOpen === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                var log = window.__kmlensWxLog; \
+                function gv(id){ return document.getElementById(id); } \
+                try { \
+                  /* s0：右鍵菜單氣溫行（桌面橋門控存在） */ \
+                  openCoordMenu(22.5469, 114.0546, 120, 120); \
+                  var rows = coordMenu ? Array.prototype.map.call(coordMenu.querySelectorAll('button'), function(b){ return b.textContent; }) : []; \
+                  log.push('s0:menu' + (coordMenu ? 1 : 0) + ':wx' + (rows.indexOf('查看氣溫') > -1 ? 1 : 0) + ':rows' + rows.length); \
+                  /* R90：菜單順序——新增標註 < 查看氣溫 < Mapillary 街景 */ \
+                  log.push('s0:ord' + (rows.indexOf('新增標註') > -1 && rows.indexOf('新增標註') < rows.indexOf('查看氣溫') && rows.indexOf('查看氣溫') < rows.indexOf('Mapillary 街景') ? 1 : 0)); \
+                  /* R88：綁定斷言——IIFE 是否執行（touchCoordMenu 若拋錯會中斷氣溫綁定） */ \
+                  var wxb = gv('wxjump'), xxb = gv('wxx'); \
+                  log.push('s0:bind' + (wxb && typeof wxb.onclick === 'function' && xxb && typeof xxb.onclick === 'function' ? 1 : 0)); \
+                  /* R91：Android 類門控——桌面 UA 不含 Android，html.kmlens-and 須缺席（防桌面被誤染） */ \
+                  log.push('s0:and' + (document.documentElement.classList.contains('kmlens-and') ? 1 : 0)); \
+                  if (coordMenu) closeCoordMenu(); \
+                  /* 樁：Open-Meteo fetch + openExternal（零真實網絡） */ \
+                  var realFetch = window.fetch; \
+                  window.__kmlensWxUrl = null; \
+                  window.fetch = function(url){ \
+                    window.__kmlensWxUrl = String(url); \
+                    return Promise.resolve({ ok: true, json: function(){ return Promise.resolve({ \
+                      current: { temperature_2m: 26.4, apparent_temperature: 28.1, relative_humidity_2m: 71, \
+                                 weather_code: 3, wind_speed_10m: 12.3, time: '2026-12-19T00:15' }, \
+                      daily: { time: ['2026-12-19','2026-12-20','2026-12-21'], weather_code: [3,61,0], \
+                               temperature_2m_max: [28,24,29], temperature_2m_min: [19,18,20] } \
+                    }); } }); \
+                  }; \
+                  var wxRealOE = window.KmlensHost ? window.KmlensHost.openExternal : null; \
+                  if (window.KmlensHost) KmlensHost.openExternal = function(u){ \
+                    window.__kmlensWxJump = u; \
+                    if (wxRealOE) { try { wxRealOE(u); } catch(e){ window.__kmlensWxJumpErr = String(e); } } \
+                  }; \
+                  /* s1：氣溫彈框——fetch URL/3 天卡片/署名/當前溫度 */ \
+                  wxOpen(22.5469, 114.0546); \
+                  setTimeout(function(){ \
+                    var mk = gv('wxmask'); \
+                    var url = String(window.__kmlensWxUrl || ''); \
+                    log.push('s1:mask' + (mk && !mk.hidden ? 1 : 0) \
+                      + ':url' + (url.indexOf('api.open-meteo.com/v1/forecast') > -1 \
+                          && url.indexOf('forecast_days=3') > -1 \
+                          && url.indexOf('daily=weather_code,temperature_2m_max,temperature_2m_min') > -1 ? 2 : 1) \
+                      + ':days' + (gv('wxdays') ? gv('wxdays').children.length : -1) \
+                      + ':ico' + (gv('wxdays') && gv('wxdays').querySelector('.wxico') ? 1 : 0) \
+                      + ':now' + (gv('wxnow') ? gv('wxnow').textContent.slice(0, 12) : 'NA') \
+                      + ':credit' + (gv('wxcredit') && String(gv('wxcredit').textContent).indexOf('CC BY 4.0') > -1 ? 1 : 0)); \
+                    /* s2：跳轉官網——帶坐標 */ \
+                    var jb = gv('wxjump'); if (jb) jb.click(); \
+                    log.push('s2:jump' + (String(window.__kmlensWxJump || '').indexOf('windy.com/22.5469/114.0546?22.5469,114.0546,8') > -1 ? 2 : (jb ? 1 : 0))); \
+                    /* s3：關閉彈框（x 按鈕） */ \
+                    var xb = gv('wxx'); if (xb) xb.click(); \
+                    log.push('s3:close' + (mk && mk.hidden ? 1 : 0)); \
+                    /* s4（R88）：ESC 關閉——重新打開後派發 Escape，驗證 wxmask 隱藏 */ \
+                    wxOpen(22.5469, 114.0546); \
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); \
+                    log.push('s4:esc' + (mk && mk.hidden ? 1 : 0)); \
+                    window.fetch = realFetch; \
+                    window.__kmlensWxReady = true; \
+                  }, 600); \
+                } catch(e) { log.push('err:' + e); window.__kmlensWxReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_BRIDGE=1：R75 橋鏈路探针——內核 send → 宿主落盤 → 內核讀回（+宿主側文件校驗）。
     // 產因：R73 setSvKeys 字段錯位（shim 發 json、宿主讀 keys）逃過全部既有探针（無一觸橋）。
     // 鏈路：s1 setSvKeys+setProxy 發送 → s2 getProxy/getSvKeys 讀回（注入態重載後新值）。
@@ -1955,6 +2027,7 @@ fn probe_kernel_state(win_id: u64) {
         || std::env::var("KMLENS_LABEL").as_deref() == Ok("1")
         || std::env::var("KMLENS_LBSYNC").as_deref() == Ok("1")
         || std::env::var("KMLENS_SV").as_deref() == Ok("1")
+        || std::env::var("KMLENS_WX").as_deref() == Ok("1")
         || std::env::var("KMLENS_DECKEY").as_deref() == Ok("1")
         || std::env::var("KMLENS_SEARCH").as_deref() == Ok("1")
         || std::env::var("KMLENS_EDIT").as_deref() == Ok("1")
@@ -2121,6 +2194,12 @@ fn probe_kernel_state(win_id: u64) {
                               ? svKeysGet() : 'nofn'; } catch(e){ return 'err'; } })(), \
                             ready: window.__kmlensSvReady === true, \
                             log: window.__kmlensSvLog || null }; })(), \
+                 wx: (function(){ \
+                   var mk = document.getElementById('wxmask'); \
+                   return { mask: mk ? !mk.hidden : 'nomask', \
+                            ready: window.__kmlensWxReady === true, \
+                            done: window.__kmlensWxDone === true, \
+                            log: window.__kmlensWxLog || null }; })(), \
                  svreal: (function(){ \
                    return { ready: window.__kmlensSvRealReady === true, \
                             errs: (window.__kmlensErrs || []).slice(-6), \

@@ -4454,7 +4454,24 @@ rep("""  #proxydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""",
   #svkeysave:hover{filter:brightness(1.06)}
   #svkeydlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
     border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
-  #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}""", '45-1')
+  #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 45（R84）：窄屏（Android 豎屏）標題欄兩行重排——避免坐標/跳轉/tabs/關閉擠一行溢出。
+     桌面寬窗口不命中 media query，維持原單行居中樣式（R80 視覺檔不受影響）。 */
+  #svhead h3{min-width:0}
+  @media (max-width:640px){
+    #svdlg{width:96vw}
+    /* 用戶參考截圖（R85）：第一行「街景坐標 + 跳轉網頁版 + 關閉」，第二行 tab 靠左 */
+    #svhead{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:'ttl mid x' 'tabs tabs tabs';
+      gap:8px 10px;padding:10px 12px}
+    #svttl{grid-area:ttl;font-size:14px}
+    #svmid{grid-area:mid;justify-content:flex-end}
+    #svx{grid-area:x;border-radius:50%}
+    #svtabs{grid-area:tabs;justify-content:flex-start}
+    #svjump{padding:5px 14px;font-size:12px}
+    #svtabs button{padding:4px 7px;font-size:12px}
+    #sverr{font-size:12px;left:10px;right:10px;top:8px;padding:8px 10px}
+    #svcredit{font-size:10px;left:10px;bottom:8px}
+  }""", '45-1')
 
 # 45-2) 面板與 Key 設置彈框 HTML（插在 proxymask 前）
 rep("""<div id="proxymask" hidden>
@@ -4740,6 +4757,45 @@ function svJumpWeb(){
 
 </script>
 </body>""", '45-5')
+
+# 46（R83）：Android 長按坐標菜單——獨立節，錨 45-5 尾（map 已定義）。
+# Leaflet tapHold 僅 Safari mobile 生效，Android WebView 長按不觸發 contextmenu，
+# 補 touch 長按（480ms）走同一 openCoordMenu；桌面鼠標不產生 touch 事件零影響。
+rep("</script>\n</body>", """/* 46（R83）：Android 長按坐標菜單——Leaflet tapHold 僅 Safari mobile 生效，
+   Android WebView 長按不觸發 contextmenu，此處補 touch 長按（480ms）走同一 openCoordMenu。
+   桌面鼠標不產生 touch 事件，零影響；長按後 preventDefault 抑制合成 click（避免立即關菜單/開 popup）。 */
+(function touchCoordMenu(){
+  var mapEl = map.getContainer();
+  var sx = 0, sy = 0, lat = 0, lng = 0, timer = null, fired = false;
+  mapEl.addEventListener('touchstart', function(e){
+    if (e.touches.length !== 1) return;
+    var t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; fired = false;
+    var r = mapEl.getBoundingClientRect();
+    var ll = map.containerPointToLatLng([t.clientX - r.left, t.clientY - r.top]);
+    lat = ll.lat; lng = ll.lng;
+    timer = setTimeout(function(){ fired = true; if (navigator.vibrate) navigator.vibrate(12); }, 480);
+  }, { capture: true, passive: true });
+  mapEl.addEventListener('touchmove', function(e){
+    if (timer && e.touches[0] &&
+        (Math.abs(e.touches[0].clientX - sx) > 12 || Math.abs(e.touches[0].clientY - sy) > 12)) {
+      clearTimeout(timer); timer = null;
+    }
+  }, { capture: true, passive: true });
+  mapEl.addEventListener('touchend', function(e){
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (fired) {
+      fired = false;
+      if (e.cancelable) e.preventDefault();
+      openCoordMenu(lat, lng, sx, sy);
+    }
+  }, { capture: true, passive: false });
+  mapEl.addEventListener('touchcancel', function(){
+    clearTimeout(timer); timer = null; fired = false;
+  }, { capture: true, passive: true });
+})();
+</script>
+</body>""", '46')
 
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
@@ -5174,6 +5230,16 @@ if re.search(r'api\.map\.baidu\.com', t) or 'wgs2bd' in t or 'BMap' in t \
 # R81：禁止退回 R80 的 pano 嵌入格式（空 id 不觸發坐標檢索，已實證黑屏）
 if re.search(r'!6m8!1m7!1s!2m2!1d', t):
     raise SystemExit('R81：Google embed 退回空 pano id 格式（必須用坐標檢索 pb）')
+# R83（46）：Android 長按坐標菜單必須存在，且走同一 openCoordMenu（不得另起爐灶）
+for pat in [r'46（R83）', r'function touchCoordMenu', r"addEventListener\('touchstart'",
+            r"addEventListener\('touchend'", r'openCoordMenu\(lat, lng, sx, sy\)',
+            r'480\);', r'passive: false']:
+    if not re.search(pat, t): raise SystemExit('R83 46 節長按菜單補丁缺失: ' + pat)
+# R84：窄屏標題欄兩行重排必須存在（防止坐標溢出壓到跳轉/tabs——真機截圖实证）
+for pat in [r'45（R84）', r'@media \(max-width:640px\)', r"grid-template-areas:'ttl mid x' 'tabs tabs tabs'",
+            r'#svhead h3\{min-width:0\}', r'#svmid\{grid-area:mid;justify-content:flex-end\}',
+            r'#svtabs\{grid-area:tabs;justify-content:flex-start\}']:
+    if not re.search(pat, t): raise SystemExit('R84/R85 窄屏街景標題欄補丁缺失: ' + pat)
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

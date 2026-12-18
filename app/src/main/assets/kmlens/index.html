@@ -364,6 +364,23 @@
   #svkeydlg button.ghost{flex:1;background:transparent;color:#c9d1d9;border:1px solid #30363d;
     border-radius:8px;padding:9px 0;font-size:13px;cursor:pointer}
   #svkeydlg button.ghost:hover{border-color:#3d7ef0;color:#fff}
+  /* 45（R84）：窄屏（Android 豎屏）標題欄兩行重排——避免坐標/跳轉/tabs/關閉擠一行溢出。
+     桌面寬窗口不命中 media query，維持原單行居中樣式（R80 視覺檔不受影響）。 */
+  #svhead h3{min-width:0}
+  @media (max-width:640px){
+    #svdlg{width:96vw}
+    /* 用戶參考截圖（R85）：第一行「街景坐標 + 跳轉網頁版 + 關閉」，第二行 tab 靠左 */
+    #svhead{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:'ttl mid x' 'tabs tabs tabs';
+      gap:8px 10px;padding:10px 12px}
+    #svttl{grid-area:ttl;font-size:14px}
+    #svmid{grid-area:mid;justify-content:flex-end}
+    #svx{grid-area:x;border-radius:50%}
+    #svtabs{grid-area:tabs;justify-content:flex-start}
+    #svjump{padding:5px 14px;font-size:12px}
+    #svtabs button{padding:4px 7px;font-size:12px}
+    #sverr{font-size:12px;left:10px;right:10px;top:8px;padding:8px 10px}
+    #svcredit{font-size:10px;left:10px;bottom:8px}
+  }
 
   /* 2u（R18）/2x（R21）：按钮列固定右缘，侧栏开启时面板让位（按钮不随开合移动） */
   #zoombox{position:absolute;top:12px;right:12px;z-index:900;display:none;flex-direction:column;gap:5px}
@@ -4734,6 +4751,39 @@ function svJumpWeb(){
   });
 })();
 
+/* 46（R83）：Android 長按坐標菜單——Leaflet tapHold 僅 Safari mobile 生效，
+   Android WebView 長按不觸發 contextmenu，此處補 touch 長按（480ms）走同一 openCoordMenu。
+   桌面鼠標不產生 touch 事件，零影響；長按後 preventDefault 抑制合成 click（避免立即關菜單/開 popup）。 */
+(function touchCoordMenu(){
+  var mapEl = map.getContainer();
+  var sx = 0, sy = 0, lat = 0, lng = 0, timer = null, fired = false;
+  mapEl.addEventListener('touchstart', function(e){
+    if (e.touches.length !== 1) return;
+    var t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; fired = false;
+    var r = mapEl.getBoundingClientRect();
+    var ll = map.containerPointToLatLng([t.clientX - r.left, t.clientY - r.top]);
+    lat = ll.lat; lng = ll.lng;
+    timer = setTimeout(function(){ fired = true; if (navigator.vibrate) navigator.vibrate(12); }, 480);
+  }, { capture: true, passive: true });
+  mapEl.addEventListener('touchmove', function(e){
+    if (timer && e.touches[0] &&
+        (Math.abs(e.touches[0].clientX - sx) > 12 || Math.abs(e.touches[0].clientY - sy) > 12)) {
+      clearTimeout(timer); timer = null;
+    }
+  }, { capture: true, passive: true });
+  mapEl.addEventListener('touchend', function(e){
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (fired) {
+      fired = false;
+      if (e.cancelable) e.preventDefault();
+      openCoordMenu(lat, lng, sx, sy);
+    }
+  }, { capture: true, passive: false });
+  mapEl.addEventListener('touchcancel', function(){
+    clearTimeout(timer); timer = null; fired = false;
+  }, { capture: true, passive: true });
+})();
 </script>
 </body>
 </html>

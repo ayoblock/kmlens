@@ -139,6 +139,28 @@ fn main() -> glib::ExitCode {
 
     app.connect_activate(|app| {
         let first = make_window(app);
+        // R82 DECKEY 探针：宿主侧 Ctrl+Alt+B 路径（toggle_decorated）切换 + 落盘 + 镜像回推。
+        // 键盘事件无法程序化注入，直接调同函数作代理：4s 翻转、5.5s 校验三态。
+        if std::env::var("KMLENS_DECKEY").as_deref() == Ok("1") {
+            glib::timeout_add_local(std::time::Duration::from_millis(4000), move || {
+                toggle_decorated();
+                glib::ControlFlow::Break
+            });
+            glib::timeout_add_local(std::time::Duration::from_millis(5500), move || {
+                let saved = settings::load().decorated;
+                let wst = with_window_win(first, |win| win.is_decorated());
+                with_webview_win(first, |wv| {
+                    wv.evaluate_javascript("String(window.__kmlensDecorated)", None, None,
+                        None::<&gio::Cancellable>, move |res| {
+                            if let Ok(v) = res {
+                                eprintln!("[kmlens][probe] deckey: win_decorated={:?} settings.decorated={} mirror={}",
+                                    wst, saved, v.to_string());
+                            }
+                        });
+                });
+                glib::ControlFlow::Break
+            });
+        }
         // R62/SPLIT 探针：单窗口分屏 + KMLENS_DROP/DROP2 各喂一 pane，驗證分屏路由與視口同步
         if std::env::var("KMLENS_DUAL").as_deref() == Ok("1")
             && std::env::var("KMLENS_SPLIT").as_deref() == Ok("1")
@@ -1368,6 +1390,20 @@ fn make_window(app: &gtk::Application) -> u64 {
     });
     win.add_controller(ec);
 
+    // R82：无边框快捷键 Ctrl+Alt+B（设置菜单里也有入口，经 toggle_decorated 同语义）
+    let ec2 = gtk::EventControllerKey::new();
+    ec2.connect_key_pressed(|_, key, _, mods| {
+        let want = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+            && mods.contains(gtk::gdk::ModifierType::ALT_MASK);
+        if want && key == gtk::gdk::Key::b {
+            toggle_decorated();
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    win.add_controller(ec2);
+
     win.present();
     win_id
 }
@@ -1454,6 +1490,22 @@ fn toggle_fullscreen() {
         } else {
             win.fullscreen();
         }
+    });
+}
+
+/// R82：Ctrl+Alt+B 无边框切换（宿主侧入口）。
+/// 与桥 toggleDecorated（内核菜单发起）同语义：切窗口 + 落盘 settings.decorated；
+/// 区别在镜像方向——桥路径由内核本地翻转 __kmlensDecorated（R76），宿主发起路径必须
+/// 回推镜像，否则设置菜单「無邊框模式 ✓」状态陈旧（R76 教训反向场景）。
+fn toggle_decorated() {
+    let _ = with_window(|win| {
+        let nd = !win.is_decorated();
+        win.set_decorated(nd);
+        let mut s = settings::load();
+        s.decorated = nd;
+        settings::save(&s);
+        push_js(format!("window.__kmlensDecorated = {nd};"));
+        eprintln!("[kmlens] 无边框模式：{}", if nd { "关" } else { "开" });
     });
 }
 
@@ -1903,6 +1955,7 @@ fn probe_kernel_state(win_id: u64) {
         || std::env::var("KMLENS_LABEL").as_deref() == Ok("1")
         || std::env::var("KMLENS_LBSYNC").as_deref() == Ok("1")
         || std::env::var("KMLENS_SV").as_deref() == Ok("1")
+        || std::env::var("KMLENS_DECKEY").as_deref() == Ok("1")
         || std::env::var("KMLENS_SEARCH").as_deref() == Ok("1")
         || std::env::var("KMLENS_EDIT").as_deref() == Ok("1")
         || std::env::var("KMLENS_QGIS").as_deref().map(|v| !v.is_empty()).unwrap_or(false) {

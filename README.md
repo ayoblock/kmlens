@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.5` / 桌面 `0.31.6`（桌面版本戳以看板为准）。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.6` / 桌面 `0.31.7`（桌面版本戳以看板为准）。
 
 **Android**（1.9.0，720×1600 真机）
 
@@ -35,8 +35,8 @@
 - **WMS 图层**（Android/桌面）：贴入含 `LAYERS` 参数的 WMS 地址即挂为叠加层
 - **MBTiles 栅格底图**（Android/桌面）：本地 `.mbtiles` 瓦片包（XYZ/TMS 自动翻转），Android 经 SAF、桌面经文件选择
 - **实用工具**：截图导出相册/文件（Android/桌面）、坐标或地名搜索跳转、文件重载、双指旋转手势（Android）/ Shift 拖拽旋转（桌面）
-- **街景查看**（桌面）：右键地图任意坐标 →「Google 街景」（免 Key 交互全景，面板内可切 Mapillary）；面板标题栏「跳轉網頁版」一键在系统浏览器打开同坐标街景网页版；Mapillary Token 仅存本机（设置 →「街景服務 Key…」），缺失时自动引导填写
-- **桌面设置**：无边框模式、HTTP 代理（勾选状态即时生效并刷新）、图内标注拖动与属性编辑、双窗口视口同步
+- **街景查看**：桌面右键 / Android 长按地图任意坐标 →「Google 街景」（免 Key 交互全景）或「Mapillary 街景」；面板标题栏「跳轉網頁版」一键打开同坐标街景网页版；Mapillary Token 仅存本机（设置 →「街景服務 Key…」），缺失时自动引导填写
+- **桌面设置**：无边框模式（Ctrl+Alt+B 切换）、HTTP 代理（勾选状态即时生效并刷新）、图内标注拖动与属性编辑、双窗口视口同步
 
 ## 系统要求
 
@@ -59,7 +59,7 @@ curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/install.sh | b
 ```
 
 > 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com bash`（镜像需同时代理 raw.githubusercontent.com、github.com 与 api.github.com）。
-> 指定版本：`KMLENS_VERSION=0.31.5`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
+> 指定版本：`KMLENS_VERSION=0.31.7`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
 
 ## 构建
 
@@ -78,10 +78,13 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 
 原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
 
-## 桌面版近期修复（0.29.2 → 0.31.6）
+## 近期修复（桌面 0.29.2 → 0.31.7 / Android 1.9.6）
 
-- **新增街景查看**：右键坐标直达 Google 街景（免 Key 交互全景）/ Mapillary 交互影像，面板内可切换；标题栏「跳轉網頁版」一键在系统浏览器打开同坐标街景网页版
+- **新增街景查看**：桌面右键 / Android 长按坐标直达 Google 街景（免 Key 交互全景）/ Mapillary 交互影像，面板内可切换；标题栏「跳轉網頁版」一键打开同坐标街景网页版
 - 修复有街景覆盖的坐标点 Google 街景 iframe 黑屏（改用坐标检索嵌入格式，自动吸附最近全景）
+- 修复窄屏街景弹窗标题栏元素重叠，顶部样式对齐参考图（坐标、跳转按钮、关闭与标签分行显示）
+- 新增桌面 Ctrl+Alt+B 切换无边框模式
+- Android 街景能力与桌面对齐：长按坐标入口、Mapillary Token 本机持久化、同坐标跳转网页版
 - 修复部分 Linux 环境地图画布消失（WebKitGTK DMABUF 渲染器兼容，自动回退共享内存）
 - 修复大量要素时标签随地图拖动消失（标签上限 + 位置同步）
 - 修复时间轴含未来年份的数据默认不显示（资料全距自动全显）

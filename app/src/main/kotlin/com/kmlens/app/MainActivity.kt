@@ -60,6 +60,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS = "kmlens"
         private const val KEY_RECENTS = "recents"
         private const val KEY_TREE = "work_tree"
+        /** R83：街景 Mapillary Token（Android 对桌面街景对齐；SharedPreferences 跨重启持久化） */
+        private const val KEY_SV_KEYS = "sv_keys"
         private val SAF_MIMES = arrayOf(
             "application/vnd.google-earth.kml+xml",
             "application/vnd.google-earth.kmz",
@@ -215,6 +217,12 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 pageReady = true
+                // R83：注入街景 Token 镜像（内核 svKeysGet 注入优先，与桌面 shim 同约定）
+                val svJson = try {
+                    JSONObject(prefs.getString(KEY_SV_KEYS, null) ?: "{}").optString("mapillary", "")
+                } catch (_: Exception) { "" }
+                view.evaluateJavascript(
+                    "window.__kmlensSvKeys = ${JSONObject().put("mapillary", svJson)};", null)
                 val queued = synchronized(pendingJs) { pendingJs.toList().also { pendingJs.clear() } }
                 queued.forEach { view.evaluateJavascript(it, null) }
             }
@@ -577,6 +585,30 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun exportSnapshot() {
             runOnUiThread { captureSnapshot() }
+        }
+
+        /** R83：街景 Mapillary Token 持久化（內核 saveSvKeys 雙寫 localStorage + 此橋） */
+        @JavascriptInterface
+        fun setSvKeys(json: String?) {
+            val token = try {
+                JSONObject(json ?: "{}").optString("mapillary", "")
+            } catch (_: Exception) { "" }
+            prefs.edit().putString(KEY_SV_KEYS, JSONObject().put("mapillary", token).toString()).apply()
+        }
+
+        /** R83：跳轉網頁版——僅放行 http/https，系統瀏覽器打開（與桌面 openExternal 橋同契約） */
+        @JavascriptInterface
+        fun openExternal(url: String?) {
+            if (url.isNullOrBlank()) return
+            val uri = try { Uri.parse(url) } catch (_: Exception) { return }
+            if (uri.scheme != "http" && uri.scheme != "https") return
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    toast("无法打开浏览器：${e.message ?: "无可用浏览器"}")
+                }
+            }
         }
     }
 

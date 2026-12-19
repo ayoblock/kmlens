@@ -126,12 +126,15 @@ class R35EdgeInsetTest {
             // 左列圖標居中補償生效（精確值受 #panel 高度影響，斷言下界）
             assertTrue("leftbar 居中補償未生效: $msg",
                 json.getDouble("lbTop") >= topCss * 0.4)
-            // R38：#attr 版權精簡為「底圖 © Esri」且右下內聯（R36 獨佔行已撤銷）
+            // R38：#attr 版權精簡為「底圖 © Esri」（文本契約不變）
             assertTrue("#attr 文本未精簡: $msg",
                 json.getString("atText") == "底圖 © Esri")
-            assertTrue("#attr 未居右下（左緣應超過 #bar 寬度 30%）: $msg",
-                json.getDouble("atLeft") > json.getDouble("barLeft") +
-                    (json.getDouble("barRight") - json.getDouble("barLeft")) * 0.3)
+            // R93：#attr 改底部獨立單行條（用戶拍板）——左對齊貼左緣、佔滿整行（原 R38 右下內聯契約廢止）
+            assertTrue("#attr 未貼左（左緣應小於 #bar 寬度 5%）: $msg",
+                json.getDouble("atLeft") < json.getDouble("barLeft") +
+                    (json.getDouble("barRight") - json.getDouble("barLeft")) * 0.05)
+            assertTrue("#attr 不在 #bar 內底部獨立行: $msg",
+                json.getDouble("atTop") > json.getDouble("barTop"))
         }
     }
 }

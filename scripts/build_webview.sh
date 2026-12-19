@@ -4996,6 +4996,161 @@ function wxOpen(lat, lng){
 </script>
 </body>""", '47-5')
 
+# ==================== R92：48/49 節——多 KML 疊加（桌面先行，單 canvas） ====================
+# 拍板：開關式追加（apecolla 風格，2-1）＋保留單 canvas（3-1）＋圖層面板僅顯隱/移除（4-2）
+#       ＋docKey 不改、疊加檔案共用一套標註/摺疊（5-2）＋Android 不對齊（共享內核自然生效，無專門適配）
+# 48-1) CSS：treebar2 疊加/圖層按鈕 on 態 + 圖層管理面板（復用 svkeydlg 視覺語言）
+rep("  #treebar2{padding-top:2px}",
+"""  #treebar2{padding-top:2px}
+  .treebar .gft.on{border-color:#3d7ef0;color:#79b8ff;font-weight:600;background:rgba(61,126,240,.12)}
+  #ovlpanel{position:fixed;z-index:9180;right:14px;top:52px;min-width:210px;max-width:300px;
+    background:#161b22;border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:8px}
+  #ovlpanel[hidden]{display:none}
+  #ovlpanel .ovlh{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12.5px;color:#e6edf3}
+  #ovlpanel .ovlh b{flex:1}
+  #ovlpanel .ovlh button{background:none;border:none;color:#8b949e;cursor:pointer;font-size:14px;font-family:inherit}
+  #ovlpanel .ovlrow{display:flex;align-items:center;gap:6px;padding:6px 4px;border-radius:6px;font-size:12px;color:#c9d1d9}
+  #ovlpanel .ovlrow:hover{background:rgba(255,255,255,.06)}
+  #ovlpanel .ovlrow .ovleye,#ovlpanel .ovlrow .ovlrm{background:none;border:1px solid #30363d;border-radius:6px;
+    color:#9aa4b2;cursor:pointer;font-size:11px;padding:1px 6px;font-family:inherit;flex:none}
+  #ovlpanel .ovlrow .ovleye.off{opacity:.4}
+  #ovlpanel .ovlrow .ovlrm:hover{border-color:#f85149;color:#f85149}
+  #ovlpanel .ovlnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #ovlpanel .ovlempty{font-size:12px;color:#8b949e;padding:8px 4px}""", '48-1')
+
+# 48-2) treebar2 追加「疊加」開關 + 「圖層」面板按鈕（錨 43-1 的 lblbtn 尾 + </div>）
+rep("""          <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
+        </div>""",
+"""          <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
+          <button id="lyrbtn" class="gft" title="圖層管理：疊加圖層的顯隱與移除">圖層</button>
+        </div>""", '48-2')
+
+# 48-2b) 疊加開關移至底欄 #bar：錨 count 尾插、attr 前——「最近」按鈕運行時 insertBefore(attr)，
+#        最終排序 …count, ⧉, 最近, attr（⧉ 緊挨「最近」，對齊 apecolla recentbtn/tool-overlap 相鄰佈局）；
+#        不帶 gft 類——on 態走 #bar button.on 既有規則
+rep("""  <span id="count">—</span>""",
+"""  <span id="count">—</span>
+  <button id="ovlbtn" title="疊加圖層：開啟後載入新 KML 保留已有圖層（開關狀態記憶）">⧉</button>""", '48-2b')
+
+# 48-3) 圖層面板 HTML（插在 proxymask 前，與氣溫/街景/Key 彈框同層級）
+rep("""<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">""",
+"""<div id="ovlpanel" hidden>
+  <div class="ovlh"><b>疊加圖層</b><button id="ovlx" title="關閉">✕</button></div>
+  <div id="ovllist"></div>
+</div>
+
+<div id="proxymask" hidden>
+  <div id="proxydlg" role="dialog" aria-modal="true" aria-labelledby="proxyttl">""", '48-3')
+
+# 48-4) __onKmlensFile 喂入分支：疊加開且已有文檔 → push + ovlRemountAll；否則清空並常規掛載
+rep("""    const parsed = parseData(text, name);
+    mount(parsed);
+    toggleSide(true);""",
+"""    const parsed = parseData(text, name);
+    if (ovlOn && window.__ovlDocs && window.__ovlDocs.length){
+      window.__ovlDocs.push({name: name, text: text, checked: true});
+      ovlRemountAll();
+    } else {
+      window.__ovlDocs = [{name: name, text: text, checked: true}];
+      mount(parsed);
+    }
+    toggleSide(true);""", '48-4')
+
+# 48-5) __onKmlensMulti（QGZ 工程）喂入分支：同樣接入疊加註冊表
+rep("    mountDocs(ds, projName || (ds.length === 1 ? ds[0].root.name : '工程'));",
+"""    if (ovlOn && window.__ovlDocs && window.__ovlDocs.length){
+      docs.forEach(function(d){ window.__ovlDocs.push({name: d.name, text: d.text, checked: d.checked !== false}); });
+      ovlRemountAll();
+    } else {
+      window.__ovlDocs = docs.map(function(d){ return {name: d.name, text: d.text, checked: d.checked !== false}; });
+      mountDocs(ds, projName || (ds.length === 1 ? ds[0].root.name : '工程'));
+    }""", '48-5')
+
+# 49) 主 JS（錨尾 </script></body>——47 節之後追加；map/root 為 init 異步產物，僅在函數內引用）
+rep("</script>\n</body>", """/* ===================== 48/49. 多 KML 疊加（R92，開關式 + 圖層面板） ===================== */
+/* apecolla 風格開關：開時載入新 KML 保留已有圖層；關時常規取代。單 canvas（preferCanvas）天然
+   規避 apecolla 多 pane 的事件攔截，故不為每檔建 pane/renderer，無逐檔透明度（3-1 拍板）。
+   側車 docKey 保持單鍵（5-2 拍板）：疊加檔案共用一套標註/摺疊/繪製。 */
+var OVL_KEY = 'kmlens_overlay_v1';
+var ovlOn = false;
+try { ovlOn = localStorage.getItem(OVL_KEY) === '1'; } catch(e){}
+window.__ovlDocs = [];   /* [{name, text, checked}]——註冊表，追加/顯隱/移除的唯一權威 */
+
+/* 全量重建：把註冊表逐檔 parseData 後交 mountDocs 一次性合併掛載（虛擬根 + 一次建樹/時間軸/fitAll）。
+   checked=false 的文檔經 d.root.checked → f.folder.checked 語義天然跳過建層（R30）。 */
+function ovlRemountAll(){
+  var ds = window.__ovlDocs.map(function(d){
+    var p = parseData(d.text, d.name);   /* 注意：不寫 __kmlensLastFeed 之外的全域 */
+    return {root: p.root, feats: p.feats, hasTime: p.hasTime, checked: d.checked !== false};
+  });
+  if (!ds.length){ clearAll(); setName('—'); return; }
+  mountDocs(ds, (window.__ovlDocs[0] && window.__ovlDocs[0].name) || '疊加');
+}
+
+/* 顯隱（4-2）：只切該文檔頂層節點 checked + syncFolders，不重建其它文獻；
+   單文檔時頂層就是 root（無虛擬根），需直接 add/remove root.group。 */
+function ovlSetVisible(i, on){
+  var d = window.__ovlDocs[i]; if (!d) return;
+  d.checked = on;
+  var n = (window.__ovlDocs.length === 1) ? root : (root && root.children ? root.children[i] : null);
+  if (n){
+    n.checked = on;
+    if (n === root){
+      if (map){ if (on){ if (!map.hasLayer(n.group)) map.addLayer(n.group); buildCheckedFolders(); }
+                else { map.removeLayer(n.group); } }
+    } else { syncFolders(); if (on) buildCheckedFolders(); }
+    refreshTree(); refreshAll();
+  }
+  ovlPanelRender();
+}
+function ovlRemove(i){
+  if (i < 0 || i >= window.__ovlDocs.length) return;
+  window.__ovlDocs.splice(i, 1);
+  if (!window.__ovlDocs.length){ clearAll(); setName('—'); }
+  else ovlRemountAll();
+  ovlPanelRender();
+}
+function ovlPanelRender(){
+  var box = document.getElementById('ovllist'); if (!box) return;
+  box.innerHTML = '';
+  if (!window.__ovlDocs.length){ box.innerHTML = '<div class="ovlempty">尚無疊加圖層</div>'; return; }
+  window.__ovlDocs.forEach(function(d, i){
+    var row = document.createElement('div'); row.className = 'ovlrow';
+    var eye = document.createElement('button');
+    eye.className = 'ovleye' + (d.checked === false ? ' off' : '');
+    eye.textContent = d.checked === false ? '🚫' : '👁'; eye.title = '顯示/隱藏此圖層';
+    eye.onclick = function(ev){ ev.stopPropagation(); ovlSetVisible(i, d.checked === false); };
+    var nm = document.createElement('span'); nm.className = 'ovlnm'; nm.textContent = d.name; nm.title = d.name;
+    var x = document.createElement('button'); x.className = 'ovlrm'; x.textContent = '✕'; x.title = '移除此圖層';
+    x.onclick = function(ev){ ev.stopPropagation(); ovlRemove(i); };
+    row.appendChild(eye); row.appendChild(nm); row.appendChild(x);
+    box.appendChild(row);
+  });
+}
+function ovlSyncBtn(){
+  var b = document.getElementById('ovlbtn'); if (!b) return;
+  b.classList.toggle('on', ovlOn);
+  b.title = ovlOn ? '疊加圖層：已開啟——載入新 KML 保留已有圖層（點擊關閉）'
+                  : '疊加圖層：已關閉——載入新 KML 取代舊圖層（點擊開啟）';
+}
+(function ovlBoot(){
+  ovlSyncBtn();
+  var ob = document.getElementById('ovlbtn');
+  if (ob) ob.addEventListener('click', function(){
+    ovlOn = !ovlOn;
+    try { localStorage.setItem(OVL_KEY, ovlOn ? '1' : '0'); } catch(e){}
+    ovlSyncBtn();
+    STATUS(ovlOn ? '疊加圖層已開啟：載入新檔保留已有圖層' : '疊加圖層已關閉：載入新檔將取代舊圖層');
+  });
+  var lb = document.getElementById('lyrbtn'), p = document.getElementById('ovlpanel');
+  if (lb) lb.addEventListener('click', function(){ p.hidden = !p.hidden; if (!p.hidden) ovlPanelRender(); });
+  var x = document.getElementById('ovlx');
+  if (x) x.addEventListener('click', function(){ p.hidden = true; });
+})();
+</script>
+</body>""", '49')
+
 # R43（3n）断言：解析器不得改写全局 feats/nodes——裸 `feats = [];` 全文僅剩
 # clearAll 與 3o mountDocs 兩處（R44 起為 2）
 bare_feats = re.findall(r'^\s*feats = \[\];', t, re.M)
@@ -5455,6 +5610,77 @@ for pat in [r'47（R87）', r'id="wxmask"', r'id="wxdlg"', r'id="wxnow"', r'id="
 # R87 反斷言：氣溫服務不得引入需 Key 或境內備源（开工定案：只用 Open-Meteo）
 if re.search(r'api\.openweathermap\.org|weather\.cma\.cn|wttr\.in', t):
     raise SystemExit('R87：氣溫服務不得引入需 Key 或備源')
+# ============ 50（R93）：Android 底欄專項——按鈕防壓縮截字 + 全距短標籤 + 聲明單行條 ============
+# 實證（真機 720px 截圖 3x 放大）：#presetdata 文字本含年份（資料全距（290–2020）），但
+# Chromium flex 把按鈕壓縮到內容寬以下、居中文字兩側溢出截斷只剩「料全距」——年份不可見。
+# 全部改動 kmlens-and 門控（R91 前例：Android 專項不對齊桌面，桌面零行為變化）。
+
+# 50-1) CSS：底欄按鈕 flex:none 禁壓縮 + #attr 獨立單行條（錨 47-1 kmlens-and 覆蓋塊尾）
+rep("""  html.kmlens-and #wxdays .wxinfo{flex:none;width:100%}
+  #wxerr{""",
+"""  html.kmlens-and #wxdays .wxinfo{flex:none;width:100%}
+  /* 50：底欄按鈕禁止 flex 壓縮截字（放不下整按鈕就換行，不裁字） */
+  html.kmlens-and #bar button,html.kmlens-and #bar input{flex:none;white-space:nowrap}
+  /* 50：底圖聲明單行條——獨立一行、不換行、點按展開（見 50-5） */
+  html.kmlens-and #attr{max-width:100%;flex:1 1 100%;margin-left:0;text-align:left;
+    font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    border-top:0.5px solid #2a3140;padding-top:5px;cursor:pointer}
+  #wxerr{""", '50-1')
+
+# 50-2) 全距短標籤：Android 純「全距」二字（用戶拍板：不顯示年份），桌面全量「資料全距（290–2020）」不動
+rep("""    $('presetdata').textContent = `資料全距（${fmtY(min)}–${fmtY(max)}）`;""",
+"""    /* 50：Android 純短標籤「全距」（不帶年份，配 50-1 flex:none 不再截字） */
+    $('presetdata').textContent = document.documentElement.classList.contains('kmlens-and')
+      ? '全距'
+      : `資料全距（${fmtY(min)}–${fmtY(max)}）`;""", '50-2')
+
+# 50-3) switchBase 聲明門控：Android 恆短版（修 R38 setInset 短版被切底圖長版覆蓋的競態）；
+#       bm.attr 為用戶自訂底圖自帶歸屬，保持原樣
+rep("""    $('attr').innerHTML = bm.attr || ESRI_ATTR_HTML;""",
+"""    $('attr').innerHTML = bm.attr || (document.documentElement.classList.contains('kmlens-and')
+      ? '底圖 © Esri' : ESRI_ATTR_HTML);""", '50-3')
+
+# 50-4) R38 setInset 短版去鏈接——與 50-5 點按展開配套（短版帶 <a> 會攔截點按外跳 Esri 官網）
+rep("""        at.innerHTML = '底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>';""",
+"""        at.innerHTML = '底圖 © Esri';""", '50-4')
+
+# 50-5) 點按展開/收起全量來源（Esri 署名可見性義務：短版常駐 + 一鍵展開全文）
+rep("""  $('mbtbtn').onclick = e => {""",
+"""  /* 50：Android 底圖聲明點按展開/收起（桌面無 kmlens-and 不註冊行為） */
+  $('attr').addEventListener('click', () => {
+    const el = $('attr');
+    if (!document.documentElement.classList.contains('kmlens-and')) return;
+    if (!el.textContent.startsWith('底圖 © Esri')) return;
+    el.innerHTML = el.textContent.indexOf('點按收起') >= 0
+      ? '底圖 © Esri'
+      : ESRI_ATTR_HTML + '（點按收起）';
+  });
+  /* 50：Android 全距+回放綁定同組同row——運行時包進 flex:none 組容器，
+     換行時作為整體單元（桌面不改 DOM 佈局） */
+  if (document.documentElement.classList.contains('kmlens-and')) {
+    const pd = $('presetdata'), pb = $('playbtn'), grp = document.createElement('span');
+    grp.style.cssText = 'display:flex;gap:8px;flex:none;align-items:center;white-space:nowrap';
+    pd.parentNode.insertBefore(grp, pd);
+    grp.appendChild(pd);
+    grp.appendChild(pb);
+  }
+  $('mbtbtn').onclick = e => {""", '50-5')
+
+# R93（50 節）永久斷言：底欄適配/短標籤/聲明單行條缺一即攔
+for pat in [r'html\.kmlens-and #bar button,html\.kmlens-and #bar input\{flex:none',
+            r'html\.kmlens-and #attr\{max-width:100%;flex:1 1 100%',
+            r"\? '全距'",
+            r"bm\.attr \|\| \(document\.documentElement\.classList\.contains\('kmlens-and'\)",
+            r"el\.textContent\.indexOf\('點按收起'\)",
+            r"at\.innerHTML = '底圖 © Esri';",
+            r'grp\.appendChild\(pd\);\s*\n\s*grp\.appendChild\(pb\);']:
+    if not re.search(pat, t): raise SystemExit('R93 50 節 Android 底欄補丁缺失: ' + pat)
+# R93 反斷言：桌面全量標籤與長聲明路徑必須保留（kmlens-and 門控不得改桌面基準）
+if not re.search(r': `資料全距（\$\{fmtY\(min\)\}–\$\{fmtY\(max\)\}）`', t):
+    raise SystemExit('R93：桌面「資料全距（…）」全標籤分支被改動')
+if re.search(r"\$\(\'attr\'\)\.innerHTML = ESRI_ATTR_HTML;", t):
+    raise SystemExit('R93：存在未門控的聲明全量寫入（須經 kmlens-and 分支）')
+
 # R90：氣溫入口必須在「新增標註」之後、街景兩行之前（順序：noteRow → wxRow → svRow）
 _i_note = t.find('menu.appendChild(noteRow);')
 _i_wx = t.find('menu.appendChild(wxRow);')
@@ -5475,6 +5701,18 @@ for pat in [r"if \(/Android/i\.test\(navigator\.userAgent\)\) document\.document
 # R91 反斷言：桌面基準規則不得被 Android 覆蓋改寫（裸 #wxnow .wxico 僅許 20px；lookbehind 排除 kmlens-and 前綴）
 if re.search(r'(?<!kmlens-and )#wxnow \.wxico\{font-size:(?!20px)[0-9]+px', t):
     raise SystemExit('R91：桌面 #wxnow .wxico 基準規則被改動（須保持 20px）')
+# R92（48/49 節）：疊加開關 + 註冊表 + 圖層面板（顯隱/移除），缺一即攔
+for pat in [r'id="ovlbtn"', r'id="lyrbtn"', r'id="ovlpanel"', r'id="ovllist"', r'id="ovlx"',
+            r'kmlens_overlay_v1', r'var ovlOn = false', r'window\.__ovlDocs = \[\]',
+            r'function ovlRemountAll', r'function ovlSetVisible', r'function ovlRemove',
+            r'function ovlPanelRender', r'ovlOn && window\.__ovlDocs && window\.__ovlDocs\.length',
+            r'function ovlSyncBtn', r'nodeEl\(c, 0\)']:
+    if not re.search(pat, t): raise SystemExit('R92：疊加補丁缺失: ' + pat)
+# R92 反斷言：單 canvas 不得被改（主 map 初始化 preferCanvas:true 保持在；不得為疊加建 pane/renderer）
+if not re.search(r'preferCanvas:true,', t):
+    raise SystemExit('R92：主 map 的 preferCanvas:true 初始化被改動（單 canvas 的前提）')
+if re.search(r'createPane\([\'\"]ovl|L\.canvas\(', t):
+    raise SystemExit('R92：不得為疊加另建 pane/renderer（單 canvas 拍板）')
 
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))

@@ -928,6 +928,55 @@ fn make_window(app: &gtk::Application) -> u64 {
             })();".to_string());
     }
 
+    // R92：KMLENS_OVL=1——多 KML 疊加探针（開關 + 追加喂入 + 圖層面板顯隱/移除 + 單 canvas）。
+    // 鏈路：s0 兩按鈕在+開關持久化 → s1 開疊加 → s2 餵 A（註冊表 1）→ s3 餵 B（註冊表 2、
+    // 虛擬根 kids=2、feats 合併、preferCanvas 仍在）→ s4 面板 2 行 → s5 隱藏首層 → s6 移除次層
+    // → s7 關疊加。合成 KML 文本直接餵，不依賴 fixture 文件；讀數在 probe_kernel_state 的 ovl 段。
+    if std::env::var("KMLENS_OVL").as_deref() == Ok("1") {
+        push_js("\
+            window.__kmlensOvlLog = []; \
+            (function w(){ \
+              if (!(typeof map !== 'undefined' && map && typeof ovlRemountAll === 'function' && typeof __onKmlensFile === 'function')) { return setTimeout(w, 120); } \
+              setTimeout(function(){ \
+                var log = window.__kmlensOvlLog; \
+                function gv(id){ return document.getElementById(id); } \
+                try { \
+                  /* s0：兩按鈕 + 開關持久化鍵（去掉上一輪殘留態） */ \
+                  try { localStorage.removeItem('kmlens_overlay_v1'); } catch(e){} \
+                  ovlOn = false; ovlSyncBtn(); window.__ovlDocs = []; \
+                  if (gv('ovlpanel')) gv('ovlpanel').hidden = true; \
+                  log.push('s0:btn' + (!!gv('ovlbtn') && !!gv('lyrbtn') ? 1 : 0) + ':off' + (ovlOn ? 0 : 1)); \
+                  /* s1：開疊加（真實點擊按鈕）→ 持久化 + on 態 */ \
+                  gv('ovlbtn').click(); \
+                  var ls = '?'; try { ls = localStorage.getItem('kmlens_overlay_v1'); } catch(e){} \
+                  log.push('s1:on' + (ovlOn ? 1 : 0) + ':ls' + ls + ':cls' + (gv('ovlbtn').classList.contains('on') ? 1 : 0)); \
+                  /* s2：餵 A（模板已有根 —— 註冊表空 → 常規單檔掛載分支） */ \
+                  var ka = '<kml><Document><name>疊加A</name><Placemark><name>A1</name><Point><coordinates>114.01,22.51</coordinates></Point></Placemark><Placemark><name>A2</name><Point><coordinates>114.02,22.52</coordinates></Point></Placemark></Document></kml>'; \
+                  __onKmlensFile('ovlA.kml', ka); \
+                  log.push('s2:docs' + window.__ovlDocs.length + ':kids' + (root ? root.children.length : -1)); \
+                  /* s3：餵 B（疊加開 + 註冊表 1 → push + ovlRemountAll 合併掛載） */ \
+                  var kb = '<kml><Document><name>疊加B</name><Placemark><name>B1</name><Point><coordinates>114.03,22.53</coordinates></Point></Placemark></Document></kml>'; \
+                  __onKmlensFile('ovlB.kml', kb); \
+                  log.push('s3:docs' + window.__ovlDocs.length + ':kids' + (root ? root.children.length : -1) + ':feats' + (typeof feats !== 'undefined' && feats ? feats.length : -1) + ':canvas' + (map.options.preferCanvas ? 1 : 0) + ':key' + window.__kmlensDocKey); \
+                  /* s4：打開圖層面板 → 2 行 */ \
+                  gv('lyrbtn').click(); \
+                  log.push('s4:panel' + (gv('ovlpanel').hidden ? 0 : 1) + ':rows' + gv('ovllist').children.length); \
+                  /* s5：隱藏首層（👁）→ 註冊表.checked=false + 頂層節點 unchecked */ \
+                  gv('ovllist').children[0].querySelector('.ovleye').click(); \
+                  log.push('s5:chk' + (window.__ovlDocs[0].checked === false ? 1 : 0)); \
+                  /* s6：移除次層（✕）→ 註冊表 1 + 面板 1 行 */ \
+                  gv('ovllist').children[0].querySelector('.ovlrm').click(); \
+                  log.push('s6:docs' + window.__ovlDocs.length + ':rows' + gv('ovllist').children.length); \
+                  /* s7：關疊加 → 持久化 + off 態 */ \
+                  gv('ovlbtn').click(); \
+                  var ls2 = '?'; try { ls2 = localStorage.getItem('kmlens_overlay_v1'); } catch(e){} \
+                  log.push('s7:off' + (ovlOn ? 0 : 1) + ':ls' + ls2); \
+                  window.__kmlensOvlReady = true; \
+                } catch(e) { log.push('err:' + e); window.__kmlensOvlReady = true; } \
+              }, 500); \
+            })();".to_string());
+    }
+
     // KMLENS_BRIDGE=1：R75 橋鏈路探针——內核 send → 宿主落盤 → 內核讀回（+宿主側文件校驗）。
     // 產因：R73 setSvKeys 字段錯位（shim 發 json、宿主讀 keys）逃過全部既有探针（無一觸橋）。
     // 鏈路：s1 setSvKeys+setProxy 發送 → s2 getProxy/getSvKeys 讀回（注入態重載後新值）。
@@ -2028,6 +2077,7 @@ fn probe_kernel_state(win_id: u64) {
         || std::env::var("KMLENS_LBSYNC").as_deref() == Ok("1")
         || std::env::var("KMLENS_SV").as_deref() == Ok("1")
         || std::env::var("KMLENS_WX").as_deref() == Ok("1")
+        || std::env::var("KMLENS_OVL").as_deref() == Ok("1")
         || std::env::var("KMLENS_DECKEY").as_deref() == Ok("1")
         || std::env::var("KMLENS_SEARCH").as_deref() == Ok("1")
         || std::env::var("KMLENS_EDIT").as_deref() == Ok("1")
@@ -2200,6 +2250,16 @@ fn probe_kernel_state(win_id: u64) {
                             ready: window.__kmlensWxReady === true, \
                             done: window.__kmlensWxDone === true, \
                             log: window.__kmlensWxLog || null }; })(), \
+                 ovl: (function(){ \
+                   var ob = document.getElementById('ovlbtn'), lb = document.getElementById('lyrbtn'); \
+                   return { btn: !!ob && !!lb, \
+                            on: (typeof ovlOn !== 'undefined') ? ovlOn : null, \
+                            docs: (typeof window.__ovlDocs !== 'undefined' && window.__ovlDocs) ? window.__ovlDocs.length : -1, \
+                            rows: document.getElementById('ovllist') ? document.getElementById('ovllist').children.length : -1, \
+                            kids: (typeof root !== 'undefined' && root) ? root.children.length : -1, \
+                            preferCanvas: (typeof map !== 'undefined' && map) ? !!map.options.preferCanvas : null, \
+                            ready: window.__kmlensOvlReady === true, \
+                            log: window.__kmlensOvlLog || null }; })(), \
                  svreal: (function(){ \
                    return { ready: window.__kmlensSvRealReady === true, \
                             errs: (window.__kmlensErrs || []).slice(-6), \

@@ -5,7 +5,7 @@
 - **Android**（本仓库主产物）：从文件管理器经"打开方式"**点开即看**，无 CDN 等待；
 - **Linux 桌面**（`ubuntu/`，GTK4 + WebKitGTK 壳，deb 发行）：共享同一 Leaflet 内核，桌面专属右键标注、视角旋转、坐标/地名搜索等增强。
 
-支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.8` / 桌面 `0.32.1`（桌面版本戳以看板为准）。
+支持 KML/KMZ、GeoJSON、GeoPackage、GPX、CSV、shapefile、TopoJSON、ESRIJSON 等多格式，内置图层树、时间轴筛选与轨迹回放动画。当前版本：Android `1.9.8` / 桌面 `0.32.2`（桌面版本戳以看板为准）。
 
 **Android**（1.9.0，720×1600 真机）
 
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/ayoblock/kmlens/main/install.sh | b
 ```
 
 > 国内加速：`curl -fsSL .../install.sh | GH_PROXY=https://mirror.ghproxy.com bash`（镜像需同时代理 raw.githubusercontent.com、github.com 与 api.github.com）。
-> 指定版本：`KMLENS_VERSION=0.32.1`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
+> 指定版本：`KMLENS_VERSION=0.32.2`。也可从 [Releases](https://github.com/ayoblock/kmlens/releases) 手动下载 `kmlens_<版本>_amd64.deb` 后 `sudo apt install ./…deb`。
 
 ## 构建
 
@@ -79,8 +79,9 @@ bash scripts/install_latest.sh          # 安装 dist/ 内最新版到真机
 
 原生壳 + WebView（WebViewAssetLoader 以 `https://appassets.androidplatform.net` 加载本地资产），Leaflet 1.9.4 + noUiSlider 15.7.0 + turf 6.5 全部离线打包；`:domain` 为纯 Kotlin 纯函数层（JaCoCo 覆盖率门禁 ≥70%）；包体预算 ≤8 MB。
 
-## 近期修复（桌面 0.29.2 → 0.32.1 / Android 1.9.8）
+## 近期修复（桌面 0.29.2 → 0.32.2 / Android 1.9.8）
 
+- **新增多 KML 叠加**（桌面）：图层栏「疊加」开关开启后，载入新 KML / QGIS 工程保留已有图层并追加到同一张图（关闭则按原行为替换）；「圖層」面板可逐档显隐与移除，标注/折叠按单文档键共用
 - **Android 天气弹框专项布局**（不影响桌面）：三天温度卡片改竖排（图标在上、数据在下），当前温度图标放大，「体感」之后的小字（湿度/风速/时间）移到第二行
 - **查看气温对齐 Android**：右键 / 长按坐标均可「查看氣溫」，菜单项上移至「新增標註」之下；三天温度卡片天气图标放大（约占卡片三分之一）
 

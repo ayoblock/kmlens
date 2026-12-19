@@ -124,6 +124,21 @@
     font-size:11px;line-height:1.3;padding:1px 6px;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap}
   .kmlbl::before{display:none}
   #treebar2{padding-top:2px}
+  .treebar .gft.on{border-color:#3d7ef0;color:#79b8ff;font-weight:600;background:rgba(61,126,240,.12)}
+  #ovlpanel{position:fixed;z-index:9180;right:14px;top:52px;min-width:210px;max-width:300px;
+    background:#161b22;border:1px solid #30363d;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:8px}
+  #ovlpanel[hidden]{display:none}
+  #ovlpanel .ovlh{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12.5px;color:#e6edf3}
+  #ovlpanel .ovlh b{flex:1}
+  #ovlpanel .ovlh button{background:none;border:none;color:#8b949e;cursor:pointer;font-size:14px;font-family:inherit}
+  #ovlpanel .ovlrow{display:flex;align-items:center;gap:6px;padding:6px 4px;border-radius:6px;font-size:12px;color:#c9d1d9}
+  #ovlpanel .ovlrow:hover{background:rgba(255,255,255,.06)}
+  #ovlpanel .ovlrow .ovleye,#ovlpanel .ovlrow .ovlrm{background:none;border:1px solid #30363d;border-radius:6px;
+    color:#9aa4b2;cursor:pointer;font-size:11px;padding:1px 6px;font-family:inherit;flex:none}
+  #ovlpanel .ovlrow .ovleye.off{opacity:.4}
+  #ovlpanel .ovlrow .ovlrm:hover{border-color:#f85149;color:#f85149}
+  #ovlpanel .ovlnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #ovlpanel .ovlempty{font-size:12px;color:#8b949e;padding:8px 4px}
 
   #list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:6px}
   .row{display:flex;align-items:center;gap:7px;padding:5px 12px;cursor:pointer;
@@ -404,6 +419,12 @@
   html.kmlens-and #wxdays .wxday{flex-direction:column;align-items:stretch;text-align:center;gap:4px}
   html.kmlens-and #wxdays .wxico{flex:none;width:100%;font-size:46px}
   html.kmlens-and #wxdays .wxinfo{flex:none;width:100%}
+  /* 50：底欄按鈕禁止 flex 壓縮截字（放不下整按鈕就換行，不裁字） */
+  html.kmlens-and #bar button,html.kmlens-and #bar input{flex:none;white-space:nowrap}
+  /* 50：底圖聲明單行條——獨立一行、不換行、點按展開（見 50-5） */
+  html.kmlens-and #attr{max-width:100%;flex:1 1 100%;margin-left:0;text-align:left;
+    font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    border-top:0.5px solid #2a3140;padding-top:5px;cursor:pointer}
   #wxerr{margin:0 0 8px;font-size:12px;color:#f85149}
   #wxerr[hidden]{display:none}
   #wxcredit{margin:12px 0 0;font-size:11px;color:#8b949e}
@@ -685,6 +706,7 @@
           <button id="gfpt" class="gft" title="顯示/隱藏全部點要素（僅顯示過濾，不改勾選）">點</button>
           <button id="gfall" class="gft" title="面/線/點三類型全部顯示">全顯</button>
           <button id="lblbtn" class="gft" title="地圖要素常顯名稱標籤（點/線/面全類型；開關狀態記憶）">標題</button>
+          <button id="lyrbtn" class="gft" title="圖層管理：疊加圖層的顯隱與移除">圖層</button>
         </div>
         <input id="tf" type="search" placeholder="篩選圖層 / 要素名稱" autocomplete="off">
       </div>
@@ -716,6 +738,7 @@
   <button data-preset="data" id="presetdata" hidden>資料全距</button>
   <button id="playbtn" hidden>▶ 回放</button>
   <span id="count">—</span>
+  <button id="ovlbtn" title="疊加圖層：開啟後載入新 KML 保留已有圖層（開關狀態記憶）">⧉</button>
   <span id="attr">底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> —
     Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community</span>
 </div>
@@ -812,6 +835,11 @@ Google 街景免 Key 直連。Token 僅存本機 settings.json，請求直連服
     <div id="wxdays"></div>
     <p id="wxcredit">氣象數據 © Open-Meteo · CC BY 4.0</p>
   </div>
+</div>
+
+<div id="ovlpanel" hidden>
+  <div class="ovlh"><b>疊加圖層</b><button id="ovlx" title="關閉">✕</button></div>
+  <div id="ovllist"></div>
 </div>
 
 <div id="proxymask" hidden>
@@ -1685,7 +1713,10 @@ function mountDocs(docs, docName){
     const max = Math.ceil(hi / 10) * 10 + 10;
     PRESETS.data = {min, max, step: niceStep(Math.max(1, max - min)), label:'資料全距'};
     $('presetdata').hidden = false;
-    $('presetdata').textContent = `資料全距（${fmtY(min)}–${fmtY(max)}）`;
+    /* 50：Android 純短標籤「全距」（不帶年份，配 50-1 flex:none 不再截字） */
+    $('presetdata').textContent = document.documentElement.classList.contains('kmlens-and')
+      ? '全距'
+      : `資料全距（${fmtY(min)}–${fmtY(max)}）`;
 
     domain = {...PRESETS.data};
     curPreset = 'data';
@@ -2493,7 +2524,8 @@ function setBasemap(i){
     baseLayer = L.tileLayer(bm.url, lopts);
     baseLayer.on('tileerror', onTileError);
     baseLayer.addTo(map);
-    $('attr').innerHTML = bm.attr || ESRI_ATTR_HTML;
+    $('attr').innerHTML = bm.attr || (document.documentElement.classList.contains('kmlens-and')
+      ? '底圖 © Esri' : ESRI_ATTR_HTML);
   }
   $('bmtxt').textContent = bm.label;
   document.querySelectorAll('#bmm button[data-bm]').forEach(b =>
@@ -2700,7 +2732,13 @@ window.__onKmlensFile = function(name, text){
       return;
     }
     const parsed = parseData(text, name);
-    mount(parsed);
+    if (ovlOn && window.__ovlDocs && window.__ovlDocs.length){
+      window.__ovlDocs.push({name: name, text: text, checked: true});
+      ovlRemountAll();
+    } else {
+      window.__ovlDocs = [{name: name, text: text, checked: true}];
+      mount(parsed);
+    }
     toggleSide(true);
   } catch(e){
     ERR('無法載入 ' + name + '：' + e.message);
@@ -2722,7 +2760,13 @@ window.__onKmlensMulti = function(docs, projName){
       ds.push({root: p.root, feats: p.feats, hasTime: p.hasTime, checked: d.checked !== false});
     });
     if (!ds.length){ ERR('工程圖層全部不可用'); return; }
-    mountDocs(ds, projName || (ds.length === 1 ? ds[0].root.name : '工程'));
+    if (ovlOn && window.__ovlDocs && window.__ovlDocs.length){
+      docs.forEach(function(d){ window.__ovlDocs.push({name: d.name, text: d.text, checked: d.checked !== false}); });
+      ovlRemountAll();
+    } else {
+      window.__ovlDocs = docs.map(function(d){ return {name: d.name, text: d.text, checked: d.checked !== false}; });
+      mountDocs(ds, projName || (ds.length === 1 ? ds[0].root.name : '工程'));
+    }
     toggleSide(true);
   } catch(e){
     ERR('無法載入工程：' + e.message);
@@ -3995,13 +4039,31 @@ $('notesave').onclick = e => {
          獨立尾段 trim 會錯過；桌面無宿主調用永不觸發，長版權原文保留 */
       const at = document.getElementById('attr');
       if (at && d.classList.contains('kmlens-edge'))
-        at.innerHTML = '底圖 © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>';
+        at.innerHTML = '底圖 © Esri';
     } catch(e){}
   };
   if (window.__kmlensSetInsetArgs){
     const a = window.__kmlensSetInsetArgs;
     window.__kmlensSetInset(a[0], a[1]);
     delete window.__kmlensSetInsetArgs;
+  }
+  /* 50：Android 底圖聲明點按展開/收起（桌面無 kmlens-and 不註冊行為） */
+  $('attr').addEventListener('click', () => {
+    const el = $('attr');
+    if (!document.documentElement.classList.contains('kmlens-and')) return;
+    if (!el.textContent.startsWith('底圖 © Esri')) return;
+    el.innerHTML = el.textContent.indexOf('點按收起') >= 0
+      ? '底圖 © Esri'
+      : ESRI_ATTR_HTML + '（點按收起）';
+  });
+  /* 50：Android 全距+回放綁定同組同row——運行時包進 flex:none 組容器，
+     換行時作為整體單元（桌面不改 DOM 佈局） */
+  if (document.documentElement.classList.contains('kmlens-and')) {
+    const pd = $('presetdata'), pb = $('playbtn'), grp = document.createElement('span');
+    grp.style.cssText = 'display:flex;gap:8px;flex:none;align-items:center;white-space:nowrap';
+    pd.parentNode.insertBefore(grp, pd);
+    grp.appendChild(pd);
+    grp.appendChild(pb);
   }
   $('mbtbtn').onclick = e => {
     e.stopPropagation();
@@ -4956,6 +5018,86 @@ function wxOpen(lat, lng){
       if (w && !w.hidden) wxClose();
     }
   });
+})();
+/* ===================== 48/49. 多 KML 疊加（R92，開關式 + 圖層面板） ===================== */
+/* apecolla 風格開關：開時載入新 KML 保留已有圖層；關時常規取代。單 canvas（preferCanvas）天然
+   規避 apecolla 多 pane 的事件攔截，故不為每檔建 pane/renderer，無逐檔透明度（3-1 拍板）。
+   側車 docKey 保持單鍵（5-2 拍板）：疊加檔案共用一套標註/摺疊/繪製。 */
+var OVL_KEY = 'kmlens_overlay_v1';
+var ovlOn = false;
+try { ovlOn = localStorage.getItem(OVL_KEY) === '1'; } catch(e){}
+window.__ovlDocs = [];   /* [{name, text, checked}]——註冊表，追加/顯隱/移除的唯一權威 */
+
+/* 全量重建：把註冊表逐檔 parseData 後交 mountDocs 一次性合併掛載（虛擬根 + 一次建樹/時間軸/fitAll）。
+   checked=false 的文檔經 d.root.checked → f.folder.checked 語義天然跳過建層（R30）。 */
+function ovlRemountAll(){
+  var ds = window.__ovlDocs.map(function(d){
+    var p = parseData(d.text, d.name);   /* 注意：不寫 __kmlensLastFeed 之外的全域 */
+    return {root: p.root, feats: p.feats, hasTime: p.hasTime, checked: d.checked !== false};
+  });
+  if (!ds.length){ clearAll(); setName('—'); return; }
+  mountDocs(ds, (window.__ovlDocs[0] && window.__ovlDocs[0].name) || '疊加');
+}
+
+/* 顯隱（4-2）：只切該文檔頂層節點 checked + syncFolders，不重建其它文獻；
+   單文檔時頂層就是 root（無虛擬根），需直接 add/remove root.group。 */
+function ovlSetVisible(i, on){
+  var d = window.__ovlDocs[i]; if (!d) return;
+  d.checked = on;
+  var n = (window.__ovlDocs.length === 1) ? root : (root && root.children ? root.children[i] : null);
+  if (n){
+    n.checked = on;
+    if (n === root){
+      if (map){ if (on){ if (!map.hasLayer(n.group)) map.addLayer(n.group); buildCheckedFolders(); }
+                else { map.removeLayer(n.group); } }
+    } else { syncFolders(); if (on) buildCheckedFolders(); }
+    refreshTree(); refreshAll();
+  }
+  ovlPanelRender();
+}
+function ovlRemove(i){
+  if (i < 0 || i >= window.__ovlDocs.length) return;
+  window.__ovlDocs.splice(i, 1);
+  if (!window.__ovlDocs.length){ clearAll(); setName('—'); }
+  else ovlRemountAll();
+  ovlPanelRender();
+}
+function ovlPanelRender(){
+  var box = document.getElementById('ovllist'); if (!box) return;
+  box.innerHTML = '';
+  if (!window.__ovlDocs.length){ box.innerHTML = '<div class="ovlempty">尚無疊加圖層</div>'; return; }
+  window.__ovlDocs.forEach(function(d, i){
+    var row = document.createElement('div'); row.className = 'ovlrow';
+    var eye = document.createElement('button');
+    eye.className = 'ovleye' + (d.checked === false ? ' off' : '');
+    eye.textContent = d.checked === false ? '🚫' : '👁'; eye.title = '顯示/隱藏此圖層';
+    eye.onclick = function(ev){ ev.stopPropagation(); ovlSetVisible(i, d.checked === false); };
+    var nm = document.createElement('span'); nm.className = 'ovlnm'; nm.textContent = d.name; nm.title = d.name;
+    var x = document.createElement('button'); x.className = 'ovlrm'; x.textContent = '✕'; x.title = '移除此圖層';
+    x.onclick = function(ev){ ev.stopPropagation(); ovlRemove(i); };
+    row.appendChild(eye); row.appendChild(nm); row.appendChild(x);
+    box.appendChild(row);
+  });
+}
+function ovlSyncBtn(){
+  var b = document.getElementById('ovlbtn'); if (!b) return;
+  b.classList.toggle('on', ovlOn);
+  b.title = ovlOn ? '疊加圖層：已開啟——載入新 KML 保留已有圖層（點擊關閉）'
+                  : '疊加圖層：已關閉——載入新 KML 取代舊圖層（點擊開啟）';
+}
+(function ovlBoot(){
+  ovlSyncBtn();
+  var ob = document.getElementById('ovlbtn');
+  if (ob) ob.addEventListener('click', function(){
+    ovlOn = !ovlOn;
+    try { localStorage.setItem(OVL_KEY, ovlOn ? '1' : '0'); } catch(e){}
+    ovlSyncBtn();
+    STATUS(ovlOn ? '疊加圖層已開啟：載入新檔保留已有圖層' : '疊加圖層已關閉：載入新檔將取代舊圖層');
+  });
+  var lb = document.getElementById('lyrbtn'), p = document.getElementById('ovlpanel');
+  if (lb) lb.addEventListener('click', function(){ p.hidden = !p.hidden; if (!p.hidden) ovlPanelRender(); });
+  var x = document.getElementById('ovlx');
+  if (x) x.addEventListener('click', function(){ p.hidden = true; });
 })();
 </script>
 </body>

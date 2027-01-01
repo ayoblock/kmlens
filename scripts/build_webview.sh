@@ -5714,6 +5714,139 @@ if not re.search(r'preferCanvas:true,', t):
 if re.search(r'createPane\([\'\"]ovl|L\.canvas\(', t):
     raise SystemExit('R92：不得為疊加另建 pane/renderer（單 canvas 拍板）')
 
+# ===== R94：查看海拔（51 節，共享內核——Open-Meteo elevation，彈框復用四至配色）=====
+# 51-1) CSS：獨立 id 復用四至（33 節）配色 #161b22/#30363d/#0d1117/#c9d1d9/#3fb950，
+#       不改 R42 既有規則（永久斷言不碰）
+rep("""  #exttip{margin-top:8px;font-size:12px;color:#3fb950}""",
+"""  #exttip{margin-top:8px;font-size:12px;color:#3fb950}
+  /* 51（R94）：海拔彈框——復用四至配色（深色面板/細邊框/可點數值/綠色提示） */
+  #elvmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8801;display:flex;align-items:center;justify-content:center}
+  #elvmask[hidden]{display:none!important}
+  #elvdlg{position:relative;width:min(92vw,360px);max-height:78vh;overflow:auto;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+  #elvx{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#8b949e;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0}
+  #elvx:hover{border-color:#3d7ef0;color:#fff}
+  #elvdlg .ettl{font-size:12.5px;color:#8b949e;margin-bottom:8px;padding-right:28px}
+  #elvdlg .erow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  #elvdlg .elb{flex:0 0 62px;font-size:12.5px;color:#8b949e}
+  #elvdlg code.ev{flex:1;min-width:0;background:#0d1117;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;padding:6px 9px;font-size:12.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #elvdlg code.ev:hover{border-color:#3d7ef0;color:#fff}
+  #elvtip{margin-top:8px;font-size:12px;color:#3fb950}
+  #elvtip[hidden]{display:none!important}
+  #elvcredit{margin:10px 0 0;font-size:11px;color:#8b949e}""", '51-1')
+
+# 51-2) 彈框 HTML（插在氣溫彈框前，與四至彈框同視覺語言）
+rep("""<div id="wxmask" hidden>""",
+"""<div id="elvmask" hidden><div id="elvdlg" role="dialog" aria-modal="true" aria-labelledby="elvttl">
+  <button id="elvx" title="關閉（Esc）" aria-label="關閉海拔">✕</button>
+  <div class="ettl" id="elvttl">海拔（x=經度, y=緯度, z=海拔 m）——點數值複製</div>
+  <div class="erow"><span class="elb">海拔(m)</span><code class="ev" id="elvnum">—</code></div>
+  <div class="erow"><span class="elb">x,y,z</span><code class="ev" id="elvxyz">—</code></div>
+  <div id="elvtip" hidden></div>
+  <p id="elvcredit">高程 © Open-Meteo · CC BY 4.0（模型網格值）</p>
+</div></div>
+
+<div id="wxmask" hidden>""", '51-2')
+
+# 51-3) 右鍵坐標菜單加「查看海拔」行——排在「查看氣溫」前（共享內核，Android 長按同入口）
+rep("""  /* 47（R90）：氣溫入口上移到新增標註下、街景之前（桌面橋 openExternal 存在才註冊） */""",
+"""  /* 51（R94）：查看海拔——排在查看氣溫前，共享內核（Android 長按同入口） */
+  var elvRow = document.createElement('button');
+  elvRow.textContent = '查看海拔';
+  elvRow.style.cssText = 'display:block;width:100%;text-align:left;background:none;border:0;color:#79c0ff;'+
+    'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit';
+  elvRow.onmouseenter = () => { elvRow.style.background = '#21262d'; elvRow.style.color = '#fff'; };
+  elvRow.onmouseleave = () => { elvRow.style.background = 'none'; elvRow.style.color = '#79c0ff'; };
+  elvRow.onclick = ev => { ev.stopPropagation(); closeCoordMenu(); elvOpen(lat, lng); };
+  menu.appendChild(elvRow);
+  /* 47（R90）：氣溫入口上移到新增標註下、街景之前（桌面橋 openExternal 存在才註冊） */""", '51-3')
+
+# 51-4) 菜單高度估計補行（R94 海拔行 275→300）
+rep("  const mw = 220, mh = 275;", "  const mw = 220, mh = 300;", '51-4')
+
+# 51-5) 海拔主 JS（錨最後一個 script 尾——47/48/49 節之後）
+rep("</script>\n</body>", """/* ===================== 51. 海拔（R94，共享內核——Open-Meteo elevation） ===================== */
+/* Open-Meteo Forecast API 回應根欄位 elevation（m，Copernicus DEM 模型網格值，CC BY 4.0）；
+   與 47 節氣溫共用 API/代理/CORS，零新增 Key、零新增服務。 */
+var elvCur = null;
+function elvClose(){ var m = document.getElementById('elvmask'); if (m) m.hidden = true; }
+function elvTip(msg){
+  var t = document.getElementById('elvtip');
+  if (!t) return;
+  t.textContent = msg; t.hidden = false;
+}
+function elvCopy(s, label){
+  var ok = kmlCopyText(s);
+  elvTip((ok ? '已複製' : '複製失敗') + '（' + label + '）：' + s);
+}
+function elvOpen(lat, lng){
+  var mask = document.getElementById('elvmask');
+  if (!mask) return;
+  elvCur = { lat: lat, lng: lng };
+  var num = document.getElementById('elvnum'), xyz = document.getElementById('elvxyz');
+  num.textContent = '—'; xyz.textContent = '—';
+  document.getElementById('elvtip').hidden = true;
+  mask.hidden = false;
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4)
+    + '&longitude=' + lng.toFixed(4) + '&current=temperature_2m&forecast_days=1';
+  fetch(url).then(function(r){
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(j){
+    if (typeof j.elevation !== 'number') throw new Error('no elevation');
+    var z = Math.round(j.elevation);
+    var x = lng.toFixed(6), y = lat.toFixed(6);
+    num.textContent = String(z);
+    xyz.textContent = x + ',' + y + ',' + z;
+    window.__kmlensElvDone = true;
+  }).catch(function(e){
+    num.textContent = '載入失敗';
+    elvTip('網絡不可達或服務不可用——可稍後重試');
+    window.__kmlensElvDone = true;
+  });
+}
+(function(){
+  var m = document.getElementById('elvmask'); if (!m) return;
+  document.getElementById('elvx').onclick = elvClose;
+  m.addEventListener('click', function(e){ if (e.target === m) elvClose(); });
+  /* 點數值複製：海拔行複製純數值，x,y,z 行複製整串 */
+  ['elvnum','elvxyz'].forEach(function(id){
+    var el = document.getElementById(id); if (!el) return;
+    el.addEventListener('click', function(){
+      if (el.textContent && el.textContent !== '—') elvCopy(el.textContent, id === 'elvnum' ? '海拔(m)' : 'x,y,z');
+    });
+  });
+  /* Esc 關閉：街景/Key/氣溫彈框優先 */
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Escape') return;
+    var ids = ['svkeymask','svmask','wxmask'], i;
+    for (i = 0; i < ids.length; i++){
+      var o = document.getElementById(ids[i]);
+      if (o && !o.hidden) return;
+    }
+    if (!m.hidden) elvClose();
+  });
+})();
+</script>
+</body>""", '51-5')
+
+# R94（51 節）永久斷言：海拔入口/彈框/複製/數據源缺一即攔
+for pat in [r'id="elvmask"', r'id="elvdlg"', r'id="elvnum"', r'id="elvxyz"', r'id="elvtip"',
+            r'查看海拔', r'function elvOpen\(', r'function elvClose\(', r'function elvCopy\(',
+            r'elvRow\.onclick', r'kmlCopyText\(s\)', r"\['elvnum','elvxyz'\]",
+            r'api\.open-meteo\.com/v1/forecast', r'j\.elevation', r'mh = 300']:
+    if not re.search(pat, t): raise SystemExit('R94 51 節海拔補丁缺失: ' + pat)
+# R94 順序斷言：新增標註 → 查看海拔 → 查看氣溫 → 街景
+# 注意：51-3 插入 elvRow 後全文索引已後移，必須在此重新取四個索引（不可復用 R90 的舊值）
+_i_note = t.find('menu.appendChild(noteRow);')
+_i_elv = t.find('menu.appendChild(elvRow);')
+_i_wx = t.find('menu.appendChild(wxRow);')
+_i_sv = t.find('menu.appendChild(svRow);')
+if not (_i_note < _i_elv < _i_wx < _i_sv):
+    raise SystemExit('R94：海拔入口須排在氣溫前（note=%d elv=%d wx=%d sv=%d）' % (_i_note, _i_elv, _i_wx, _i_sv))
+# R94 反斷言：海拔服務不得引入額外 Key/服務或另起複製鏈
+if re.search(r'api\.openweathermap\.org|open-elevation\.com|opentopodata\.org', t):
+    raise SystemExit('R94：海拔服務不得引入額外 Key/服務')
+
 out.write_text(t, encoding='utf-8')
 print('OK -> %s (%d bytes)' % (out, out.stat().st_size))
 PY

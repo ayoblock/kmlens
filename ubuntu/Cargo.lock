@@ -552,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "kmlens"
-version = "0.32.2"
+version = "0.32.3"
 dependencies = [
  "encoding_rs",
  "gio",
